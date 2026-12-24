@@ -134,6 +134,8 @@ export class Input {
   private fromTouch(c: FlightContext) {
     const { l, r } = this.touch, m2 = store.settings.stickMode === 2;
     const y = m2 ? l[1] : r[1];
-    Object.assign(this.sticks, { yaw: l[0], roll: r[0], pitch: m2 ? r[1] : l[1], throttle: sprungThrottle(y, c.hover, c.onGround) });
+    // Thumbs on glass are less precise than a radio, so the middle of the travel is made gentler.
+    const soft = (v: number) => v * (0.45 + 0.55 * v * v);
+    Object.assign(this.sticks, { yaw: soft(l[0]), roll: soft(r[0]), pitch: soft(m2 ? r[1] : l[1]), throttle: sprungThrottle(Math.abs(y) < 0.08 ? 0 : soft(y), c.hover, c.onGround) });
   }
 }

@@ -43,7 +43,7 @@ export class DemoPilot {
       case 'quiz': if (this.t > 1) run.answer(s.answer); if (this.t > 2.5) run.continueQuiz(); break;
       case 'arm': this.set(0, 0, 0, 0); this.wantArm = this.t > 0.6; break;
       case 'disarm': this.goto(d, this.anchor, 2, d.heading); if (this.t > 1) this.wantArm = false; break;
-      case 'hover': this.goto(d, new Vector3(...s.at), pace, s.heading ?? this.heading); break;
+      case 'hover': this.goto(d, new Vector3(...s.at), pace, s.look ? MathUtils.radToDeg(Math.atan2(s.look.at[0] - s.at[0], s.at[2] - s.look.at[2])) : this.heading); break;
       case 'gates': this.gate(d, s.gates[run.gateIndex], pace, s.gates[run.gateIndex + 1]); break;
       case 'altitude':
         if (s.above !== undefined) { this.attitude(d, new Vector3(0, 1, 0), this.heading); k.throttle = 1; }

@@ -16,8 +16,9 @@ interface Saved {
   devices: Record<string, DeviceMap>;
 }
 const KEY = 'fpv-school-v1';
+const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const defaults: Saved = {
-  settings: { rates: 'gentle', tilt: 20, fov: 95, volume: 0.5, stickMode: 2, hints: true, rules: true, battery: true, quality: 'high', view: 'fpv' },
+  settings: { rates: 'gentle', tilt: 20, fov: 95, volume: 0.5, stickMode: 2, hints: true, rules: true, battery: true, quality: phone ? 'low' : 'high', view: 'fpv' },
   free: { map: 'field', drone: 'trainer', mode: 'angle', time: 'day', wind: 0 },
   stars: {}, best: {}, laps: {}, devices: {},
 };

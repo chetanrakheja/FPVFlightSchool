@@ -5,7 +5,7 @@
   color-scheme: light;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #9db9c6; color: var(--ink); font: 400 16px/1.5 var(--body); -webkit-text-size-adjust: 100%; }
+html, body { overscroll-behavior: none; margin: 0; height: 100%; overflow: hidden; background: #9db9c6; color: var(--ink); font: 400 16px/1.5 var(--body); -webkit-text-size-adjust: 100%; }
 canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #hud, #osd { pointer-events: none; }
 #osd { position: fixed; inset: 0; display: none; }
@@ -87,7 +87,7 @@ ol.how { padding-left: 1.3em; margin: 8px 0; max-width: 62ch; } ol.how li { marg
 
 /* ---- in flight ---- */
 .osd { position: absolute; font: 400 13px var(--mono); color: #fffaf0; text-shadow: 0 0 4px #0c1411, 0 1px 3px #0c1411; }
-.osd b { display: block; font-size: 21px; font-weight: 700; } .osd span { opacity: .85; }
+.osd.bl2 b { font-size: 16px; } .osd b { display: block; font-size: 21px; font-weight: 700; } .osd span { opacity: .85; }
 .osd.tl { left: 24px; top: 20px; } .osd.tr { right: 24px; top: 20px; text-align: right; }
 .osd.bl { left: 24px; bottom: 76px; } .osd.bl2 { left: 24px; bottom: 18px; } .osd.br { right: 24px; bottom: 76px; text-align: right; } .osd.br2 { right: 24px; bottom: 18px; text-align: right; }
 .osd-warn { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); font: 700 20px var(--mono); color: #fffaf0; text-shadow: 0 0 5px #0c1411, 0 0 2px #0c1411; text-align: center; width: 90%; }
@@ -105,27 +105,57 @@ ol.how { padding-left: 1.3em; margin: 8px 0; max-width: 62ch; } ol.how li { marg
 .answers button:hover { border-color: var(--ink); } .answers .right { border-color: var(--green); background: #dff0e4; } .answers .wrong { border-color: var(--red); background: #f8dfdb; }
 .demo-tag { position: fixed; left: 50%; bottom: 142px; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; background: var(--ink); color: var(--paper); padding: 6px 8px 6px 18px; border-radius: 8px; white-space: nowrap; }
 .demo-tag .btn { background: var(--paper); color: var(--ink); }
-.modal { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(12, 20, 17, .5); padding: 16px; overflow-y: auto; }
+.modal { z-index: 10; position: fixed; inset: 0; display: grid; place-items: center; background: rgba(12, 20, 17, .5); padding: 16px; overflow-y: auto; }
 .card { background: var(--paper); border-radius: 10px; padding: 26px 30px; width: min(560px, 100%); }
 .card h2 { font-size: 36px; margin-bottom: 10px; }
 .card .stars { margin: 4px 0 14px; } .card .stars i { width: 38px; height: 38px; }
 .checks { list-style: none; padding: 0; margin: 0 0 18px; } .checks li { padding: 6px 0; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 12px; } .checks .no { color: var(--muted); }
 .static { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .22) 0 2px, rgba(0, 0, 0, .35) 2px 5px); }
 .crashed .static { opacity: .8; }
+.link { background: none; border: 0; padding: 4px 0; color: var(--orange); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.task .coach.good { color: var(--green); }
+.task .help { margin-top: 8px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); border-radius: 6px; padding: 6px 14px; font-weight: 600; min-height: 40px; }
+.quiz #osd, .quiz .views { display: none; }
+
+/* ---- touch ---- */
 .pads { display: none; } .touch.flying .pads { display: block; }
-.stick { position: fixed; bottom: 22px; width: 142px; height: 142px; border-radius: 50%; background: rgba(12, 20, 17, .45); border: 2px solid rgba(255, 250, 240, .4); touch-action: none; }
-.stick.l { left: 20px; } .stick.r { right: 20px; } .stick i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: var(--paper); }
-.touchbar { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; } .touchbar button { background: var(--paper); border: 0; border-radius: 6px; min-height: 44px; padding: 0 12px; font-weight: 600; }
-.touch .osd.bl { bottom: 230px; } .touch .osd.bl2 { bottom: 176px; } .touch .osd.br { bottom: 230px; } .touch .osd.br2 { bottom: 176px; } .touch .demo-tag { bottom: 186px; }
+.touch.flying, .touch.flying button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.zone-touch { position: fixed; bottom: 0; width: 50%; height: 70%; touch-action: none; } .zone-touch.l { left: 0; } .zone-touch.r { right: 0; }
+.stick { --d: 136px; position: absolute; bottom: calc(26px + env(safe-area-inset-bottom)); width: var(--d); height: var(--d); border-radius: 50%; background: rgba(12, 20, 17, .4); border: 2px solid rgba(255, 250, 240, .45); }
+.stick.l { left: calc(22px + env(safe-area-inset-left)); } .stick.r { right: calc(22px + env(safe-area-inset-right)); }
+.stick.held { background: rgba(12, 20, 17, .55); border-color: #fffaf0; }
+.stick i, .stick em { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; }
+.stick i { background: var(--paper); } .stick em { border: 3px dashed var(--orange-hot); }
+.stick span { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); white-space: nowrap; font-weight: 500; font-size: 13.5px; color: #fffaf0; text-shadow: 0 0 4px #0c1411, 0 1px 2px #0c1411; }
+.touchbar { position: fixed; bottom: calc(14px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; gap: 8px; z-index: 1; }
+.touchbar button { background: var(--paper); border: 0; border-radius: 6px; min-height: 46px; padding: 0 12px; font-weight: 600; font-size: 15px; white-space: nowrap; touch-action: manipulation; }
+.touchbar .power { background: var(--green); color: #fff; } .touchbar .power.on { background: var(--red); }
+.touch .views, .touch .osd.bl2, .touch .osd.br2 { display: none; }
+.quiz .zone-touch, .quiz .touchbar > :not(:last-child) { display: none; }
+.touch .task { z-index: 2; width: min(520px, calc(100% - 260px - env(safe-area-inset-left) - env(safe-area-inset-right))); top: 8px; padding: 8px 14px 10px; }
+.touch .task .do { font-size: 16.5px; } .touch .task .coach { font-size: 15px; min-height: 1.4em; } .touch .task .tip { font-size: 13.5px; line-height: 1.35; }
+.touch .osd b { font-size: 17px; } .touch .osd.tl, .touch .osd.tr { top: 12px; } .touch .osd.bl, .touch .osd.br { bottom: auto; top: 58px; }
+.touch .osd.tl, .touch .osd.bl { left: calc(18px + env(safe-area-inset-left)); } .touch .osd.tr, .touch .osd.br { right: calc(18px + env(safe-area-inset-right)); }
+.touch .demo-tag { bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 2; padding-left: 12px; gap: 8px; font-size: 14.5px; } .touch .demo-tag .btn { padding: 6px 12px; }
+.demo.touch .touchbar, .bench .touchbar .power, .bench .touchbar .again { display: none; } body:not(.touch) .demo-tag .only-touch { display: none; }
+.touch .osd-warn { top: 38%; font-size: 17px; }
+.quiz .task { width: min(620px, calc(100% - 24px)); max-height: calc(100dvh - 76px); overflow-y: auto; }
+.turn-phone { display: none; }
 @media (max-width: 720px) {
   .bar { padding: 14px 16px 0; } .bar h1 { padding-bottom: 2px; width: 100%; } .scroll { padding: 20px 16px 40px; } .next h2 { font-size: 38px; }
   .field { grid-template-columns: 1fr; } .task { width: calc(100% - 24px); top: 8px; padding: 9px 14px; } .task .do { font-size: 16px; }
-  .osd.tl, .osd.tr { top: 150px; } .views { top: 206px; right: 16px; } .osd b { font-size: 17px; } .card { padding: 20px; }
+  .osd b { font-size: 17px; } .card { padding: 20px; }
 }
-@media (max-width: 720px) and (orientation: portrait) {
-  .stick { bottom: 76px; } .touchbar { bottom: 16px; }
-  .touch .osd.bl, .touch .osd.br { bottom: 284px; } .touch .osd.bl2, .touch .osd.br2 { bottom: 230px; } .touch .demo-tag { bottom: 340px; }
+@media (orientation: portrait) {
+  .touch .task { width: calc(100% - 20px); } .touch .stick { --d: 126px; bottom: calc(92px + env(safe-area-inset-bottom)); }
+  .touch .osd.tl, .touch .osd.tr { top: auto; bottom: calc(300px + env(safe-area-inset-bottom)); } .touch .osd.bl, .touch .osd.br { top: auto; bottom: calc(254px + env(safe-area-inset-bottom)); }
+  .turn-phone { display: block; } .touchbar { gap: 6px; } .touchbar button { padding: 0 10px; font-size: 14.5px; }
 }
 @media (max-width: 430px) { .maps { grid-template-columns: 1fr; } }
-@media (max-height: 480px) { .task .tip { display: none; } .stick { width: 118px; height: 118px; } .touch .osd.bl, .touch .osd.br { bottom: 194px; } .touch .osd.bl2, .touch .osd.br2 { bottom: 144px; } .osd.tl, .osd.tr { top: 12px; } .views { top: 62px; right: 16px; } }
+@media (max-height: 480px) {
+  .panel { width: 100%; } .bar { padding: 8px calc(20px + env(safe-area-inset-right)) 0 calc(20px + env(safe-area-inset-left)); } .bar h1 { font-size: 21px; padding-bottom: 6px; width: auto; }
+  .scroll { padding: 16px calc(20px + env(safe-area-inset-right)) 28px calc(20px + env(safe-area-inset-left)); } .next h2 { font-size: 34px; }
+  .stick { --d: 124px; } .answers { grid-template-columns: 1fr 1fr; } .answers p { grid-column: 1 / -1; margin: 0; } .card { padding: 16px 22px; } .card h2 { font-size: 28px; }
+  .maps { grid-template-columns: repeat(4, 1fr); }
+}
 @media (prefers-reduced-motion: no-preference) { .btn, .seg button, .lesson { transition: background-color .12s, border-color .12s; } }

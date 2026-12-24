@@ -2,13 +2,13 @@ import {
   ACESFilmicToneMapping, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CircleGeometry, Color, ConeGeometry,
   CylinderGeometry, DirectionalLight, DodecahedronGeometry, DoubleSide, EdgesGeometry, FogExp2, GridHelper, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh,
   LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PCFShadowMap, PerspectiveCamera,
-  PlaneGeometry, Quaternion, Scene, ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer, type Material as ThreeMaterial, type Texture,
+  PlaneGeometry, Quaternion, RingGeometry, Scene, ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer, type Material as ThreeMaterial, type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Drone } from '../sim/drone';
 import { RIVER_Y, TERRAIN } from '../sim/maps';
 import { gateProps, headingVec, rad, seeded, type Gate, type MapDef, type Material, type Prop } from '../sim/world';
-import type { Lesson, Step, Zone } from '../lessons/types';
+import type { Lesson, Look, Step, Zone } from '../lessons/types';
 import { textures } from './textures';
 
 export type TimeOfDay = 'day' | 'dusk' | 'night';
@@ -60,6 +60,10 @@ export class View {
   private readonly lamp: Mesh;
   private tex: Partial<Record<keyof typeof textures, Texture>> = {};
   private losFov = 60;
+  /** White: where the nose points. Coloured: where it should point. */
+  private readonly nose = this.pointer('#ffffff'); private readonly aim = this.pointer('#ff5a1f');
+  private look: Look | null = null;
+  private person: Group | null = null;
   private shown: Step | null = null;
   private readonly v = new Vector3(); private readonly q = new Quaternion(); private readonly chase = new Vector3();
   private chaseReady = false;
@@ -97,7 +101,7 @@ export class View {
     this.sun.castShadow = true;
     const cam = this.sun.shadow.camera; cam.left = cam.bottom = -45; cam.right = cam.top = 45; cam.near = 1; cam.far = 260;
     this.sun.shadow.normalBias = 0.05;
-    this.scene.add(this.sky, this.hemi, this.sun, this.sun.target, this.world, this.lesson, this.target, this.drone, this.blob);
+    this.scene.add(this.sky, this.hemi, this.sun, this.sun.target, this.world, this.lesson, this.target, this.drone, this.blob, this.nose, this.aim);
 
     this.hoverBox = new Group();
     this.target.add(this.hoverBox);
@@ -108,6 +112,28 @@ export class View {
     this.arrow.add(cone); this.target.add(this.arrow);
     this.lamp = this.buildDrone();
     this.resize();
+  }
+
+  private pointer(color: string) {
+    const m = new MeshBasicMaterial({ color, depthTest: false, transparent: true }), g = new Group();
+    const bar = new Mesh(new BoxGeometry(0.05, 0.02, 1), m), tip = new Mesh(new ConeGeometry(0.16, 0.46, 20).rotateX(-Math.PI / 2), m);
+    bar.position.z = -0.85; tip.position.z = -1.5; bar.renderOrder = tip.renderOrder = 5; g.add(bar, tip); return g;
+  }
+
+  /** The pilot, standing where the ground view is. */
+  private buildPerson(at: [number, number, number], floor: number) {
+    const g = new Group(), add = (geo: BufferGeometry, color: string, y: number, x = 0) => { const o = new Mesh(geo, new MeshStandardMaterial({ color, roughness: 0.8 })); o.position.set(x, y, 0); o.castShadow = true; g.add(o); };
+    for (const s of [-1, 1]) { add(new CylinderGeometry(0.09, 0.08, 0.85, 8), '#2c3a45', 0.42, s * 0.12); add(new CylinderGeometry(0.06, 0.05, 0.55, 8), '#ff5a1f', 1.1, s * 0.29); }
+    add(new CylinderGeometry(0.24, 0.19, 0.65, 10), '#ff5a1f', 1.15); add(new CylinderGeometry(0.245, 0.235, 0.07, 10), '#f6f1c8', 1.2);
+    add(new SphereGeometry(0.14, 14, 10), '#a8744f', 1.65); add(new SphereGeometry(0.15, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), '#1b2723', 1.68);
+    g.position.set(at[0], floor, at[2]); this.world.add(g); return g;
+  }
+
+  private addLook(l: Look) {
+    if (l.person) return;
+    const ball = new Mesh(new SphereGeometry(1.3, 24, 16), new MeshStandardMaterial({ color: l.color, roughness: 0.5, emissive: l.color, emissiveIntensity: 0.25 })); ball.position.set(...l.at); ball.castShadow = true;
+    const pole = new Mesh(new CylinderGeometry(0.08, 0.08, l.at[1], 8), new MeshStandardMaterial({ color: '#f4f1e8' })); pole.position.set(l.at[0], l.at[1] / 2, l.at[2]);
+    this.lesson.add(ball, pole);
   }
 
   private texture(k: keyof typeof textures) { return (this.tex[k] ??= textures[k]()); }
@@ -148,6 +174,7 @@ export class View {
     this.ground(map, high);
     this.solids(map.props, time);
     this.trees(map.props.filter((p) => p.t === 'tree'), high);
+    this.person = this.buildPerson(map.pilot, map.heightAt(map.pilot[0], map.pilot[2]));
     this.setLesson(null, map.circuit ?? []);
     this.resize();
   }
@@ -245,6 +272,7 @@ export class View {
   setLesson(l: Lesson | null, gates: Gate[]) {
     this.clear(this.lesson); this.gates = []; this.shown = null;
     for (const g of gates) this.addGate(g);
+    for (const k of new Set(l?.steps.flatMap((s) => (s.kind === 'hover' && s.look ? [s.look] : [])) ?? [])) this.addLook(k);
     for (const z of l?.zones ?? []) this.addZone(z);
     if (l?.ceiling) { const m = new GridHelper(160, 16, '#f1b81c', '#f1b81c'); (m.material as LineBasicMaterial).transparent = true; (m.material as LineBasicMaterial).opacity = 0.45; m.position.set(0, l.ceiling, -35); this.lesson.add(m); }
   }
@@ -286,15 +314,19 @@ export class View {
     });
     if (step === this.shown) return;
     this.shown = step;
+    this.look = step?.kind === 'hover' ? step.look ?? null : null;
     this.clear(this.hoverBox); this.hoverBox.visible = step?.kind === 'hover'; this.pad.visible = step?.kind === 'land'; this.arrow.visible = step?.kind === 'land';
     if (step?.kind === 'hover') {
       const g = new CylinderGeometry(step.r, step.r, step.tall * 2, 8, 1);
       this.hoverBox.add(new LineSegments(new EdgesGeometry(g, 20), new LineBasicMaterial({ color: ORANGE })), new Mesh(g, new MeshBasicMaterial({ color: ORANGE, transparent: true, opacity: 0.05, side: DoubleSide, depthWrite: false })));
       this.hoverBox.position.set(...step.at);
+      // A ring on the grass under the box, so its place is clear from inside it too.
+      const y = groundAt(step.at[0], step.at[2]) - step.at[1] + 0.04;
+      const floor = new Mesh(new RingGeometry(step.r - 0.18, step.r, 40).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: ORANGE, transparent: true, opacity: 0.8 })); floor.position.y = y; this.hoverBox.add(floor);
     }
     if (step?.kind === 'land') { const y = groundAt(...step.at); this.pad.scale.setScalar(step.r); this.pad.position.set(step.at[0], y + 0.03, step.at[1]); this.arrow.position.set(step.at[0], y + 2.6, step.at[1]); }
   }
-  setHoverOk(ok: boolean) { const line = this.hoverBox.children[0] as LineSegments | undefined; if (line) (line.material as LineBasicMaterial).color.set(ok ? GREEN : ORANGE); }
+  setHoverOk(ok: boolean) { const line = this.hoverBox.children[0] as LineSegments | undefined; if (line) (line.material as LineBasicMaterial).color.set(ok ? GREEN : ORANGE); (this.nose.children[0] as Mesh<BoxGeometry, MeshBasicMaterial>).material.color.set(ok ? GREEN : WHITE); }
 
   /** Draw less when the computer cannot keep up. Returns false when there is nothing left to give up. */
   easeOff() {
@@ -307,7 +339,7 @@ export class View {
   update(d: Drone, mode: ViewMode, pilot: [number, number, number], tilt: number, fov: number, dt: number, floor: number) {
     const cam = this.camera;
     const above = d.pos.y - floor;
-    this.blob.visible = !this.high && above < 30; this.blob.position.set(d.pos.x, floor + 0.03, d.pos.z);
+    this.blob.visible = !this.high && above < 30 && !(mode === 'fpv' && above < 0.5); this.blob.position.set(d.pos.x, floor + 0.03, d.pos.z);
     this.blob.scale.setScalar(1 + above * 0.05); this.blob.material.opacity = 0.45 / (1 + above * 0.12);
     this.drone.position.copy(d.pos); this.drone.quaternion.copy(d.q);
     // From the ground the drone is drawn larger than life: a screen shows far less detail than an eye.
@@ -315,7 +347,16 @@ export class View {
     this.drone.visible = mode !== 'fpv';
     for (const p of this.discs) (p.material as MeshBasicMaterial).opacity = d.power > 0.01 ? 0.25 + d.power * 0.2 : 0.08;
     this.lamp.visible = d.armed;
-    let f = fov;
+    if (this.person) this.person.visible = mode !== 'los';
+    const turning = !!this.look && mode !== 'fpv' && !d.onGround;
+    this.nose.visible = this.aim.visible = turning;
+    if (this.look && turning) {
+      this.nose.position.copy(d.pos); this.aim.position.copy(d.pos);
+      this.nose.rotation.y = -rad(d.heading); this.aim.rotation.y = Math.atan2(d.pos.x - this.look.at[0], d.pos.z - this.look.at[2]);
+      (this.aim.children[0] as Mesh<BoxGeometry, MeshBasicMaterial>).material.color.set(this.look.color);
+    }
+    // On a tall phone screen a fixed vertical angle would leave a keyhole; keep a useful width instead.
+    let f = mode === 'fpv' && cam.aspect < 1 ? Math.max(fov, Math.min(112, (Math.atan(Math.tan(rad(34)) / cam.aspect) * 360) / Math.PI)) : fov;
     if (mode === 'fpv') {
       cam.position.copy(d.up).multiplyScalar(0.035).addScaledVector(d.forward, 0.08).add(d.pos);
       cam.quaternion.copy(d.q).multiply(this.q.setFromAxisAngle(this.v.set(1, 0, 0), rad(tilt)));

@@ -8,8 +8,11 @@ export type Trick = 'roll' | 'flip' | 'splits' | 'powerloop';
 export type StickHint = Partial<Record<Axis, number>>;
 
 interface StepBase {
+  /** May contain tokens such as {y+}; see words.ts. */
   text: string;
   tip?: string;
+  /** Extra help that is only true in one camera view. */
+  tipIn?: Partial<Record<'fpv' | 'chase' | 'los', string>>;
   hint?: StickHint;
   /** Where to put the drone when this step begins, and again after a crash. */
   start?: Spawn;
@@ -20,12 +23,14 @@ interface StepBase {
   /** How fast the demo pilot flies this step, in m/s. */
   pace?: number;
 }
+/** Something in the world to point the nose at. Means the same thing in every camera view. */
+export interface Look { at: [number, number, number]; name: string; color: string; person?: boolean }
 export type Step = StepBase & (
   | { kind: 'stick'; axis: Axis; dir: 1 | -1 }
   | { kind: 'quiz'; options: string[]; answer: number; why: string }
   | { kind: 'arm' }
   | { kind: 'disarm'; shake?: number }
-  | { kind: 'hover'; at: V3; r: number; tall: number; hold: number; heading?: number }
+  | { kind: 'hover'; at: V3; r: number; tall: number; hold: number; look?: Look }
   | { kind: 'gates'; gates: Gate[] }
   | { kind: 'altitude'; above?: number; below?: number }
   | { kind: 'recover'; hold: number }
@@ -48,6 +53,10 @@ export interface Lesson {
   map: MapId;
   mode: FlightMode;
   view: 'fpv' | 'los';
+  /** Ground-view position, when the usual place is too far away. */
+  eye?: V3;
+  /** Motors off: the drone is held on a stand and only shows what each stick does. */
+  bench?: boolean;
   /** Camera uptilt in degrees. */
   tilt: number;
   /** Seconds for the third star. */

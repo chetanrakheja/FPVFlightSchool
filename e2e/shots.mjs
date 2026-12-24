@@ -30,9 +30,9 @@ await Promise.all([0, 1].map(async () => {
       const ctx = await browser.newContext({ viewport: { width: 1100, height: 620 }, ...opts }), p = await ctx.newPage();
       if (pad) await p.addInitScript(...fakePad(...RADIO));
       // Skip drawing until the moment we want: software rendering is slow.
-      await p.goto(url); await p.evaluate(() => { const v = window.__fpv.view; v.realRender = v.render; v.render = () => {}; v.easeOff = () => false; });
+      await p.goto(`${url}&norender`);
       await go(p);
-      await p.evaluate(() => { window.requestAnimationFrame = () => 0; const v = window.__fpv.view; v.realRender.call(v); });
+      await p.evaluate(() => { window.requestAnimationFrame = () => 0; window.__fpv.view.render(); });
       await p.screenshot({ path: `${SHOTS}${name}.jpg`, type: 'jpeg', quality: 80 }); await ctx.close(); console.log('saved', name);
     } catch (e) { console.log('FAILED', name, e.message.split('\n')[0]); }
   }

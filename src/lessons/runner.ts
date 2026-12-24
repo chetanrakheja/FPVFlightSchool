@@ -68,6 +68,12 @@ export class LessonRunner {
   done = false;
   /** Live coaching: what is wrong right now. */
   coach = '';
+  /** True while a hold is counting. */
+  ok = false;
+  /** How far a stick must move in the first lesson. Keys and touch sticks reach less far than a radio. */
+  reach = 0.85;
+  /** Sticks that rest in the middle: throttle is measured from there. Null for a radio. */
+  restThrottle: number | null = null;
   /** Set when a step was restarted, to explain why. */
   notice = '';
   noticeUntil = 0;
@@ -75,6 +81,7 @@ export class LessonRunner {
   picked: number | null = null;
   readonly gateWatch = new GateWatch();
   readonly tricks = new TrickWatch();
+  private readonly benchPose = { x: 0, y: 0, z: 0 };
   private crashAt = 0;
   private touched = false;
   private lastStart: Spawn;
@@ -108,7 +115,7 @@ export class LessonRunner {
   private next() {
     // A safe place to come back to after a crash: where the last finished task ended.
     const s = this.step;
-    if (s.kind === 'hover') this.lastStart = { at: s.at, heading: s.heading ?? this.drone.heading, air: true };
+    if (s.kind === 'hover') this.lastStart = { at: s.at, heading: this.drone.heading, air: true };
     if (s.kind === 'gates') { const g = s.gates[s.gates.length - 1]; this.lastStart = { at: g.at, heading: g.heading, air: true }; }
     this.index++;
     if (this.index >= this.lesson.steps.length) { this.done = true; this.emit('done'); return; }
@@ -130,6 +137,29 @@ export class LessonRunner {
     this.gateWatch.reset(); this.tricks.reset(this.drone);
   }
 
+  /** Bearing to a point relative to the nose: 0 ahead, positive to the right. */
+  private bearing(x: number, z: number) {
+    const p = this.drone.pos;
+    return ((MathUtils.radToDeg(Math.atan2(x - p.x, p.z - z)) - this.drone.heading + 540) % 360) - 180;
+  }
+
+  /** Where to push to reach a spot, as seen from the drone itself, so it is right in every camera view. */
+  private steer(x: number, z: number, r: number, name: string): string {
+    const d = this.drone, dx = x - d.pos.x, dz = z - d.pos.z, dist = Math.hypot(dx, dz);
+    const f = headingVec(d.heading), side = headingVec(d.heading + 90);
+    const ahead = dx * f.x + dz * f.z, right = dx * side.x + dz * side.z;
+    const vf = d.vel.x * f.x + d.vel.z * f.z, vr = d.vel.x * side.x + d.vel.z * side.z;
+    const closing = dist > 0.1 ? (dx * d.vel.x + dz * d.vel.z) / dist : 0;
+    // Too fast to stop in time, or drifting off: brake on the axis that is moving most.
+    if ((dist < r * 2.5 && closing > 1.6 + Math.max(0, dist - r) * 0.5) || (dist < r && Math.hypot(vf, vr) > 1.3))
+      return Math.abs(vf) > Math.abs(vr) ? (vf > 0 ? 'Slow down: {p-} for a moment.' : 'Slow down: {p+} for a moment.') : vr > 0 ? 'Slow down: {r-} for a moment.' : 'Slow down: {r+} for a moment.';
+    if (dist < r) return '';
+    if (closing > 1.2) return 'Good, you are getting there.';
+    return Math.abs(ahead) > Math.abs(right)
+      ? ahead > 0 ? `The ${name} is ahead of the nose. {P+} gently.` : `The ${name} is behind the drone. {P-} gently.`
+      : right > 0 ? `The ${name} is to the drone's right. {R+} gently.` : `The ${name} is to the drone's left. {R-} gently.`;
+  }
+
   private say(text: string) { this.notice = text; this.noticeUntil = this.time + 4; }
 
   private retry(why: string) { this.retries++; this.say(why); this.respawn(); this.emit('retry'); }
@@ -146,6 +176,7 @@ export class LessonRunner {
     if (this.done) return;
     const d = this.drone, s = this.step;
     this.time += dt;
+    if (this.lesson.bench) this.bench(dt, sticks);
     if (d.freeze > 0) return;
     this.stepTime += dt;
 
@@ -162,10 +193,13 @@ export class LessonRunner {
 
     switch (s.kind) {
       case 'stick': {
-        const v = s.axis === 'throttle' ? sticks.throttle * 2 - 1 : sticks[s.axis];
-        const other = (['yaw', 'pitch', 'roll'] as Axis[]).find((a) => a !== s.axis && Math.abs(sticks[a]) > 0.75);
-        this.coach = v * s.dir < -0.6 && s.axis !== 'throttle' ? 'That is the opposite way.' : other && v * s.dir < 0.4 ? `That is ${other}. Try the other stick.` : '';
-        this.keep(v * s.dir > 0.85, 0.3, dt);
+        const rest = this.restThrottle;
+        const t = rest === null ? sticks.throttle * 2 - 1 : sticks.throttle > rest ? (sticks.throttle - rest) / (1 - rest) : (sticks.throttle - rest) / rest;
+        const v = s.axis === 'throttle' ? t : sticks[s.axis];
+        const other = (['yaw', 'pitch', 'roll'] as Axis[]).find((a) => a !== s.axis && Math.abs(sticks[a]) > this.reach * 0.85);
+        const plain = { throttle: 'climb and sink', yaw: 'turning', pitch: 'tipping forward and back', roll: 'tipping sideways' };
+        this.coach = v * s.dir < -0.6 && (s.axis !== 'throttle' || rest !== null) ? 'That is the opposite way.' : other && v * s.dir < this.reach * 0.5 ? `That one is for ${plain[other]}.` : '';
+        this.keep((this.ok = v * s.dir > this.reach), 0.7, dt);
         break;
       }
       case 'arm': if (d.armed) this.next(); break;
@@ -173,22 +207,24 @@ export class LessonRunner {
         if (!d.armed) this.next();
         break;
       case 'hover': {
-        const dx = d.pos.x - s.at[0], dy = d.pos.y - s.at[1], dz = d.pos.z - s.at[2];
-        const off = Math.hypot(dx, dz);
-        const turn = s.heading === undefined ? 0 : ((s.heading - d.heading + 540) % 360) - 180;
-        this.coach = d.onGround && d.armed ? 'More throttle.' : d.onGround ? 'Arm first: throttle down, then the arm switch.'
-          : dy > s.tall ? 'Too high. Ease the throttle.' : dy < -s.tall ? 'Too low. A little more throttle.'
-          : off > s.r ? (off > s.r * 3 ? 'Fly to the box.' : 'Drifting out of the box.')
-          : Math.abs(turn) > 25 ? `Turn the nose ${turn > 0 ? 'right' : 'left'}.` : '';
-        this.keep(!this.coach, s.hold, dt);
+        const dy = d.pos.y - s.at[1], off = Math.hypot(d.pos.x - s.at[0], d.pos.z - s.at[2]);
+        const turn = s.look ? this.bearing(s.look.at[0], s.look.at[2]) : 0;
+        this.ok = !d.onGround && Math.abs(dy) <= s.tall && off <= s.r && Math.abs(turn) <= 15;
+        const steer = this.steer(s.at[0], s.at[2], s.r, 'box');
+        this.coach = d.onGround ? (d.armed ? '{T+} to lift off.' : 'Motors are off. {Arm}.')
+          : dy > s.tall ? 'Too high. {T-} a little.' : dy < -s.tall ? 'Too low. {T+} a little.'
+          : steer || (s.look && Math.abs(turn) > 15 ? `Turn ${turn > 0 ? 'right' : 'left'} to ${s.look.name}: ${turn > 0 ? '{y+}' : '{y-}'}.` : 'Good. Hold it there.');
+        this.keep(this.ok, s.hold, dt);
         break;
       }
       case 'gates': {
         const g = s.gates[this.gateIndex];
-        const dy = d.pos.y - g.at[1];
-        this.coach = d.onGround && !d.armed ? 'Arm first: throttle down, then the arm switch.' : dy > g.h * 0.8 ? 'You are high.' : dy < -g.h * 0.8 ? 'You are low.' : '';
+        const dy = d.pos.y - g.at[1], turn = this.bearing(g.at[0], g.at[2]), far = Math.hypot(d.pos.x - g.at[0], d.pos.z - g.at[2]);
+        this.coach = d.onGround ? (d.armed ? '{T+} to lift off.' : 'Motors are off. {Arm}.')
+          : Math.abs(turn) > 50 && far > 3 ? `The next one is to the ${turn > 0 ? 'right' : 'left'}: ${turn > 0 ? '{y+}' : '{y-}'} to turn.`
+          : dy > g.h * 0.8 ? 'You are high. {T-} a little.' : dy < -g.h * 0.8 ? 'You are low. {T+} a little.' : '';
         const r = this.gateWatch.update(g, d);
-        if (r === 'miss') { this.say('Missed it. Go round and try that one again.'); this.emit('missed'); }
+        if (r === 'miss') { this.say('Missed it. Turn round and try that one again.'); this.emit('missed'); }
         if (r === 'pass') {
           this.gateIndex++; this.gateWatch.reset(); this.emit('gate');
           if (this.gateIndex >= s.gates.length) this.next();
@@ -199,8 +235,8 @@ export class LessonRunner {
         if ((s.above !== undefined && d.pos.y > s.above) || (s.below !== undefined && d.pos.y < s.below)) this.next();
         break;
       case 'recover': {
-        this.coach = d.up.y < 0 ? 'Upside down: throttle off.' : d.up.y < 0.9 ? 'Level the horizon.' : Math.abs(d.vel.y) > 2 ? (d.vel.y < 0 ? 'Sinking: add power.' : 'Climbing: ease off.') : '';
-        this.keep(d.up.y > 0.9 && Math.abs(d.vel.y) < 2 && !d.onGround, s.hold, dt);
+        this.coach = d.up.y < 0 ? 'Upside down. No power until you are level.' : d.up.y < 0.9 ? 'Level the horizon.' : Math.abs(d.vel.y) > 2 ? (d.vel.y < 0 ? 'Sinking: {t+}.' : 'Climbing: {t-} a little.') : '';
+        this.keep(this.ok = d.up.y > 0.9 && Math.abs(d.vel.y) < 2 && !d.onGround, s.hold, dt);
         break;
       }
       case 'trick': {
@@ -210,14 +246,25 @@ export class LessonRunner {
       }
       case 'land': {
         const off = Math.hypot(d.pos.x - s.at[0], d.pos.z - s.at[1]);
-        if (!d.onGround) { this.touched = false; this.coach = off < s.r ? 'Over the pad. Come down slowly.' : ''; }
-        else if (off > s.r) this.coach = d.armed ? 'Not on the pad. Lift off and try again.' : 'Not on the pad. Arm and lift off again.';
-        else { this.touched = true; this.coach = 'Down. Throttle to zero and disarm.'; }
+        if (!d.onGround) { this.touched = false; this.coach = this.steer(s.at[0], s.at[1], s.r * 0.7, 'pad') || (d.vel.y < -1.6 && d.pos.y < 4 ? 'Too fast. {T+} a little.' : 'Over the pad. {T-} slowly.'); }
+        else if (off > s.r) this.coach = d.armed ? 'Not on the pad. {T+} and try again.' : 'Not on the pad. {Arm} and lift off again.';
+        else { this.touched = true; this.coach = 'You are down. Now {disarm}.'; }
         if (this.touched && !d.armed) this.next();
         break;
       }
       case 'quiz': break;
     }
+  }
+
+  /** Show the effect of each stick without flying: the drone tips, turns, climbs and sinks on the spot. */
+  private bench(dt: number, s: Sticks) {
+    const d = this.drone, k = Math.min(1, dt * 7), rest = this.restThrottle ?? 0.5;
+    const lift = s.throttle >= rest ? (s.throttle - rest) / (1 - rest) : (s.throttle - rest) / rest;
+    this.benchPose.x += (-s.pitch * 0.5 - this.benchPose.x) * k; this.benchPose.z += (-s.roll * 0.5 - this.benchPose.z) * k;
+    this.benchPose.y -= s.yaw * 1.8 * dt;
+    if (Math.abs(s.yaw) < 0.1) this.benchPose.y *= 1 - Math.min(1, dt * 1.5);
+    d.pos.set(0, d.pos.y + (2.3 + lift * 1.2 - d.pos.y) * k * 0.5, 0);
+    d.pose(this.benchPose.x, this.benchPose.y, this.benchPose.z);
   }
 
   private breach(): boolean {

@@ -1,6 +1,6 @@
 import { RACE_CIRCUIT, BANDO } from '../sim/maps';
 import type { Gate } from '../sim/world';
-import type { Lesson, Module, Step } from './types';
+import type { Lesson, Look, Module, Step } from './types';
 
 const ring = (x: number, y: number, z: number, heading: number, w = 5, h = 3.4): Gate => ({ at: [x, y, z], heading, w, h, ghost: true });
 const gate = (x: number, y: number, z: number, heading: number, w = 3.4, h = 3): Gate => ({ at: [x, y, z], heading, w, h });
@@ -13,14 +13,20 @@ function circle(cx: number, cz: number, r: number, n: number, dir: 1 | -1, from:
 }
 
 const HOME: [number, number] = [0, 0];
-const arm: Step = { kind: 'arm', text: 'Arm the motors: throttle fully down, then flip your arm switch. Keyboard: Space. Touch: the Arm button.', hint: { throttle: 0 }, start: { at: [0, 0, 0], heading: 0 } };
-const land = (at = HOME, r = 2.5): Step => ({ kind: 'land', at, r, text: 'Land on the pad, then disarm.', tip: 'Sink slowly. Keep a little throttle until the skids touch.' });
-const takeoff = (y = 2.5): Step => ({ kind: 'hover', at: [0, y, 0], r: 3, tall: 1.2, hold: 2, text: `Take off and hover at about ${y} m for 2 seconds.`, tip: 'Raise the throttle smoothly until it lifts, then ease back a little.', hint: { throttle: 0.42 } });
+const arm: Step = { kind: 'arm', text: '{Arm}.', tip: 'Pilots call this arming. The propellers spin, but the drone stays down.', hint: { throttle: 0 }, start: { at: [0, 0, 0], heading: 0 } };
+const land = (at = HOME, r = 2.5): Step => ({ kind: 'land', at, r, text: 'Land on the orange pad. When you are down, {disarm}.', tip: 'Sink slowly. Keep a little power until it touches the ground.' });
+const takeoff = (y = 2.5): Step => ({ kind: 'hover', at: [0, y, 0], r: 3, tall: 1.2, hold: 2, text: `{T+} to take off. Stay inside the orange box, about ${y} m up, for 2 seconds.`, tip: 'Push gently until it lifts, then ease back to stop climbing.', hint: { throttle: 0.42 } });
 const air = (y = 3, x = 0, z = 0, heading = 0) => ({ at: [x, y, z] as [number, number, number], heading, air: true });
 
 const RIGHT_BOX = [ring(-14, 4, -16, 0), ring(0, 4, -32, 90), ring(14, 4, -16, 180), ring(0, 4, -4, 270)];
 const LEFT_BOX = [ring(14, 4, -16, 0), ring(0, 4, -32, 270), ring(-14, 4, -16, 180), ring(0, 4, -4, 90)];
 const EIGHT = [...circle(11, -22, 11, 8, 1, 270, 4), ...circle(-11, -22, 11, 8, -1, 90, 4), ring(0, 4, -22, 0)];
+
+// Big coloured balls to point the nose at, and the pilot standing by the pad.
+const RED: Look = { at: [18, 3, -12], name: 'RED', color: '#e02d1b' };
+const BLUE: Look = { at: [-18, 3, -12], name: 'BLUE', color: '#1f6fd6' };
+const YELLOW: Look = { at: [0, 3, -24], name: 'YELLOW', color: '#f2c01d' };
+const PILOT: Look = { at: [0, 1.2, 7], name: 'PILOT', color: '#ff5a1f', person: true };
 
 const L = (l: Lesson) => l;
 
@@ -29,23 +35,23 @@ export const MODULES: Module[] = [
     id: 'ground', title: 'Ground school', about: 'Know the sticks and the checks before the motors spin.',
     lessons: [
       L({
-        id: 'sticks', title: 'What each stick does', goal: 'Move every control once, with the motors off.',
-        map: 'field', mode: 'angle', view: 'fpv', tilt: 10, par: 60, dgca: 'R1.S.2',
+        id: 'sticks', title: 'What each stick does', goal: 'Move every control and watch what the drone does.',
+        map: 'field', mode: 'angle', view: 'los', eye: [0, 3.1, 3.6], bench: true, tilt: 10, par: 60, dgca: 'R1.S.2',
         brief: [
-          'A drone has four controls. **Throttle** makes it climb or sink. **Yaw** turns the nose. **Pitch** tips it forward or back. **Roll** tips it left or right.',
-          'In Mode 2, the most common layout, throttle and yaw are on the left stick, pitch and roll on the right. The throttle stick stays where you leave it. The others spring back to centre.',
-          'Tipping is how a drone moves. It has no brakes: to stop, you tip it the other way.',
+          'The drone is on an invisible stand, so nothing can go wrong. You are standing behind it. The **orange propellers are the front**, also called the nose.',
+          'There are only four things to control: **climb or sink** (throttle), **turn** (yaw), **tip forward or back** (pitch) and **tip sideways** (roll).',
+          'A drone moves the way it tips. It has no brakes: to stop, you tip it the other way for a moment.',
         ],
-        watch: ['If a stick moves the wrong bar, open Controller and run the setup. Fix it now, not in the air.'],
+        watch: ['If the wrong thing moves, open Controller and run the setup. Fix it now, not in the air.'],
         steps: [
-          { kind: 'stick', axis: 'throttle', dir: 1, text: 'Throttle: push it all the way up.', hint: { throttle: 1 } },
-          { kind: 'stick', axis: 'throttle', dir: -1, text: 'Throttle: bring it all the way down.', hint: { throttle: 0 } },
-          { kind: 'stick', axis: 'yaw', dir: 1, text: 'Yaw right: the nose would turn right.', hint: { yaw: 1 } },
-          { kind: 'stick', axis: 'yaw', dir: -1, text: 'Yaw left.', hint: { yaw: -1 } },
-          { kind: 'stick', axis: 'pitch', dir: 1, text: 'Pitch forward: the nose dips and the drone flies ahead.', hint: { pitch: 1 } },
-          { kind: 'stick', axis: 'pitch', dir: -1, text: 'Pitch back: this is also your brake.', hint: { pitch: -1 } },
-          { kind: 'stick', axis: 'roll', dir: 1, text: 'Roll right: the drone slides right.', hint: { roll: 1 } },
-          { kind: 'stick', axis: 'roll', dir: -1, text: 'Roll left.', hint: { roll: -1 } },
+          { kind: 'stick', axis: 'throttle', dir: 1, text: '{T+}. The drone climbs.', tip: 'This control is called throttle: motor power.', hint: { throttle: 1 } },
+          { kind: 'stick', axis: 'throttle', dir: -1, text: '{T-}. The drone sinks.', hint: { throttle: 0 } },
+          { kind: 'stick', axis: 'yaw', dir: 1, text: '{Y+}. The nose turns right.', tip: 'This is yaw. The drone spins on the spot.', hint: { yaw: 1 } },
+          { kind: 'stick', axis: 'yaw', dir: -1, text: '{Y-}. The nose turns left.', hint: { yaw: -1 } },
+          { kind: 'stick', axis: 'pitch', dir: 1, text: '{P+}. The nose dips, and the drone would fly forward.', tip: 'This is pitch.', hint: { pitch: 1 } },
+          { kind: 'stick', axis: 'pitch', dir: -1, text: '{P-}. It would fly backward. This is also your brake.', hint: { pitch: -1 } },
+          { kind: 'stick', axis: 'roll', dir: 1, text: '{R+}. It tips right and would slide right.', tip: 'This is roll.', hint: { roll: 1 } },
+          { kind: 'stick', axis: 'roll', dir: -1, text: '{R-}. It would slide left.', hint: { roll: -1 } },
         ],
       }),
       L({
@@ -71,14 +77,14 @@ export const MODULES: Module[] = [
     id: 'first', title: 'First flights', about: 'Self-levelling is on. Let go of the right stick and it levels itself.',
     lessons: [
       L({
-        id: 'takeoff', title: 'Take off and land', goal: 'Arm, lift off, hover, land, disarm.',
+        id: 'takeoff', title: 'Take off and land', goal: 'Start the motors, lift off, hover and land.',
         map: 'field', mode: 'angle', view: 'fpv', tilt: 10, par: 45, dgca: 'R1.S.3, R1.S.4',
         brief: [
-          'You see what the drone sees. The buttons at the top right switch to a view from behind it, or from the ground.',
-          'The throttle sets **power, not height**. There is one position where power equals weight: the hover point. A touch above it and you climb, a touch below and you sink.',
-          'Lift off with purpose. Skimming the grass is the bumpiest place to be.',
+          'You see what the drone sees. If that is confusing, change the view to **Behind** or **Ground** at any time.',
+          'Throttle sets **power, not height**. At one point, power equals weight and the drone hovers. A little more and you climb, a little less and you sink. On touch sticks, a game controller or the keyboard, letting go holds your height.',
+          'The small round map near the sticks shows where the drone is. Keep the dot inside the ring.',
         ],
-        watch: ['Chopping the throttle in the air. The drone drops like a stone.', 'Flying a big throttle stick. Think in millimetres.'],
+        watch: ['Chopping the throttle in the air. The drone drops like a stone.', 'Big throttle movements. Small ones are enough.'],
         steps: [arm, takeoff(2.5), land()],
       }),
       L({
@@ -90,7 +96,7 @@ export const MODULES: Module[] = [
         ],
         watch: ['Waiting until the drift is large, then over-correcting.'],
         steps: [arm, takeoff(2.5),
-          { kind: 'hover', at: [0, 2.5, 0], r: 2, tall: 0.9, hold: 8, text: 'Hold it inside the box for 8 seconds.', tip: 'Small taps. Let the stick return to centre.', hint: { throttle: 0.42 } },
+          { kind: 'hover', at: [0, 2.5, 0], r: 2, tall: 0.9, hold: 8, text: 'Stay inside the box for 8 seconds.', tip: 'Small taps, then let go. Follow the orange help line.', hint: { throttle: 0.42 } },
           land()],
       }),
       L({
@@ -115,26 +121,27 @@ export const MODULES: Module[] = [
           'When you tip, part of your lift points sideways, so you sink a little. Add a touch of throttle.',
         ],
         steps: [arm, takeoff(3),
-          { kind: 'hover', at: [6, 3, 0], r: 2, tall: 1.3, hold: 2, text: 'Slide right to the box, using roll only.', hint: { roll: 0.35, throttle: 0.42 } },
-          { kind: 'hover', at: [6, 3, -9], r: 2, tall: 1.3, hold: 2, text: 'Go forward to the next box.', hint: { pitch: 0.35, throttle: 0.42 } },
-          { kind: 'hover', at: [-6, 3, -9], r: 2, tall: 1.3, hold: 2, text: 'Slide left, all the way across.', hint: { roll: -0.35, throttle: 0.42 } },
-          { kind: 'hover', at: [-6, 3, 0], r: 2, tall: 1.3, hold: 2, text: 'Come straight back.', hint: { pitch: -0.35, throttle: 0.42 } },
+          { kind: 'hover', at: [6, 3, 0], r: 2, tall: 1.3, hold: 2, text: '{R+} gently to slide into the box on the right. Do not turn.', hint: { roll: 0.35, throttle: 0.42 } },
+          { kind: 'hover', at: [6, 3, -9], r: 2, tall: 1.3, hold: 2, text: '{P+} gently to go forward to the next box.', hint: { pitch: 0.35, throttle: 0.42 } },
+          { kind: 'hover', at: [-6, 3, -9], r: 2, tall: 1.3, hold: 2, text: '{R-} gently to slide left, all the way across.', hint: { roll: -0.35, throttle: 0.42 } },
+          { kind: 'hover', at: [-6, 3, 0], r: 2, tall: 1.3, hold: 2, text: '{P-} gently to fly backward to the last box.', hint: { pitch: -0.35, throttle: 0.42 } },
           { kind: 'hover', at: [0, 3, 0], r: 2, tall: 1.3, hold: 1, text: 'Return over the pad.' },
           land()],
       }),
       L({
-        id: 'nosein', title: 'Side-on and nose-in', goal: 'Hover with the drone facing right, left, then you.',
+        id: 'nosein', title: 'Point the nose', goal: 'Turn on the spot to face each target, and finally yourself.',
         map: 'field', mode: 'angle', view: 'los', tilt: 10, par: 100, dgca: 'R1.F.3',
         brief: [
-          'This lesson starts with the view from the ground, because it teaches flying by eye. When the drone faces you, left and right swap. This catches everybody.',
-          'A trick for nose-in: **push the stick towards the side it is drifting to**, as if you were propping it up.',
-          'You need this the day your video cuts out and you have to land by eye.',
+          'Coloured balls stand around the field. **Turn the drone until its nose points at the ball you are asked for**, and stay in the box while you do it.',
+          'From behind or from the ground, a white arrow shows where the nose points and a coloured arrow shows where it should point. In FPV, bring the ball to the middle of the screen, left to right.',
+          'Last, you face the pilot: a person in an orange vest standing where you take off. That is you. Seen from the ground, left and right now look swapped. You need this the day your video cuts out and you must land by eye.',
         ],
+        watch: ['Drifting out of the box while you think about turning. Stop the turn, fix the drift, then turn again.'],
         steps: [arm, takeoff(3),
-          { kind: 'hover', at: [0, 3, -3], r: 3, tall: 1.4, hold: 4, heading: 90, text: 'Turn the nose right (90°) and hold for 4 seconds.', hint: { yaw: 0.4, throttle: 0.42 } },
-          { kind: 'hover', at: [0, 3, -3], r: 3, tall: 1.4, hold: 4, heading: 270, text: 'Now turn it to face left. Hold 4 seconds.', hint: { yaw: -0.4, throttle: 0.42 } },
-          { kind: 'hover', at: [0, 3, -3], r: 3, tall: 1.4, hold: 5, heading: 180, text: 'Turn it to face you. Hold 5 seconds.', tip: 'Drifting to your left? Push the stick left.' },
-          { kind: 'hover', at: [0, 3, 0], r: 3, tall: 1.4, hold: 2, heading: 0, text: 'Turn the nose away again, over the pad.' },
+          { kind: 'hover', at: [0, 3, 0], r: 3, tall: 1.4, hold: 3, look: RED, text: 'Point the nose at the RED ball and hold for 3 seconds.', hint: { yaw: 0.4 } },
+          { kind: 'hover', at: [0, 3, 0], r: 3, tall: 1.4, hold: 3, look: BLUE, text: 'Now point it at the BLUE ball. Hold for 3 seconds.', hint: { yaw: -0.4 } },
+          { kind: 'hover', at: [0, 3, 0], r: 3, tall: 1.4, hold: 4, look: PILOT, text: 'Turn round to face the PILOT in the orange vest. Hold for 4 seconds.', tipIn: { los: 'The drone now looks at you, so sideways moves look reversed. If it drifts, push the stick towards the side it drifts to.', fpv: 'You should see a person in an orange vest.', chase: 'You should see a person in an orange vest ahead of the drone.' } },
+          { kind: 'hover', at: [0, 3, 0], r: 3, tall: 1.4, hold: 2, look: YELLOW, text: 'Turn away again, to the YELLOW ball.' },
           land()],
       }),
     ],
@@ -150,8 +157,8 @@ export const MODULES: Module[] = [
           'To stop, pull back early. The nose rises and you lose sight of the ground for a moment. That is normal.',
         ],
         steps: [arm, takeoff(3),
-          { kind: 'gates', gates: [ring(0, 3, -12, 0), ring(0, 4, -26, 0), ring(0, 3, -40, 0)], text: 'Fly through the three rings.', hint: { pitch: 0.3, throttle: 0.45 }, pace: 5 },
-          { kind: 'hover', at: [0, 3, -52], r: 3, tall: 1.6, hold: 2, text: 'Stop inside the box and hold for 2 seconds.', tip: 'Pull back before you get there.', hint: { pitch: -0.4, throttle: 0.42 } }],
+          { kind: 'gates', gates: [ring(0, 3, -12, 0), ring(0, 4, -26, 0), ring(0, 3, -40, 0)], text: '{P+} to fly forward through the three rings.', hint: { pitch: 0.3, throttle: 0.45 }, pace: 5 },
+          { kind: 'hover', at: [0, 3, -52], r: 3, tall: 1.6, hold: 2, text: 'Stop inside the box and hold for 2 seconds.', tip: 'Brake before you get there: {p-} for a moment.', hint: { pitch: -0.4, throttle: 0.42 } }],
       }),
       L({
         id: 'turns', title: 'Smooth turns', goal: 'Turn with roll and yaw together, both ways.',
@@ -162,8 +169,8 @@ export const MODULES: Module[] = [
         ],
         watch: ['Losing height in the turn. A tilted drone has less lift.'],
         steps: [
-          { kind: 'gates', start: air(4), gates: [ring(0, 4, -12, 0), ring(8, 4, -25, 60), ring(22, 4, -28, 110), ring(30, 4, -16, 180)], text: 'Follow the rings through a long right turn.', hint: { roll: 0.35, yaw: 0.35, pitch: 0.25, throttle: 0.48 }, pace: 5 },
-          { kind: 'gates', start: air(4), gates: [ring(0, 4, -12, 0), ring(-8, 4, -25, 300), ring(-22, 4, -28, 250), ring(-30, 4, -16, 180)], text: 'Now the same to the left.', hint: { roll: -0.35, yaw: -0.35, pitch: 0.25, throttle: 0.48 }, pace: 5 }],
+          { kind: 'gates', start: air(4), gates: [ring(0, 4, -12, 0), ring(8, 4, -25, 60), ring(22, 4, -28, 110), ring(30, 4, -16, 180)], text: 'Follow the rings to the right. To turn, {y+} and {r+} together, a little.', hint: { roll: 0.35, yaw: 0.35, pitch: 0.25, throttle: 0.48 }, pace: 5 },
+          { kind: 'gates', start: air(4), gates: [ring(0, 4, -12, 0), ring(-8, 4, -25, 300), ring(-22, 4, -28, 250), ring(-30, 4, -16, 180)], text: 'Now to the left: {y-} and {r-} together, a little.', hint: { roll: -0.35, yaw: -0.35, pitch: 0.25, throttle: 0.48 }, pace: 5 }],
       }),
       L({
         id: 'square', title: 'Square circuit', goal: 'One square to the right, one to the left.',
@@ -334,9 +341,9 @@ export const MODULES: Module[] = [
         ],
         steps: [
           { kind: 'quiz', text: 'On the ground, you switch your radio off to test the failsafe. What should the drone do?', options: ['Keep the last command', 'Go to full throttle', 'Do what you set up: drop, or return home if it has GPS'], answer: 2, why: 'Test the failsafe with the props off, before the first flight of a new build.' },
-          { kind: 'land', start: air(5, 0, -40, 180), at: HOME, r: 4, limit: 40, alarm: 'LAND NOW: 3.4 V per cell', text: 'Battery is low. Land on the pad within 40 seconds, then disarm.', pace: 6 },
-          { kind: 'land', start: air(5, 0, -8), at: [16, -8], r: 4, limit: 40, alarm: 'PERSON ON THE PAD', text: 'Someone is on the pad. Land on the spare pad to the right, then disarm.', pace: 5 },
-          { kind: 'disarm', start: air(3, 0, -30), shake: 14, limit: 6, alarm: 'PROP DAMAGED', text: 'It is shaking badly. Disarm now.' }],
+          { kind: 'land', start: air(5, 0, -40, 180), at: HOME, r: 4, limit: 40, alarm: 'LAND NOW: 3.4 V per cell', text: 'Battery is low. Land on the orange pad within 40 seconds, then {disarm}.', pace: 6 },
+          { kind: 'land', start: air(5, 0, -8), at: [16, -8], r: 4, limit: 40, alarm: 'PERSON ON THE PAD', text: 'Someone is on the pad. Land on the spare pad marked in orange, then {disarm}.', pace: 5 },
+          { kind: 'disarm', start: air(3, 0, -30), shake: 14, limit: 6, alarm: 'PROP DAMAGED', text: 'It is shaking badly. Quick: {disarm}.' }],
       }),
       L({
         id: 'airspace', title: 'Green, yellow and red', goal: 'Reach the far pad without breaking airspace.',
@@ -347,7 +354,7 @@ export const MODULES: Module[] = [
           'Zones start at the ground. You cannot fly over or under them.',
           'Plan the route **before** you take off. The way round is on the left.',
         ],
-        steps: [arm, takeoff(3), { kind: 'land', at: [0, -66], r: 4, text: 'Fly round the zones and land on the far pad, then disarm.', pace: 5 }],
+        steps: [arm, takeoff(3), { kind: 'land', at: [0, -66], r: 4, text: 'Fly round the coloured zones, land on the far pad, then {disarm}.', pace: 5 }],
       }),
       L({
         id: 'check', title: 'Practice skill check', goal: 'One clean flight with everything in it.',

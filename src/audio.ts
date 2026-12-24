@@ -5,7 +5,7 @@ export class Sound {
   private ctx: AudioContext | null = null;
   private osc: OscillatorNode[] = [];
   private motor!: GainNode; private filter!: BiquadFilterNode;
-  constructor() { for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => this.start(), { passive: true }); }
+  constructor() { for (const e of ['pointerdown', 'pointerup', 'keydown']) addEventListener(e, () => this.start(), { passive: true }); }
   private start() {
     if (this.ctx) { if (this.ctx.state === 'suspended') void this.ctx.resume(); return; }
     try {

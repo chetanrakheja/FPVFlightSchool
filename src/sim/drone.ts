@@ -97,6 +97,11 @@ export class Drone {
     this.axes();
   }
 
+  /** Hold the drone still in the air at a given attitude (radians). Used to show what the sticks do. */
+  pose(pitchUp: number, yawLeft: number, rollLeft: number) {
+    this.q.setFromEuler(this.e.set(pitchUp, yawLeft, rollLeft, 'YXZ')); this.vel.set(0, 0, 0); this.omega.set(0, 0, 0); this.onGround = false; this.axes();
+  }
+
   /** Returns why arming was refused, or null when armed. The same check a real flight controller makes. */
   arm(throttle: number): string | null {
     if (this.crashed) return 'Reset first';

@@ -1,0 +1,31 @@
+/** What the pilot is holding. Lesson text uses tokens like {y+} so it can name the real stick, key or button. */
+export interface Hands { source: 'controller' | 'keyboard' | 'touch'; radio: boolean; mode: 1 | 2; armSwitch: boolean }
+
+const KEYS: Record<string, string> = { 't+': 'hold W', 't-': 'hold S', 'y+': 'hold D', 'y-': 'hold A', 'p+': 'hold the Up arrow', 'p-': 'hold the Down arrow', 'r+': 'hold the Right arrow', 'r-': 'hold the Left arrow' };
+
+function phrase(token: string, h: Hands): string {
+  const [axis, sign] = [token[0], token[1]];
+  if (token === 'arm') {
+    if (h.source === 'keyboard') return 'press Space to start the motors';
+    if (h.source === 'touch') return 'tap Start motors';
+    if (!h.radio) return 'press the A or Cross button to start the motors';
+    const down = h.mode === 2 ? 'left stick' : 'right stick';
+    return h.armSwitch ? `hold the ${down} fully down, then flip your arm switch on` : h.mode === 2 ? 'hold the left stick down and to the right for one second' : 'hold the right stick down and the left stick right for one second';
+  }
+  if (token === 'disarm') {
+    if (h.source === 'keyboard') return 'press Space to stop the motors';
+    if (h.source === 'touch') return 'tap Stop';
+    if (!h.radio) return 'press A or Cross to stop the motors';
+    return h.armSwitch ? 'flip your arm switch off' : h.mode === 2 ? 'hold the left stick down and to the left for one second' : 'hold the right stick down and the left stick left for one second';
+  }
+  if (h.source === 'keyboard') return KEYS[token];
+  const left = axis === 'y' || (axis === 't') === (h.mode === 2) && axis !== 'r';
+  const dir = axis === 'y' || axis === 'r' ? (sign === '+' ? 'right' : 'left') : sign === '+' ? 'up' : 'down';
+  return `push the ${left ? 'left' : 'right'} stick ${dir}`;
+}
+
+/** Replace {t+} {y-} {arm} ... with words for these hands. A capital first letter, {T+}, starts a sentence. */
+export const speak = (text: string, h: Hands) => text.replace(/\{([a-zA-Z]+[+-]?)\}/g, (_, t: string) => {
+  const s = phrase(t[0].toLowerCase() + t.slice(1), h);
+  return t[0] === t[0].toUpperCase() ? s[0].toUpperCase() + s.slice(1) : s;
+});
