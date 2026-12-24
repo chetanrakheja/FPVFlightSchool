@@ -1,0 +1,404 @@
+import '@fontsource/barlow/400.css';
+import '@fontsource/barlow/500.css';
+import '@fontsource/barlow/600.css';
+import '@fontsource/barlow-condensed/600.css';
+import '@fontsource/b612-mono/400.css';
+import '@fontsource/b612-mono/700.css';
+import './ui/style.css';
+import { Sound } from './audio';
+import { Input, type Action } from './input/manager';
+import { LESSONS, lessonGates, MODULES } from './lessons/curriculum';
+import { GateWatch, LessonRunner, type RunnerEvent } from './lessons/runner';
+import type { Lesson } from './lessons/types';
+import { View, type ViewMode } from './render/scene';
+import { Drone, DRONES, holdThrottle, STEP, type FlightMode } from './sim/drone';
+import { getMap, MAP_IDS, type MapId } from './sim/maps';
+import { DemoPilot } from './sim/pilot';
+import { RATE_PRESETS } from './sim/rates';
+import { World, type V3 } from './sim/world';
+import { save, store } from './store';
+import { ControllerPage } from './ui/controller';
+import { h, rich, starRow } from './ui/dom';
+import { Hud } from './ui/hud';
+import { rulesPage } from './ui/rules';
+
+type Tab = 'lessons' | 'free' | 'controller' | 'settings' | 'rules';
+type Session =
+  | { kind: 'menu'; runner: LessonRunner; pilot: DemoPilot }
+  | { kind: 'lesson'; lesson: Lesson; runner: LessonRunner; demo: DemoPilot | null }
+  | { kind: 'free'; world: World; gate: number; watch: GateWatch; lapStart: number | null; last: number | null; crashAt: number };
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const ui = $('ui');
+const drone = new Drone(), input = new Input(), sound = new Sound();
+const hud = new Hud($<HTMLCanvasElement>('hud'), $('osd'));
+const controllerPage = new ControllerPage(input);
+let view: View;
+try { view = new View($<HTMLCanvasElement>('scene')); } catch (e) {
+  ui.append(h('div', { class: 'panel' }, h('div', { class: 'scroll' }, h('h2', {}, '3D graphics are switched off'), h('p', {}, 'This simulator needs WebGL. Turn on hardware acceleration in your browser settings, or try Chrome, Edge or Firefox.'))));
+  throw e;
+}
+
+let session: Session, tab: Tab = 'lessons', paused = false, camera: ViewMode = 'fpv', message = '', messageUntil = 0, clock = 0;
+const touchDevice = matchMedia('(pointer: coarse)').matches;
+const say = (t: string, sec = 2.5) => { message = t; messageUntil = clock + sec; };
+const flying = () => session.kind !== 'menu' && !paused;
+const nextLesson = () => LESSONS.find((l) => !store.stars[l.id]) ?? LESSONS[LESSONS.length - 1];
+
+/* ------------------------------------------------------------------ sessions */
+function applySettings() { drone.rates = structuredClone(RATE_PRESETS[store.settings.rates].rates); }
+
+function openMenu(t: Tab = tab) {
+  tab = t; paused = false; document.body.classList.remove('flying', 'crashed'); hud.clear();
+  if (session?.kind !== 'menu') {
+    // Behind the menu, the demo pilot flies a figure of eight.
+    const lesson = LESSONS.find((l) => l.id === 'eight')!;
+    drone.rates = structuredClone(RATE_PRESETS.gentle.rates);
+    session = { kind: 'menu', runner: new LessonRunner(lesson, drone), pilot: new DemoPilot() };
+    view.setWorld(getMap('field'), 'day', store.settings.quality); view.setLesson(null, lessonGates(lesson));
+  }
+  renderMenu();
+}
+
+function startLesson(lesson: Lesson, demo = false) {
+  applySettings();
+  const runner = new LessonRunner(lesson, drone, onLesson);
+  session = { kind: 'lesson', lesson, runner, demo: demo ? new DemoPilot() : null };
+  view.setWorld(getMap(lesson.map), lesson.time ?? 'day', store.settings.quality);
+  view.setLesson(lesson, lesson.map === 'race' ? getMap('race').circuit! : lessonGates(lesson));
+  camera = lesson.view === 'los' ? 'los' : store.settings.view; beginFlight();
+}
+
+function startFree() {
+  applySettings();
+  const f = store.free, map = getMap((MAP_IDS.includes(f.map as MapId) ? f.map : 'field') as MapId), world = new World(map);
+  drone.spec = DRONES[f.drone] ?? DRONES.trainer; drone.mode = f.mode; drone.batteryOn = store.settings.battery;
+  drone.wind.set(f.wind * 0.85, 0, f.wind * 0.5); drone.gust = f.wind * 0.25;
+  session = { kind: 'free', world, gate: 0, watch: new GateWatch(), lapStart: null, last: null, crashAt: 0 };
+  view.setWorld(map, f.time, store.settings.quality); view.showStep(null, 0, 0, () => 0);
+  camera = store.settings.view; beginFlight(); resetFree();
+}
+function resetFree() {
+  if (session.kind !== 'free') return;
+  const s = session, m = s.world.map;
+  drone.charge = 1; drone.spawn({ at: m.start.at, heading: m.start.heading }, s.world);
+  s.gate = 0; s.lapStart = null; s.crashAt = 0; s.watch.reset();
+}
+
+function beginFlight() {
+  paused = false; message = ''; clock = 0; messageUntil = 0;
+  document.body.classList.add('flying'); (document.activeElement as HTMLElement)?.blur();
+  if (touchDevice && !input.pad) input.source = 'touch';
+  document.body.classList.toggle('touch', input.source === 'touch');
+  renderFlight();
+}
+
+function onLesson(e: RunnerEvent) {
+  if (session.kind !== 'lesson') return;
+  if (e === 'gate') sound.beep([880]);
+  if (e === 'step') { sound.beep([660, 990]); }
+  if (e === 'retry' || e === 'missed') sound.beep([330, 220], 0.12);
+  if (e === 'crash') sound.crash();
+  if (e === 'done') { sound.beep([660, 880, 1320], 0.12); finishLesson(); }
+}
+
+function finishLesson() {
+  if (session.kind !== 'lesson') return;
+  const { lesson, runner: r, demo } = session;
+  paused = true;
+  if (demo) return showModal(h('h2', {}, 'Your turn'), h('p', {}, 'That is one way to fly it. It does not need to look the same when you do it.'), h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => startLesson(lesson) }, 'Fly it myself'), h('button', { class: 'btn', onclick: () => startLesson(lesson, true) }, 'Show me again')));
+  store.stars[lesson.id] = Math.max(store.stars[lesson.id] ?? 0, r.stars);
+  store.best[lesson.id] = Math.min(store.best[lesson.id] ?? Infinity, r.time); save();
+  const clean = r.crashes + r.retries === 0, next = LESSONS[LESSONS.indexOf(lesson) + 1];
+  const line = (ok: boolean, a: string, b: string) => h('li', { class: ok ? '' : 'no' }, h('span', {}, `${ok ? '★' : '☆'} ${a}`), h('span', {}, b));
+  showModal(
+    h('h2', {}, lesson.title), starRow(r.stars),
+    h('ul', { class: 'checks' }, line(true, 'Finished', ''), line(clean, 'No crash or restart', clean ? '' : `${r.crashes + r.retries}`), line(r.time <= lesson.par, `Under ${lesson.par} seconds`, `${r.time.toFixed(0)} s`)),
+    h('div', { class: 'row' },
+      next && h('button', { class: 'btn go', onclick: () => brief(next) }, `Next: ${next.title}`),
+      h('button', { class: 'btn', onclick: () => startLesson(lesson) }, 'Fly it again'), h('button', { class: 'btn', onclick: () => openMenu('lessons') }, 'All lessons')));
+}
+
+function pause(why = 'Paused') {
+  if (session.kind === 'menu' || paused) return;
+  paused = true;
+  const s = session;
+  showModal(
+    h('h2', {}, why),
+    why !== 'Paused' && h('p', {}, 'Plug it back in, move a stick, then continue. A real drone would now follow its failsafe.'),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn go', onclick: resume }, 'Continue'),
+      h('button', { class: 'btn', onclick: () => (s.kind === 'lesson' ? startLesson(s.lesson, !!s.demo) : startFree()) }, 'Start again'),
+      h('button', { class: 'btn', onclick: () => openMenu(s.kind === 'free' ? 'free' : 'lessons') }, 'Leave')),
+    h('p', { class: 'small muted mt' }, h('span', { class: 'key' }, 'R'), ' reset  ', h('span', { class: 'key' }, 'C'), ' camera  ', h('span', { class: 'key' }, 'M'), ' flight mode (free flight)'));
+}
+function resume() { paused = false; ui.querySelector('.modal')?.remove(); (document.activeElement as HTMLElement)?.blur(); }
+function showModal(...kids: (Node | string | false | undefined)[]) {
+  ui.querySelector('.modal')?.remove();
+  ui.append(h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'card' }, ...kids)));
+  (ui.querySelector('.modal .btn') as HTMLElement)?.focus();
+}
+
+/* ------------------------------------------------------------------ controls */
+input.onAction = (a: Action) => {
+  if (a === 'pause') return paused && ui.querySelector('.modal') && session.kind === 'lesson' && session.runner.done ? undefined : paused ? resume() : pause();
+  if (!flying()) return;
+  if (a === 'camera') return setCamera(camera === 'fpv' ? 'chase' : camera === 'chase' ? 'los' : 'fpv');
+  if (session.kind === 'lesson' && session.demo) return;
+  if (a === 'reset') { if (session.kind === 'lesson') session.runner.respawn(); else resetFree(); }
+  if (a === 'mode' && session.kind === 'free') setMode(drone.mode === 'angle' ? 'horizon' : drone.mode === 'horizon' ? 'acro' : 'angle');
+  if (a === 'toggleArm') a = drone.armed ? 'disarm' : 'arm';
+  if (a === 'disarm' && drone.armed) { drone.disarm(); sound.beep([520, 390]); say('Disarmed', 1.2); }
+  if (a === 'arm' && !drone.armed) {
+    const step = session.kind === 'lesson' ? session.runner.step.kind : null;
+    if (step === 'stick' || step === 'quiz') return;
+    const why = drone.arm(input.sticks.throttle);
+    if (why) { sound.beep([220]); say(why); } else { sound.beep([780, 1040]); say('Armed', 1.2); }
+  }
+};
+const VIEWS: [ViewMode, string][] = [['fpv', 'FPV'], ['chase', 'Behind'], ['los', 'Ground']];
+function setCamera(v: ViewMode) {
+  camera = v;
+  // The nose-in lesson needs the ground view, so switching there does not change the view used elsewhere.
+  if (session.kind !== 'lesson' || session.lesson.view !== 'los') { store.settings.view = v; save(); }
+  showView();
+}
+const showView = () => ui.querySelectorAll('.views button').forEach((b, i) => b.setAttribute('aria-pressed', String(VIEWS[i][0] === camera)));
+function setMode(m: FlightMode) { if (drone.mode === m) return; drone.mode = m; store.free.mode = m; save(); say(`${m[0].toUpperCase()}${m.slice(1)} mode`, 1.4); }
+input.onLost = () => { if (flying()) pause('Controller lost'); };
+input.onFound = () => { document.body.classList.remove('touch'); if (session?.kind === 'menu') renderMenu(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+addEventListener('resize', () => { view.resize(); hud.resize(); });
+addEventListener('keydown', (e) => {
+  const n = Number(e.key);
+  if (n >= 1 && flying() && session.kind === 'lesson' && session.runner.step.kind === 'quiz') (ui.querySelectorAll('.answers button')[n - 1] as HTMLElement)?.click();
+});
+
+/* ------------------------------------------------------------------ flight screen */
+let live: (() => void) | null = null;
+function renderFlight() {
+  ui.replaceChildren(h('div', { class: 'static' }), touchPads(), h('div', { class: 'views', role: 'group', 'aria-label': 'Camera view' },
+    VIEWS.map(([v, name]) => h('button', { title: 'C changes the view', onclick: (e: Event) => { setCamera(v); (e.currentTarget as HTMLElement).blur(); } }, name))));
+  showView();
+  live = null;
+  if (session.kind !== 'lesson') return;
+  const s = session, r = s.runner;
+  const step = h('span'), left = h('span'), text = h('div', { class: 'do' }), coach = h('div', { class: 'coach', 'aria-live': 'polite' }), tip = h('div', { class: 'tip small' }), bar = h('i'), prog = h('div', { class: 'progress' }, bar), answers = h('div', { class: 'answers' });
+  const task = h('div', { class: 'task' }, h('div', { class: 'step' }, step, left), text, coach, tip, prog, answers);
+  ui.append(task);
+  if (s.demo) ui.append(h('div', { class: 'demo-tag' }, 'Demo: watch the sticks', h('button', { class: 'btn', onclick: () => startLesson(s.lesson) }, 'Fly it myself')));
+  let shown = '';
+  const set = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; };
+  live = () => {
+    const st = r.step, key = `${r.index}|${r.picked}`;
+    if (key !== shown) {
+      shown = key; set(step, `${s.lesson.title}  ${Math.min(r.index + 1, s.lesson.steps.length)}/${s.lesson.steps.length}`); set(text, st.text);
+      set(tip, store.settings.hints ? st.tip ?? '' : ''); task.classList.toggle('alarm', !!st.alarm);
+      answers.replaceChildren(...(st.kind === 'quiz' ? [
+        ...st.options.map((o, i) => h('button', { class: r.picked === i ? (i === st.answer ? 'right' : 'wrong') : '', onclick: () => { r.answer(i); sound.beep(i === st.answer ? [660, 880] : [260]); } }, o)),
+        ...(r.picked === null ? [] : r.picked === st.answer ? [h('p', {}, st.why), h('button', { class: 'btn go', onclick: () => r.continueQuiz() }, 'Continue')] : [h('p', {}, 'Not that one. Try again.')])] : []));
+      answers.style.display = st.kind === 'quiz' ? '' : 'none'; coach.style.display = st.kind === 'quiz' ? 'none' : '';
+      prog.style.display = ['hover', 'recover', 'stick', 'gates'].includes(st.kind) ? '' : 'none';
+    }
+    set(coach, drone.freeze > 0 ? `Get ready: throttle near the middle. ${Math.ceil(drone.freeze)}` : r.time < r.noticeUntil && r.notice ? r.notice : r.coach);
+    set(left, st.alarm ? `${st.alarm}${r.timeLeft === null ? '' : `  ${Math.ceil(r.timeLeft)} s`}` : r.timeLeft === null ? '' : `${Math.ceil(r.timeLeft)} s`);
+    bar.style.width = `${(st.kind === 'gates' ? r.gateIndex / st.gates.length : r.hold) * 100}%`;
+  };
+}
+
+function touchPads() {
+  const stick = (side: 'l' | 'r') => {
+    const nub = h('i'), el = h('div', { class: `stick ${side}` }, nub);
+    const move = (e: PointerEvent) => {
+      const b = el.getBoundingClientRect(), k = b.width / 2 - 12;
+      let x = (e.clientX - b.left - b.width / 2) / k, y = -(e.clientY - b.top - b.height / 2) / k;
+      x = Math.max(-1, Math.min(1, x)); y = Math.max(-1, Math.min(1, y));
+      input.touch[side] = [x, y]; nub.style.transform = `translate(${x * k}px,${-y * k}px)`;
+    };
+    el.onpointerdown = (e) => { el.setPointerCapture(e.pointerId); input.source = 'touch'; move(e); };
+    el.onpointermove = (e) => { if (el.hasPointerCapture(e.pointerId)) move(e); };
+    el.onpointerup = el.onpointercancel = () => { input.touch[side] = [0, 0]; nub.style.transform = ''; };
+    return el;
+  };
+  input.touch.l = [0, 0]; input.touch.r = [0, 0];
+  const b = (t: string, a: Action) => h('button', { onclick: () => input.onAction(a) }, t);
+  return h('div', { class: 'pads' }, stick('l'), stick('r'), h('div', { class: 'touchbar' }, b('Arm', 'toggleArm'), b('Reset', 'reset'), b('Menu', 'pause')));
+}
+
+/* ------------------------------------------------------------------ menu */
+const TABS: [Tab, string][] = [['lessons', 'Lessons'], ['free', 'Free flight'], ['controller', 'Controller'], ['settings', 'Settings'], ['rules', 'India rules']];
+function shell(...kids: (Node | string | false | null | undefined)[]) {
+  ui.replaceChildren(h('div', { class: 'panel' },
+    h('header', { class: 'bar' }, h('h1', {}, 'FPV Flight School'),
+      h('nav', { class: 'tabs' }, TABS.map(([id, name]) => h('button', { 'aria-current': id === tab && 'page', onclick: () => openMenu(id) }, name)))),
+    h('div', { class: 'scroll' }, ...kids)));
+}
+function statusBar() {
+  const p = input.pad, ok = p && input.sure;
+  return h('div', { class: `status ${ok ? 'ok' : p ? 'ask' : ''}` }, h('span', { class: 'dot' }),
+    p ? (ok ? `${input.name} is ready.` : `${input.name} found. Run the setup once.`) : touchDevice ? 'Touch sticks are ready.' : 'No controller yet. Plug it in and move a stick, or use the keyboard.',
+    h('button', { onclick: () => openMenu('controller') }, ok ? 'Check sticks' : p ? 'Set up' : 'Connect'));
+}
+function renderMenu() {
+  live = null;
+  if (tab === 'lessons') lessonsPage();
+  if (tab === 'free') freePage();
+  if (tab === 'controller') { shell(controllerPage.root); controllerPage.render(); }
+  if (tab === 'settings') settingsPage();
+  if (tab === 'rules') shell(...rulesPage());
+}
+
+function lessonsPage() {
+  const next = nextLesson(), done = LESSONS.filter((l) => store.stars[l.id]).length;
+  let n = 0;
+  shell(statusBar(),
+    h('section', { class: 'next' }, h('p', { class: 'muted' }, done ? `${done} of ${LESSONS.length} lessons done. Next:` : `${LESSONS.length} lessons, from first take-off to racing. Start with:`),
+      h('h2', {}, next.title), h('p', {}, next.goal), h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => brief(next) }, 'Open lesson'))),
+    ...MODULES.map((m) => h('section', { class: 'module' }, h('h3', {}, m.title), h('p', { class: 'muted' }, m.about),
+      ...m.lessons.map((l) => h('button', { class: 'lesson', onclick: () => brief(l) }, h('span', { class: 'n' }, String(++n)), h('span', {}, h('b', {}, l.title), h('span', { class: 'goal' }, l.goal)), starRow(store.stars[l.id] ?? 0))))));
+}
+
+function brief(l: Lesson) {
+  tab = 'lessons'; if (session.kind !== 'menu') openMenu('lessons');
+  const best = store.best[l.id];
+  shell(h('p', { class: 'muted' }, `Lesson ${LESSONS.indexOf(l) + 1}. ${{ angle: 'Self-level mode', horizon: 'Horizon mode', acro: 'Acro mode' }[l.mode]}, ${l.view === 'los' ? 'starting from the ground view' : 'through the camera'}`),
+    h('h2', {}, l.title), h('p', {}, h('strong', {}, l.goal)), ...l.brief.map((b) => h('p', {}, ...rich(b))),
+    l.watch && h('h3', {}, 'Common mistakes'), l.watch && h('ul', { class: 'watch' }, l.watch.map((w) => h('li', {}, w))),
+    h('div', { class: 'row mt' }, h('button', { class: 'btn go', onclick: () => startLesson(l) }, 'Start'), !['sticks', 'preflight'].includes(l.id) && h('button', { class: 'btn', onclick: () => startLesson(l, true) }, 'Show me first'), h('button', { class: 'btn', onclick: () => openMenu('lessons') }, 'Back')),
+    h('p', { class: 'small muted mt' }, `Three stars: finish, no crash or restart, under ${l.par} seconds.${best ? ` Your best: ${best.toFixed(0)} s.` : ''}`),
+    l.dgca && h('p', { class: 'small muted' }, `Similar to DGCA syllabus exercise ${l.dgca}.`));
+}
+
+const seg = <T extends string | number | boolean>(value: T, options: [T, string][], pick: (v: T) => void) =>
+  h('div', { class: 'seg' }, options.map(([v, t]) => h('button', { 'aria-pressed': String(v === value), onclick: () => { pick(v); save(); renderMenu(); } }, t)));
+const field = (name: string, help: string, control: Node) => h('div', { class: 'field' }, h('div', {}, h('strong', {}, name), help && h('small', {}, help)), control);
+
+function freePage() {
+  const f = store.free, lap = store.laps.race;
+  const top = ui.querySelector('.scroll')?.scrollTop ?? 0;
+  shell(h('h2', {}, 'Free flight'), h('p', {}, 'No tasks. Pick a place and fly.'),
+    h('div', { class: 'maps' }, MAP_IDS.map((id) => { const m = getMap(id); return h('button', { class: 'map', 'aria-pressed': String(f.map === id), onclick: () => { f.map = id; save(); renderMenu(); } }, h('img', { src: `./maps/${id}.jpg`, alt: '', loading: 'lazy' }), h('div', {}, h('b', {}, m.name), m.blurb, id === 'race' && lap ? ` Best lap: ${lap.toFixed(2)} s.` : '')); })),
+    h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: startFree }, 'Fly')),
+    h('div', { class: 'mt' },
+      field('Drone', DRONES[f.drone]?.note ?? '', seg(f.drone, Object.values(DRONES).map((d) => [d.id, d.name]), (v) => (f.drone = v))),
+      field('Mode', { angle: 'Levels itself. Up to 45° of tilt.', horizon: 'Levels itself, but full stick flips.', acro: 'No levelling at all.' }[f.mode], seg<FlightMode>(f.mode, [['angle', 'Self-level'], ['horizon', 'Horizon'], ['acro', 'Acro']], (v) => (f.mode = v))),
+      field('Time', '', seg(f.time, [['day', 'Day'], ['dusk', 'Dusk'], ['night', 'Night']], (v) => (f.time = v))),
+      field('Wind', '', seg(f.wind, [[0, 'None'], [3, 'Breeze'], [6, 'Strong']], (v) => (f.wind = v)))));
+  ui.querySelector('.scroll')!.scrollTop = top;
+}
+
+function settingsPage() {
+  const s = store.settings, onOff: [boolean, string][] = [[true, 'On'], [false, 'Off']];
+  const top = ui.querySelector('.scroll')?.scrollTop ?? 0;
+  const range = (k: 'tilt' | 'fov' | 'volume', min: number, max: number, step: number, unit: (v: number) => string) => {
+    const val = h('span', { class: 'val' }, unit(s[k]));
+    return h('div', {}, h('input', { type: 'range', min, max, step, value: s[k], 'aria-label': k, oninput: (e: Event) => { s[k] = Number((e.target as HTMLInputElement).value); val.textContent = unit(s[k]); save(); } }), val);
+  };
+  shell(h('h2', {}, 'Settings'),
+    field('Rates', 'How fast the drone turns at full stick. Match your real drone later.', seg(s.rates, Object.entries(RATE_PRESETS).map(([k, v]) => [k as typeof s.rates, v.label]), (v) => (s.rates = v))),
+    field('Stick display', 'Mode 2: throttle on the left. Mode 1: throttle on the right.', seg<1 | 2>(s.stickMode, [[2, 'Mode 2'], [1, 'Mode 1']], (v) => { s.stickMode = v; if (input.pad && !input.radio && !store.devices[input.pad.id]) input.forget(); })),
+    field('Camera tilt', 'For free flight. Lessons choose their own.', range('tilt', 0, 50, 5, (v) => `${v}°`)),
+    field('Field of view', 'Wider feels faster.', range('fov', 70, 115, 5, (v) => `${v}°`)),
+    field('Sound', '', range('volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`)),
+    field('Tips and stick hints', '', seg(s.hints, onOff, (v) => (s.hints = v))),
+    field('Battery runs down', 'In free flight.', seg(s.battery, onOff, (v) => (s.battery = v))),
+    field('India height reminder', 'Warns above 120 m in free flight.', seg(s.rules, onOff, (v) => (s.rules = v))),
+    field('Graphics', 'Choose Low on a slow computer.', seg(s.quality, [['high', 'High'], ['low', 'Low']], (v) => { s.quality = v; view.setWorld(getMap('field'), 'day', v); view.setLesson(null, lessonGates(LESSONS.find((l) => l.id === 'eight')!)); })),
+    h('h3', {}, 'Progress'), h('p', { class: 'small muted' }, 'Stars, lap times and controller setups are saved in this browser only.'),
+    h('button', { class: 'btn', onclick: () => { if (confirm('Delete all stars and best times?')) { store.stars = {}; store.best = {}; store.laps = {}; save(); renderMenu(); } } }, 'Delete my stars and times'));
+  ui.querySelector('.scroll')!.scrollTop = top;
+}
+
+/* ------------------------------------------------------------------ main loop */
+const params = new URLSearchParams(location.search), noRender = params.has('norender');
+let last = performance.now(), acc = 0;
+/** Watch the frame rate. Below about 28 frames a second for three seconds, make the picture simpler. */
+let slowSince = 0, average = 1 / 60;
+function keepUp(now: number, dt: number) {
+  average += (dt - average) * 0.05;
+  if (average < 1 / 28 || document.hidden) { slowSince = now; return; }
+  if (now - slowSince > 3000) { slowSince = now; average = 1 / 60; view.easeOff(); }
+}
+function frame(now: number) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
+  input.poll(dt, { hover: holdThrottle(drone), onGround: drone.onGround, armed: drone.armed, playing: flying() });
+  document.body.classList.toggle('touch', input.source === 'touch');
+  if (session.kind === 'menu' && tab === 'controller') controllerPage.tick(dt);
+  if (session.kind === 'free' && input.source === 'controller' && input.modeSwitch) setMode(input.modeSwitch);
+
+  if (!paused) {
+    acc = Math.min(acc + dt, 0.1);
+    while (acc >= STEP && !paused) { acc -= STEP; tick(); }
+  } else acc = 0;
+
+  const menu = session.kind === 'menu', world = session.kind === 'free' ? session.world : session.runner.world, map = world.map;
+  if (session.kind !== 'free') {
+    const r = session.runner, all = r.lesson.steps.slice(0, r.index).reduce((n, s) => n + (s.kind === 'gates' ? s.gates.length : 0), 0);
+    view.showStep(r.done ? null : r.step, all, r.gateIndex, map.heightAt); view.setHoverOk(!r.coach);
+  } else if (session.kind === 'free' && map.circuit) view.showStep({ kind: 'gates', text: '', gates: map.circuit }, 0, session.gate, map.heightAt);
+
+  const tilt = session.kind === 'lesson' ? session.lesson.tilt : store.settings.tilt, mode = menu ? 'chase' : camera;
+  const shift = menu && innerWidth > 900 ? 360 : 0;
+  if (shift) view.camera.setViewOffset(innerWidth, innerHeight, -shift, 0, innerWidth, innerHeight); else if (view.camera.view) view.camera.clearViewOffset();
+  view.update(drone, mode, map.pilot, tilt, store.settings.fov, dt, world.heightAt(drone.pos.x, drone.pos.z));
+  // On a phone the panel covers everything, so there is nothing to draw behind it.
+  if (!noRender && (!menu || innerWidth > 720)) { view.render(); keepUp(now, dt); }
+  sound.update(drone.power, flying(), mode === 'fpv' ? 0 : drone.pos.distanceTo(view.camera.position), drone.spec.id === 'whoop' ? 1.9 : 1);
+  if (!menu) drawHud(map.heightAt, tilt);
+  document.body.classList.toggle('crashed', !menu && drone.crashed && camera === 'fpv');
+  if (flying()) live?.();
+}
+
+function tick() {
+  if (session.kind === 'menu') {
+    const s = session; const st = s.pilot.fly(s.runner, STEP); drone.step(STEP, st, s.runner.world); s.runner.update(STEP, st);
+    if (s.runner.done) session = { kind: 'menu', runner: new LessonRunner(s.runner.lesson, drone), pilot: new DemoPilot() };
+    return;
+  }
+  if (session.kind === 'lesson') {
+    const { runner: r, demo } = session;
+    let st = input.sticks;
+    if (demo) { st = demo.fly(r, STEP); if (demo.wantArm === true && !drone.armed) drone.arm(st.throttle); if (demo.wantArm === false) drone.disarm(); }
+    drone.step(STEP, st, r.world); r.update(STEP, st);
+    return;
+  }
+  const s = session;
+  drone.step(STEP, input.sticks, s.world);
+  if (drone.crashed) { if (!s.crashAt) { s.crashAt = drone.time; sound.crash(); } else if (drone.time - s.crashAt > 1.8) resetFree(); return; }
+  const half = s.world.map.size / 2 - 20;
+  if (Math.hypot(drone.pos.x, drone.pos.z) > half) { resetFree(); say('Out of radio range. Back to the start.', 4); return; }
+  const c = s.world.map.circuit;
+  if (c && s.watch.update(c[s.gate], drone) === 'pass') {
+    s.watch.reset(); sound.beep([880]);
+    if (s.gate === 0) {
+      if (s.lapStart !== null) { s.last = drone.time - s.lapStart; const best = store.laps.race; if (!best || s.last < best) { store.laps.race = s.last; save(); say(`Best lap: ${s.last.toFixed(2)} s`, 4); } else say(`Lap: ${s.last.toFixed(2)} s`, 4); }
+      s.lapStart = drone.time;
+    }
+    s.gate = (s.gate + 1) % c.length;
+  }
+}
+
+function drawHud(heightAt: (x: number, z: number) => number, tilt: number) {
+  const p = drone.pos, agl = Math.max(0, p.y - 0.05 - heightAt(p.x, p.z));
+  let at: V3 | null = null, hint, sticks = input.sticks, time = drone.time, extra = '';
+  if (session.kind === 'lesson') {
+    const r = session.runner, s = r.step; time = r.time; hint = store.settings.hints && !session.demo ? s.hint : undefined;
+    if (session.demo) sticks = session.demo.sticks;
+    at = s.kind === 'hover' ? s.at : s.kind === 'land' ? [s.at[0], 0.5, s.at[1]] : s.kind === 'gates' ? s.gates[r.gateIndex]?.at ?? null : null;
+  } else if (session.kind === 'free') {
+    const c = session.world.map.circuit; if (c) at = c[session.gate].at;
+    time = session.lapStart !== null ? drone.time - session.lapStart : 0; if (session.last) extra = `  last ${session.last.toFixed(1)}`;
+  }
+  const t = at && view.project(...at);
+  const low = drone.batteryOn && drone.charge < 0.2, high = session.kind === 'free' && store.settings.rules && agl > 110;
+  const warn = clock < messageUntil ? message : drone.crashed ? '' : high ? (agl > 120 ? 'Above 120 m: yellow airspace in India' : 'Close to the 120 m limit') : low ? (drone.charge <= 0 ? 'Battery empty' : 'Low battery: land soon')
+    : session.kind === 'free' && !drone.armed && drone.onGround ? (input.source === 'keyboard' ? 'Press Space to arm' : input.source === 'touch' ? 'Tap Arm, then push the left stick up' : 'Throttle down, then arm') : '';
+  hud.draw({ drone, sticks, hint, stickMode: store.settings.stickMode, fpv: camera === 'fpv', tilt, fov: store.settings.fov, target: at && t ? { ...t, dist: Math.hypot(at[0] - p.x, at[1] - p.y, at[2] - p.z) } : null, agl, time, extra, warn, home: Math.hypot(p.x, p.z) });
+}
+
+// Read-only window for the browser tests.
+if (params.has('test')) Object.assign(window, { __fpv: { drone, input, view, state: () => ({ kind: session.kind, paused, tab, camera, runner: session.kind === 'free' ? null : { index: session.runner.index, gate: session.runner.gateIndex, done: session.runner.done, crashes: session.runner.crashes, stars: session.runner.stars } }) } });
+
+openMenu('lessons');
+requestAnimationFrame(frame);

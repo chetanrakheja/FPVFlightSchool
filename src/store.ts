@@ -1,0 +1,31 @@
+import type { DeviceMap } from './input/mapping';
+
+export interface Settings {
+  rates: 'gentle' | 'betaflight' | 'freestyle';
+  tilt: number; fov: number; volume: number;
+  stickMode: 1 | 2;
+  hints: boolean; rules: boolean; battery: boolean;
+  quality: 'high' | 'low';
+  /** The camera last chosen in flight. */
+  view: 'fpv' | 'chase' | 'los';
+}
+export interface Free { map: string; drone: string; mode: 'angle' | 'horizon' | 'acro'; time: 'day' | 'dusk' | 'night'; wind: number }
+interface Saved {
+  settings: Settings; free: Free;
+  stars: Record<string, number>; best: Record<string, number>; laps: Record<string, number>;
+  devices: Record<string, DeviceMap>;
+}
+const KEY = 'fpv-school-v1';
+const defaults: Saved = {
+  settings: { rates: 'gentle', tilt: 20, fov: 95, volume: 0.5, stickMode: 2, hints: true, rules: true, battery: true, quality: 'high', view: 'fpv' },
+  free: { map: 'field', drone: 'trainer', mode: 'angle', time: 'day', wind: 0 },
+  stars: {}, best: {}, laps: {}, devices: {},
+};
+function load(): Saved {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    return { ...defaults, ...s, settings: { ...defaults.settings, ...s.settings }, free: { ...defaults.free, ...s.free } };
+  } catch { return structuredClone(defaults); }
+}
+export const store = load();
+export function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* private window: progress lasts until the tab closes */ } }

@@ -1,0 +1,163 @@
+import { Vector3 } from 'three';
+
+export type V3 = [number, number, number];
+export type Material =
+  | 'concrete' | 'plaster' | 'brick' | 'metal' | 'wood' | 'white' | 'orange' | 'dark'
+  | 'glass' | 'roof' | 'containerA' | 'containerB' | 'stone' | 'led';
+
+/** Everything in a map is one of these. Colliders and meshes are both built from this list, so they can never disagree. */
+export type Prop =
+  | { t: 'box'; p: V3; s: V3; yaw?: number; m: Material; ghost?: boolean; round?: boolean }
+  | { t: 'cyl'; p: V3; r: number; h: number; m: Material; ghost?: boolean }
+  | { t: 'tree'; p: V3; h: number; kind: 'broad' | 'pine' };
+
+/** An opening to fly through. `at` is the centre of the opening, `heading` the compass direction of travel. */
+export interface Gate {
+  at: V3;
+  heading: number;
+  w: number;
+  h: number;
+  /** A floating marker with nothing to hit. */
+  ghost?: boolean;
+}
+
+export interface MapDef {
+  id: string;
+  name: string;
+  blurb: string;
+  size: number;
+  ground: 'grass' | 'dust' | 'mountain' | 'asphalt';
+  props: Prop[];
+  /** Laps are timed in free flight when a map has a circuit. */
+  circuit?: Gate[];
+  start: { at: V3; heading: number };
+  pilot: V3;
+  heightAt(x: number, z: number): number;
+}
+
+export const rad = (d: number) => (d * Math.PI) / 180;
+/** Compass heading (0 = north = -Z, 90 = east = +X) to a direction vector. */
+export const headingVec = (deg: number, out = new Vector3()) => out.set(Math.sin(rad(deg)), 0, -Math.cos(rad(deg)));
+
+type Collider =
+  | { t: 'box'; x: number; y: number; z: number; hx: number; hy: number; hz: number; c: number; s: number }
+  | { t: 'cyl'; x: number; y0: number; y1: number; z: number; r: number };
+
+export interface Hit { normal: Vector3; depth: number }
+
+/** The posts and bars of a solid gate. Gates close to the ground have no bottom bar. */
+export function gateProps(g: Gate): Prop[] {
+  if (g.ghost) return [];
+  const b = 0.14, [x, y, z] = g.at;
+  const right = headingVec(g.heading + 90);
+  const bottom = y - g.h / 2;
+  const raised = bottom > 0.5;
+  const legBase = raised ? 0 : bottom;
+  const top = y + g.h / 2;
+  const out: Prop[] = [];
+  for (const s of [-1, 1]) {
+    const o = (s * (g.w + b)) / 2;
+    out.push({ t: 'box', p: [x + right.x * o, (legBase + top) / 2, z + right.z * o], s: [b, top - legBase, b], yaw: g.heading, m: 'white' });
+  }
+  out.push({ t: 'box', p: [x, top + b / 2, z], s: [g.w + 3 * b, b, b], yaw: g.heading, m: 'white' });
+  if (raised) out.push({ t: 'box', p: [x, bottom - b / 2, z], s: [g.w + 3 * b, b, b], yaw: g.heading, m: 'white' });
+  return out;
+}
+
+const CELL = 12;
+
+export class World {
+  private grid = new Map<string, Collider[]>();
+  readonly map: MapDef;
+
+  constructor(map: MapDef, extraGates: Gate[] = []) {
+    this.map = map;
+    for (const p of map.props) this.add(p);
+    const gates = [...(map.circuit ?? []), ...extraGates];
+    for (const g of gates) for (const p of gateProps(g)) this.add(p);
+  }
+
+  heightAt(x: number, z: number) { return this.map.heightAt(x, z); }
+
+  normalAt(x: number, z: number, out = new Vector3()) {
+    const e = 0.4;
+    return out.set(
+      this.heightAt(x - e, z) - this.heightAt(x + e, z), 2 * e,
+      this.heightAt(x, z - e) - this.heightAt(x, z + e),
+    ).normalize();
+  }
+
+  private add(p: Prop) {
+    if (p.t === 'box') {
+      if (p.ghost) return;
+      const a = -rad(p.yaw ?? 0);
+      const c = Math.cos(a), s = Math.sin(a);
+      const [hx, hy, hz] = p.s.map((v) => v / 2);
+      const ex = Math.abs(c) * hx + Math.abs(s) * hz, ez = Math.abs(s) * hx + Math.abs(c) * hz;
+      this.insert({ t: 'box', x: p.p[0], y: p.p[1], z: p.p[2], hx, hy, hz, c, s }, p.p[0], p.p[2], ex, ez);
+    } else if (p.t === 'cyl') {
+      if (p.ghost) return;
+      this.insert({ t: 'cyl', x: p.p[0], z: p.p[2], y0: p.p[1], y1: p.p[1] + p.h, r: p.r }, p.p[0], p.p[2], p.r, p.r);
+    } else {
+      const [x, y, z] = p.p;
+      const crown = p.h * (p.kind === 'pine' ? 0.15 : 0.26);
+      this.insert({ t: 'cyl', x, z, y0: y - 1, y1: y + p.h * 0.4, r: 0.2 }, x, z, 0.2, 0.2);
+      this.insert({ t: 'cyl', x, z, y0: y + p.h * 0.36, y1: y + p.h * 0.92, r: crown }, x, z, crown, crown);
+    }
+  }
+
+  private insert(c: Collider, x: number, z: number, ex: number, ez: number) {
+    const pad = 0.5;
+    for (let i = Math.floor((x - ex - pad) / CELL); i <= Math.floor((x + ex + pad) / CELL); i++)
+      for (let k = Math.floor((z - ez - pad) / CELL); k <= Math.floor((z + ez + pad) / CELL); k++) {
+        const key = `${i},${k}`;
+        const list = this.grid.get(key);
+        if (list) list.push(c); else this.grid.set(key, [c]);
+      }
+  }
+
+  /** Sphere against every nearby collider. Calls `hit` for each overlap. */
+  collide(p: Vector3, r: number, hit: (h: Hit) => void) {
+    const list = this.grid.get(`${Math.floor(p.x / CELL)},${Math.floor(p.z / CELL)}`);
+    if (!list) return;
+    for (const c of list) {
+      const dx = p.x - c.x, dz = p.z - c.z;
+      if (c.t === 'box') {
+        // into the box's own axes (rotation about Y by the box's yaw)
+        const lx = c.c * dx - c.s * dz, lz = c.s * dx + c.c * dz, ly = p.y - c.y;
+        const qx = Math.max(-c.hx, Math.min(c.hx, lx));
+        const qy = Math.max(-c.hy, Math.min(c.hy, ly));
+        const qz = Math.max(-c.hz, Math.min(c.hz, lz));
+        let nx = lx - qx, ny = ly - qy, nz = lz - qz;
+        const d = Math.hypot(nx, ny, nz);
+        if (d >= r) continue;
+        let depth = r - d;
+        if (d > 1e-6) { nx /= d; ny /= d; nz /= d; } else {
+          const px = c.hx - Math.abs(lx), py = c.hy - Math.abs(ly), pz = c.hz - Math.abs(lz);
+          nx = ny = nz = 0;
+          if (px <= py && px <= pz) { nx = Math.sign(lx) || 1; depth = px + r; }
+          else if (py <= pz) { ny = Math.sign(ly) || 1; depth = py + r; }
+          else { nz = Math.sign(lz) || 1; depth = pz + r; }
+        }
+        hit({ normal: new Vector3(c.c * nx + c.s * nz, ny, -c.s * nx + c.c * nz), depth });
+      } else {
+        const d = Math.hypot(dx, dz);
+        if (d >= c.r + r || p.y > c.y1 + r || p.y < c.y0 - r) continue;
+        const side = c.r + r - d, top = c.y1 + r - p.y;
+        if (top < side) hit({ normal: new Vector3(0, 1, 0), depth: top });
+        else hit({ normal: d > 1e-6 ? new Vector3(dx / d, 0, dz / d) : new Vector3(1, 0, 0), depth: side });
+      }
+    }
+  }
+}
+
+/** Repeatable random numbers, so a map looks the same for everybody. */
+export function seeded(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}

@@ -1,0 +1,51 @@
+import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
+import { seeded } from '../sim/world';
+
+type Draw = (c: CanvasRenderingContext2D, n: number, r: () => number) => void;
+function make(n: number, seed: number, draw: Draw, repeat = true) {
+  const el = document.createElement('canvas'); el.width = el.height = n;
+  draw(el.getContext('2d')!, n, seeded(seed));
+  const t = new CanvasTexture(el);
+  t.colorSpace = SRGBColorSpace; t.anisotropy = 8;
+  if (repeat) t.wrapS = t.wrapT = RepeatWrapping;
+  return t;
+}
+const speckle = (c: CanvasRenderingContext2D, n: number, r: () => number, count: number, colors: string[], min: number, max: number, alpha = 0.4) => {
+  c.globalAlpha = alpha;
+  for (let i = 0; i < count; i++) { c.fillStyle = colors[(r() * colors.length) | 0]; const s = min + r() * (max - min); c.fillRect(r() * n, r() * n, s, s); }
+  c.globalAlpha = 1;
+};
+
+export const textures = {
+  grass: () => make(512, 1, (c, n, r) => {
+    c.fillStyle = '#6f8f45'; c.fillRect(0, 0, n, n);
+    for (let i = 0; i < 9000; i++) {
+      c.strokeStyle = ['#5c7d38', '#86a455', '#7a984a', '#a3b065', '#4f6f33'][(r() * 5) | 0]; c.globalAlpha = 0.45;
+      const x = r() * n, y = r() * n; c.beginPath(); c.moveTo(x, y); c.lineTo(x + r() * 6 - 3, y - 3 - r() * 7); c.stroke();
+    }
+    c.globalAlpha = 1; speckle(c, n, r, 260, ['#c9b27a', '#e6dfae'], 1, 3, 0.7);
+  }),
+  dust: () => make(512, 2, (c, n, r) => {
+    c.fillStyle = '#b09a78'; c.fillRect(0, 0, n, n);
+    speckle(c, n, r, 7000, ['#9c8664', '#c4b08e', '#8d7a5b', '#d0bf9f'], 1, 5); speckle(c, n, r, 200, ['#6f6250', '#7c8a4e'], 3, 9, 0.6);
+  }),
+  asphalt: () => make(512, 3, (c, n, r) => {
+    c.fillStyle = '#85888b'; c.fillRect(0, 0, n, n); speckle(c, n, r, 12000, ['#74777a', '#959899', '#a4a6a6', '#6a6d70'], 1, 3);
+    c.strokeStyle = '#6b6e71'; c.lineWidth = 2; c.strokeRect(0, 0, n, n);
+  }),
+  concrete: () => make(256, 4, (c, n, r) => {
+    c.fillStyle = '#d6d3cc'; c.fillRect(0, 0, n, n); speckle(c, n, r, 2500, ['#c4c0b7', '#e2dfd8', '#b7b3a9'], 1, 7, 0.35);
+    c.strokeStyle = 'rgba(90,86,78,.35)'; c.lineWidth = 2; c.strokeRect(0, 0, n, n);
+    for (let i = 0; i < 14; i++) { c.fillStyle = 'rgba(70,64,54,.09)'; c.fillRect(r() * n, 0, 4 + r() * 14, n * (0.3 + r() * 0.7)); }
+  }),
+  brick: () => make(256, 5, (c, n, r) => {
+    c.fillStyle = '#c9bba8'; c.fillRect(0, 0, n, n);
+    for (let y = 0; y < 16; y++) for (let x = -1; x < 8; x++) { const v = r() * 34; c.fillStyle = `rgb(${168 + v},${92 + v * 0.7},${66 + v * 0.5})`; c.fillRect(x * 32 + (y % 2) * 16 + 1.5, y * 16 + 1.5, 29, 13); }
+  }),
+  metal: () => make(128, 6, (c, n) => { for (let x = 0; x < n; x += 16) { const g = c.createLinearGradient(x, 0, x + 16, 0); g.addColorStop(0, '#fff'); g.addColorStop(0.5, '#c9c9c9'); g.addColorStop(1, '#fff'); c.fillStyle = g; c.fillRect(x, 0, 16, n); } }),
+  pad: () => make(256, 7, (c, n) => {
+    c.fillStyle = '#f4f1e8'; c.beginPath(); c.arc(n / 2, n / 2, n / 2, 0, 7); c.fill();
+    c.strokeStyle = '#e4521b'; c.lineWidth = 16; c.beginPath(); c.arc(n / 2, n / 2, n / 2 - 14, 0, 7); c.stroke();
+    c.fillStyle = '#1d2a26'; c.fillRect(84, 70, 20, 116); c.fillRect(152, 70, 20, 116); c.fillRect(84, 118, 88, 20);
+  }, false),
+};

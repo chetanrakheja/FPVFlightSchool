@@ -1,0 +1,350 @@
+import {
+  ACESFilmicToneMapping, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CircleGeometry, Color, ConeGeometry,
+  CylinderGeometry, DirectionalLight, DodecahedronGeometry, DoubleSide, EdgesGeometry, FogExp2, GridHelper, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh,
+  LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PCFShadowMap, PerspectiveCamera,
+  PlaneGeometry, Quaternion, Scene, ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer, type Material as ThreeMaterial, type Texture,
+} from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Drone } from '../sim/drone';
+import { RIVER_Y, TERRAIN } from '../sim/maps';
+import { gateProps, headingVec, rad, seeded, type Gate, type MapDef, type Material, type Prop } from '../sim/world';
+import type { Lesson, Step, Zone } from '../lessons/types';
+import { textures } from './textures';
+
+export type TimeOfDay = 'day' | 'dusk' | 'night';
+export type ViewMode = 'fpv' | 'los' | 'chase';
+
+const SKY = {
+  day: { top: '#3f7fbd', low: '#cfe0e6', sun: '#fff1d6', light: 3, sky: '#bcd8ee', ground: '#8a8a60', amb: 1.5, dir: [0.45, 0.75, 0.35], fog: 0.0022, stars: 0, expo: 0.95 },
+  dusk: { top: '#34466f', low: '#eea876', sun: '#ffb877', light: 3, sky: '#c9bcd0', ground: '#8a6f60', amb: 2.6, dir: [-0.7, 0.42, -0.5], fog: 0.0026, stars: 0.25, expo: 1 },
+  night: { top: '#060b18', low: '#17233a', sun: '#9db8e6', light: 0.55, sky: '#4a628e', ground: '#1c2622', amb: 0.75, dir: [0.4, 0.7, -0.5], fog: 0.0035, stars: 1, expo: 1.1 },
+} as const;
+const TINT: Record<Material, string> = {
+  concrete: '#c9c6be', plaster: '#efe6d2', brick: '#ffffff', metal: '#a9b2b6', wood: '#8a6238', white: '#f3f1ea', orange: '#e4521b', dark: '#2a2f31',
+  glass: '#4c6a78', roof: '#a5553a', containerA: '#c2502f', containerB: '#2f6f73', stone: '#a29c90', led: '#fff6da',
+};
+const ORANGE = 0xff5a1f, WHITE = 0xfffaf0, GREEN = 0x37b36b;
+
+function boxGeometry(p: Extract<Prop, { t: 'box' }>) {
+  if (p.round) {
+    // Boulders: a rough ball that fills the same space as its box collider.
+    const g = new DodecahedronGeometry(0.62, 1), a = g.attributes.position;
+    for (let i = 0; i < a.count; i++) { const k = 1 + 0.12 * Math.sin(a.getX(i) * 9 + p.p[0]) * Math.cos(a.getZ(i) * 7 + p.p[2]); a.setXYZ(i, a.getX(i) * k * p.s[0], a.getY(i) * k * p.s[1], a.getZ(i) * k * p.s[2]); }
+    g.computeVertexNormals(); const list = Array.from({ length: a.count }, (_, i) => i); g.setIndex(list);
+    return g.rotateY(-rad(p.yaw ?? 0)).translate(...p.p);
+  }
+  const [w, h, d] = p.s, g = new BoxGeometry(w, h, d), uv = g.attributes.uv as BufferAttribute;
+  // Scale the texture to real size (2 m per tile) so walls give a true sense of distance.
+  const f: [number, number][] = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  for (let i = 0; i < 24; i++) { const [a, b] = f[(i / 4) | 0]; uv.setXY(i, (uv.getX(i) * a) / 2, (uv.getY(i) * b) / 2); }
+  if (p.yaw) g.rotateY(-rad(p.yaw));
+  return g.translate(...p.p);
+}
+
+export class View {
+  readonly renderer: WebGLRenderer;
+  readonly scene = new Scene();
+  readonly camera = new PerspectiveCamera(90, 1, 0.03, 1400);
+  private readonly sun = new DirectionalLight();
+  private readonly hemi = new HemisphereLight();
+  private readonly sky: Mesh<SphereGeometry, ShaderMaterial>;
+  private world = new Group();
+  private lesson = new Group();
+  private gates: { group: Group; mats: (MeshBasicMaterial | MeshStandardMaterial)[] }[] = [];
+  private readonly target = new Group();
+  private readonly hoverBox: Group;
+  private readonly pad: Mesh;
+  private readonly arrow: Group;
+  private readonly drone = new Group();
+  private readonly discs: Mesh[] = [];
+  private readonly lamp: Mesh;
+  private tex: Partial<Record<keyof typeof textures, Texture>> = {};
+  private losFov = 60;
+  private shown: Step | null = null;
+  private readonly v = new Vector3(); private readonly q = new Quaternion(); private readonly chase = new Vector3();
+  private chaseReady = false;
+  /** Stands in for the real shadow in low quality. Without a shadow, height is very hard to judge. */
+  private readonly blob = new Mesh(new CircleGeometry(0.2, 20).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: '#0c1411', transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
+  /** Below 1 the picture is drawn smaller and stretched, for slow computers. */
+  private scale = 1; private high = true;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.shadowMap.type = PCFShadowMap;
+    this.sky = new Mesh(new SphereGeometry(1000, 32, 20), new ShaderMaterial({
+      side: BackSide, depthWrite: false, fog: false,
+      uniforms: { top: { value: new Color() }, low: { value: new Color() }, sun: { value: new Color() }, dir: { value: new Vector3() }, stars: { value: 0 } },
+      vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `
+        varying vec3 p; uniform vec3 top, low, sun, dir; uniform float stars;
+        float h(vec2 c){ return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
+        float n(vec2 c){ vec2 i = floor(c), f = fract(c); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+        void main(){
+          vec3 d = normalize(p); float y = max(d.y, 0.);
+          vec3 c = mix(low, top, pow(smoothstep(0., .75, y), .6));
+          float s = max(dot(d, dir), 0.);
+          c += sun * (pow(s, 700.) * 3. * (1. - stars) + pow(s, 9.) * .22);
+          vec2 u = d.xz / (y + .16) * 1.5; float f = n(u)*.5 + n(u*2.1)*.27 + n(u*4.3)*.15 + n(u*8.7)*.08;
+          c = mix(c, mix(low, sun, .55), smoothstep(.52, .8, f) * smoothstep(.02, .3, y) * (.75 - stars * .6));
+          vec2 g = d.xz / (y + .3) * 90.; float t = h(floor(g));
+          c += stars * step(.9965, t) * smoothstep(.45, 0., length(fract(g) - .5)) * smoothstep(.02, .3, y);
+          gl_FragColor = vec4(c, 1.);
+          #include <colorspace_fragment>
+        }`,
+    }));
+    this.sky.frustumCulled = false; this.sky.renderOrder = -1;
+    this.sun.castShadow = true;
+    const cam = this.sun.shadow.camera; cam.left = cam.bottom = -45; cam.right = cam.top = 45; cam.near = 1; cam.far = 260;
+    this.sun.shadow.normalBias = 0.05;
+    this.scene.add(this.sky, this.hemi, this.sun, this.sun.target, this.world, this.lesson, this.target, this.drone, this.blob);
+
+    this.hoverBox = new Group();
+    this.target.add(this.hoverBox);
+    this.pad = new Mesh(new CircleGeometry(1, 48).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: this.texture('pad'), transparent: true, polygonOffset: true, polygonOffsetFactor: -2 }));
+    this.target.add(this.pad);
+    this.arrow = new Group();
+    const cone = new Mesh(new ConeGeometry(0.5, 1.1, 4).rotateX(Math.PI), new MeshBasicMaterial({ color: ORANGE }));
+    this.arrow.add(cone); this.target.add(this.arrow);
+    this.lamp = this.buildDrone();
+    this.resize();
+  }
+
+  private texture(k: keyof typeof textures) { return (this.tex[k] ??= textures[k]()); }
+
+  private buildDrone() {
+    const carbon = new MeshStandardMaterial({ color: '#23282a', roughness: 0.6 }), accent = new MeshStandardMaterial({ color: '#e4521b', roughness: 0.5 });
+    const add = (g: BufferGeometry, m: ThreeMaterial, x = 0, y = 0, z = 0, ry = 0) => { const o = new Mesh(g, m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = true; this.drone.add(o); return o; };
+    add(new BoxGeometry(0.05, 0.03, 0.16), carbon); add(new BoxGeometry(0.035, 0.03, 0.08), accent, 0, 0.03, 0.01);
+    for (const s of [-1, 1]) add(new BoxGeometry(0.024, 0.008, 0.32), carbon, 0, 0, 0, (s * Math.PI) / 4);
+    add(new BoxGeometry(0.02, 0.024, 0.02), carbon, 0, 0.02, -0.085);
+    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      add(new CylinderGeometry(0.013, 0.013, 0.02, 12), z < 0 ? accent : carbon, x * 0.11, 0.012, z * 0.11);
+      const disc = add(new CircleGeometry(0.063, 24).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: z < 0 ? '#ffb48f' : '#dfe6e6', transparent: true, opacity: 0.35, side: DoubleSide, depthWrite: false }), x * 0.11, 0.026, z * 0.11);
+      disc.castShadow = false; this.discs.push(disc);
+    }
+    const lamp = add(new SphereGeometry(0.014, 8, 6), new MeshBasicMaterial({ color: '#ff3b20' }), 0, 0.01, 0.09);
+    return lamp;
+  }
+
+  private clear(g: Group) {
+    g.traverse((o) => { if (o instanceof Mesh || o instanceof LineSegments) { o.geometry.dispose(); for (const m of [o.material].flat() as ThreeMaterial[]) m.dispose(); } });
+    g.clear();
+  }
+
+  setWorld(map: MapDef, time: TimeOfDay, quality: 'high' | 'low') {
+    this.clear(this.world);
+    const env = SKY[time], high = (this.high = quality === 'high');
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, high ? 2 : 1) * this.scale);
+    this.renderer.shadowMap.enabled = high; this.sun.castShadow = high;
+    this.renderer.toneMappingExposure = env.expo;
+    this.sun.shadow.mapSize.setScalar(2048);
+    const u = this.sky.material.uniforms;
+    u.top.value.set(env.top); u.low.value.set(env.low); u.sun.value.set(env.sun); u.dir.value.set(...env.dir).normalize(); u.stars.value = env.stars;
+    this.scene.fog = new FogExp2(env.low, env.fog * (map.id === 'valley' ? 0.75 : 1));
+    this.sun.color.set(env.sun); this.sun.intensity = env.light;
+    this.hemi.color.set(env.sky); this.hemi.groundColor.set(env.ground); this.hemi.intensity = env.amb;
+
+    this.ground(map, high);
+    this.solids(map.props, time);
+    this.trees(map.props.filter((p) => p.t === 'tree'), high);
+    this.setLesson(null, map.circuit ?? []);
+    this.resize();
+  }
+
+  private ground(map: MapDef, high: boolean) {
+    const r = seeded(9);
+    if (map.ground === 'mountain') {
+      const { cell, n, x0, z0 } = TERRAIN, w = n + 1, pos = new Float32Array(w * w * 3), col = new Float32Array(w * w * 3), idx: number[] = [];
+      const grass = new Color('#6d8a48'), dry = new Color('#9b9560'), rock = new Color('#8b8175'), snow = new Color('#f1f4f7'), bank = new Color('#b5a88c'), c = new Color();
+      for (let k = 0; k < w; k++) for (let i = 0; i < w; i++) {
+        const o = (k * w + i) * 3, x = x0 + i * cell, z = z0 + k * cell, y = map.heightAt(x, z);
+        const slope = Math.hypot(map.heightAt(x + 2, z) - y, map.heightAt(x, z + 2) - y) / 2, v = r();
+        pos.set([x, y <= RIVER_Y + 0.02 ? y - 0.7 : y, z], o);
+        c.copy(grass).lerp(dry, v * 0.6 + Math.min(0.4, Math.max(0, y) / 120)).lerp(rock, Math.min(1, Math.max(0, slope - 0.55) * 2.6));
+        if (y < RIVER_Y + 1.2) c.lerp(bank, 0.8);
+        if (y > 78) c.lerp(snow, Math.min(1, (y - 78 + v * 8) / 16));
+        col.set([c.r, c.g, c.b], o);
+        if (i < n && k < n) { const a = k * w + i, b = a + w, d = a + 1; idx.push(a, b, d, b, b + 1, d); }
+      }
+      const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('color', new BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+      const m = new Mesh(g, new MeshStandardMaterial({ vertexColors: true, roughness: 1 })); m.receiveShadow = true; this.world.add(m);
+      const water = new Mesh(new PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new MeshStandardMaterial({ color: '#3f8f95', roughness: 0.15, metalness: 0.1 }));
+      water.position.set(0, RIVER_Y, -100); water.receiveShadow = true; this.world.add(water);
+    } else {
+      // Large soft patches of lighter and darker ground hide the repeating texture.
+      const g = new PlaneGeometry(1600, 1600, 200, 200).rotateX(-Math.PI / 2), p = g.attributes.position, col = new Float32Array(p.count * 3), uv = g.attributes.uv as BufferAttribute;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), v = 0.9 + 0.09 * Math.sin(x * 0.05 + 2 * Math.sin(z * 0.031)) + 0.07 * Math.sin(z * 0.083 + x * 0.02) + r() * 0.05; col.set([v, v, v * 0.97], i * 3); uv.setXY(i, x / 5, z / 5); }
+      g.setAttribute('color', new BufferAttribute(col, 3));
+      const m = new Mesh(g, new MeshStandardMaterial({ map: this.texture(map.ground), vertexColors: true, roughness: 1 })); m.receiveShadow = true; this.world.add(m);
+      if (map.id === 'field') this.fieldLines();
+    }
+    // Tufts of grass close to the ground are what make low flight feel fast.
+    if (map.ground === 'asphalt' || !high) return;
+    // Both faces are listed, with normals pointing up, so a blade is lit like the ground from every side.
+    const tri = [[-0.045, 0, 0], [0.045, 0, 0], [0.03, 0.26, 0.05], [0, 0, -0.045], [0, 0, 0.045], [-0.06, 0.2, 0]];
+    const verts = [0, 1, 2, 2, 1, 0, 3, 4, 5, 5, 4, 3].flatMap((i) => tri[i]);
+    const blade = new BufferGeometry(); blade.setAttribute('position', new BufferAttribute(new Float32Array(verts), 3)); blade.setAttribute('normal', new BufferAttribute(new Float32Array(verts.map((_, i) => (i % 3 === 1 ? 1 : 0))), 3));
+    const count = map.ground === 'dust' ? 2500 : 12000, tufts = new InstancedMesh(blade, new MeshStandardMaterial({ roughness: 1 }), count), o = new Object3D(), c = new Color();
+    for (let i = 0; i < count; i++) {
+      const x = r() * 170 - 85, z = r() * 170 - 115, y = map.heightAt(x, z);
+      o.position.set(x, y <= RIVER_Y ? -99 : y, z); o.rotation.y = r() * 6.3; o.scale.setScalar(0.5 + r() * 1.1); o.updateMatrix(); tufts.setMatrixAt(i, o.matrix);
+      tufts.setColorAt(i, c.set(map.ground === 'dust' ? '#98905a' : r() < 0.12 ? '#c5b873' : '#86a855').multiplyScalar(0.8 + r() * 0.4));
+    }
+    tufts.receiveShadow = true; this.world.add(tufts);
+  }
+
+  private fieldLines() {
+    // A cricket pitch and boundary rope painted on the grass
+    const flat = (g: BufferGeometry, color: string, y: number, opacity = 1) => { const m = new Mesh(g, new MeshStandardMaterial({ color, roughness: 1, transparent: opacity < 1, opacity })); m.position.y = y; m.receiveShadow = true; this.world.add(m); return m; };
+    flat(new PlaneGeometry(3, 20).rotateX(-Math.PI / 2), '#c8ac7a', 0.015).position.set(-34, 0.015, -30);
+    for (const z of [-21.5, -38.5]) flat(new PlaneGeometry(2.6, 0.08).rotateX(-Math.PI / 2), '#ffffff', 0.02).position.set(-34, 0.02, z);
+    const pts: number[] = []; for (let i = 0; i <= 96; i++) for (const r of [72, 72.35]) { const a = (i / 96) * Math.PI * 2; pts.push(Math.cos(a) * r, 0, Math.sin(a) * r * 0.86 - 18); }
+    const g = new BufferGeometry(), idx: number[] = []; for (let i = 0; i < 96; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    g.setAttribute('position', new BufferAttribute(new Float32Array(pts), 3)); g.setIndex(idx); g.computeVertexNormals();
+    (flat(g, '#f4f1e8', 0.02, 0.8).material as MeshStandardMaterial).side = DoubleSide;
+  }
+
+  private material(m: Material, night: boolean): ThreeMaterial {
+    if (m === 'led') return new MeshBasicMaterial({ color: TINT.led });
+    const map = m === 'brick' ? 'brick' : m === 'concrete' || m === 'plaster' || m === 'stone' || m === 'roof' ? 'concrete' : m === 'metal' || m === 'containerA' || m === 'containerB' ? 'metal' : null;
+    return new MeshStandardMaterial({ color: TINT[m], map: map && this.texture(map), roughness: m === 'glass' ? 0.2 : 0.85, metalness: m === 'metal' ? 0.3 : 0, ...(m === 'glass' && night ? { emissive: new Color('#c98f3f'), emissiveIntensity: 0.5 } : {}) });
+  }
+
+  private solids(props: Prop[], time: TimeOfDay) {
+    const by = new Map<Material, BufferGeometry[]>();
+    for (const p of props) {
+      if (p.t === 'tree') continue;
+      const g = p.t === 'box' ? boxGeometry(p) : new CylinderGeometry(p.r, p.r, p.h, 20).translate(p.p[0], p.p[1] + p.h / 2, p.p[2]);
+      by.set(p.m, [...(by.get(p.m) ?? []), g]);
+    }
+    for (const [m, list] of by) {
+      const mesh = new Mesh(mergeGeometries(list)!, this.material(m, time !== 'day')); mesh.castShadow = m !== 'led'; mesh.receiveShadow = true; this.world.add(mesh);
+      for (const g of list) g.dispose();
+    }
+  }
+
+  private trees(list: Extract<Prop, { t: 'tree' }>[], high: boolean) {
+    const r = seeded(4), o = new Object3D(), c = new Color();
+    const inst = (g: BufferGeometry, items: typeof list, color: string[], place: (t: (typeof list)[number]) => void, rough = 1) => {
+      if (!items.length) return;
+      const m = new InstancedMesh(g, new MeshStandardMaterial({ roughness: rough, flatShading: true }), items.length);
+      items.forEach((t, i) => { o.rotation.set(0, r() * 6.3, 0); place(t); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.set(color[(r() * color.length) | 0]).multiplyScalar(0.85 + r() * 0.3)); });
+      m.castShadow = high; m.receiveShadow = true; m.computeBoundingSphere(); this.world.add(m);
+    };
+    inst(new CylinderGeometry(0.6, 1, 1, 6).translate(0, 0.5, 0), list, ['#6d5540', '#7b624a'], (t) => { o.position.set(...t.p); o.scale.set(t.h * 0.03, t.h * 0.5, t.h * 0.03); });
+    // Broad crowns are one lumpy shape made of four overlapping balls; pines are three stacked cones.
+    const ball = (x: number, y: number, z: number, s: number) => { const g = new IcosahedronGeometry(s, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + 0.13 * Math.sin(p.getX(i) * 23 + p.getY(i) * 17) * Math.cos(p.getZ(i) * 19); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); } return g.translate(x, y, z); };
+    const crown = mergeGeometries([ball(0, 0.68, 0, 0.23), ball(0.13, 0.6, 0.07, 0.17), ball(-0.13, 0.6, -0.05, 0.18), ball(0.01, 0.57, -0.13, 0.16)])!; crown.computeVertexNormals();
+    inst(crown, list.filter((t) => t.kind === 'broad'), ['#4f7336', '#5d8040', '#6a8a45', '#46683a', '#7b8f4a'], (t) => { o.position.set(...t.p); o.scale.set(t.h, t.h, t.h); });
+    const pine = mergeGeometries([0, 1, 2].map((i) => new ConeGeometry(0.2 - i * 0.05, 0.42, 8).translate(0, 0.42 + i * 0.22, 0)))!;
+    inst(pine, list.filter((t) => t.kind === 'pine'), ['#35573a', '#2f4f3a', '#416343', '#4a6b45'], (t) => { o.position.set(...t.p); o.scale.set(t.h, t.h, t.h); });
+  }
+
+  /** Gates, zones and markers for a lesson, or the gates of a race circuit. */
+  setLesson(l: Lesson | null, gates: Gate[]) {
+    this.clear(this.lesson); this.gates = []; this.shown = null;
+    for (const g of gates) this.addGate(g);
+    for (const z of l?.zones ?? []) this.addZone(z);
+    if (l?.ceiling) { const m = new GridHelper(160, 16, '#f1b81c', '#f1b81c'); (m.material as LineBasicMaterial).transparent = true; (m.material as LineBasicMaterial).opacity = 0.45; m.position.set(0, l.ceiling, -35); this.lesson.add(m); }
+  }
+
+  private addGate(g: Gate) {
+    const group = new Group(), mats: MeshBasicMaterial[] = [], bar = g.ghost ? 0.16 : 0.2;
+    const frame = new MeshBasicMaterial({ color: WHITE, transparent: true }); mats.push(frame);
+    const piece = (w: number, h: number, x: number, y: number) => { const m = new Mesh(new BoxGeometry(w, h, bar), frame); m.position.set(x, y, 0); group.add(m); };
+    const W = g.w, H = g.h;
+    if (g.ghost) {
+      piece(W + bar, bar, 0, H / 2); piece(W + bar, bar, 0, -H / 2); piece(bar, H, W / 2, 0); piece(bar, H, -W / 2, 0);
+    } else {
+      for (const p of gateProps(g)) if (p.t === 'box') { const m = new Mesh(boxGeometry(p), new MeshStandardMaterial({ color: '#f4f1e8', roughness: 0.7 })); m.castShadow = true; this.lesson.add(m); }
+      // A banner above and light strips on the inside edge
+      piece(W + 0.42, 0.5, 0, H / 2 + 0.4); piece(0.05, H, W / 2 + 0.02, 0); piece(0.05, H, -W / 2 - 0.02, 0);
+    }
+    // Chevrons on the top bar point the way through.
+    const tip = new Mesh(new ConeGeometry(0.22, 0.6, 4).rotateX(-Math.PI / 2), frame); tip.position.set(0, H / 2 + (g.ghost ? 0.35 : 0.85), 0); group.add(tip);
+    group.position.set(...g.at); group.rotation.y = -rad(g.heading);
+    this.lesson.add(group); this.gates.push({ group, mats });
+  }
+
+  private addZone(z: Zone) {
+    const color = z.kind === 'red' ? '#d92b1c' : '#f1b81c';
+    const wall = new Mesh(new CylinderGeometry(z.r, z.r, 40, 48, 1, true), new MeshBasicMaterial({ color, transparent: true, opacity: 0.2, side: DoubleSide, depthWrite: false }));
+    wall.position.set(z.at[0], 20, z.at[1]);
+    const floor = new Mesh(new CircleGeometry(z.r, 48).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthWrite: false })); floor.position.set(z.at[0], 0.04, z.at[1]);
+    this.lesson.add(wall, floor);
+  }
+
+  /** Colour the gates and move the target box or pad. `first` is the index of this step's first gate. */
+  showStep(step: Step | null, first: number, active: number, groundAt: (x: number, z: number) => number) {
+    const n = step?.kind === 'gates' ? step.gates.length : 0;
+    this.gates.forEach((g, i) => {
+      const k = i - first, on = k >= 0 && k < n, solid = g.group.children.length === 4;
+      g.group.visible = solid || (on && k >= active && k < active + 4);
+      const color = on && k === active ? ORANGE : on && k < active ? GREEN : WHITE;
+      for (const m of g.mats) { m.color.set(color); (m as MeshBasicMaterial).opacity = k === active ? 1 : k === active + 1 ? 0.75 : 0.35; }
+    });
+    if (step === this.shown) return;
+    this.shown = step;
+    this.clear(this.hoverBox); this.hoverBox.visible = step?.kind === 'hover'; this.pad.visible = step?.kind === 'land'; this.arrow.visible = step?.kind === 'land';
+    if (step?.kind === 'hover') {
+      const g = new CylinderGeometry(step.r, step.r, step.tall * 2, 8, 1);
+      this.hoverBox.add(new LineSegments(new EdgesGeometry(g, 20), new LineBasicMaterial({ color: ORANGE })), new Mesh(g, new MeshBasicMaterial({ color: ORANGE, transparent: true, opacity: 0.05, side: DoubleSide, depthWrite: false })));
+      this.hoverBox.position.set(...step.at);
+    }
+    if (step?.kind === 'land') { const y = groundAt(...step.at); this.pad.scale.setScalar(step.r); this.pad.position.set(step.at[0], y + 0.03, step.at[1]); this.arrow.position.set(step.at[0], y + 2.6, step.at[1]); }
+  }
+  setHoverOk(ok: boolean) { const line = this.hoverBox.children[0] as LineSegments | undefined; if (line) (line.material as LineBasicMaterial).color.set(ok ? GREEN : ORANGE); }
+
+  /** Draw less when the computer cannot keep up. Returns false when there is nothing left to give up. */
+  easeOff() {
+    if (this.high) { this.high = false; this.renderer.shadowMap.enabled = false; this.sun.castShadow = false; this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1)); }
+    else if (this.scale > 0.5) { this.scale -= 0.25; this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1) * this.scale); }
+    else return false;
+    this.resize(); return true;
+  }
+
+  update(d: Drone, mode: ViewMode, pilot: [number, number, number], tilt: number, fov: number, dt: number, floor: number) {
+    const cam = this.camera;
+    const above = d.pos.y - floor;
+    this.blob.visible = !this.high && above < 30; this.blob.position.set(d.pos.x, floor + 0.03, d.pos.z);
+    this.blob.scale.setScalar(1 + above * 0.05); this.blob.material.opacity = 0.45 / (1 + above * 0.12);
+    this.drone.position.copy(d.pos); this.drone.quaternion.copy(d.q);
+    // From the ground the drone is drawn larger than life: a screen shows far less detail than an eye.
+    this.drone.scale.setScalar((d.spec.id === 'whoop' ? 0.45 : 1) * (mode === 'los' ? 1.7 : 1));
+    this.drone.visible = mode !== 'fpv';
+    for (const p of this.discs) (p.material as MeshBasicMaterial).opacity = d.power > 0.01 ? 0.25 + d.power * 0.2 : 0.08;
+    this.lamp.visible = d.armed;
+    let f = fov;
+    if (mode === 'fpv') {
+      cam.position.copy(d.up).multiplyScalar(0.035).addScaledVector(d.forward, 0.08).add(d.pos);
+      cam.quaternion.copy(d.q).multiply(this.q.setFromAxisAngle(this.v.set(1, 0, 0), rad(tilt)));
+      this.chaseReady = false;
+    } else if (mode === 'los') {
+      cam.position.set(...pilot); this.v.copy(d.pos); this.v.y = Math.max(this.v.y, 0.8);
+      const dist = this.v.distanceTo(cam.position);
+      // The eye concentrates on a distant drone; narrowing the lens does the same job.
+      f = this.losFov += (Math.max(12, Math.min(58, 560 / (dist + 4))) - this.losFov) * Math.min(1, dt * 3);
+      cam.up.set(0, 1, 0); cam.lookAt(this.v);
+      this.chaseReady = false;
+    } else {
+      const back = headingVec(d.heading, this.v).multiplyScalar(-2.6); back.y = 1;
+      const want = back.add(d.pos);
+      if (this.chaseReady) this.chase.lerp(want, Math.min(1, dt * 5)); else this.chase.copy(want);
+      this.chaseReady = true;
+      cam.position.copy(this.chase); cam.up.set(0, 1, 0); cam.lookAt(d.pos); f = 70;
+    }
+    if (Math.abs(cam.fov - f) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); }
+    this.sky.position.copy(cam.position);
+    this.sun.target.position.copy(d.pos); this.sun.position.copy(d.pos).addScaledVector(this.sky.material.uniforms.dir.value, 120);
+  }
+
+  /** World point to screen pixels. `front` is false when it is behind the camera. */
+  project(x: number, y: number, z: number) {
+    const m = new Matrix4().copy(this.camera.matrixWorld).invert(), p = new Vector3(x, y, z).applyMatrix4(m);
+    const front = p.z < -0.05, t = Math.tan(rad(this.camera.fov) / 2), k = Math.max(0.05, Math.abs(p.z));
+    return { x: innerWidth * (0.5 + p.x / k / t / this.camera.aspect / 2), y: innerHeight * (0.5 - p.y / k / t / 2), front, dx: p.x, dy: p.y };
+  }
+  render() { this.camera.updateMatrixWorld(); this.renderer.render(this.scene, this.camera); }
+  resize() { this.renderer.setSize(innerWidth, innerHeight, false); this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); }
+}
