@@ -1,4 +1,5 @@
 import { MathUtils, Vector3 } from 'three';
+import { RAILWAY, STADIUM } from '../sim/sites';
 import { Load } from '../sim/load';
 import { headingVec, rad, type V3 } from '../sim/world';
 import type { LessonRunner } from './runner';
@@ -415,10 +416,89 @@ class Orbit extends Job {
   }
 }
 
+/** Match the velocity of the deck as well as its position. The trolley runs under the wires. */
+export class Trolley extends Job {
+  readonly pos = new Vector3(RAILWAY.trolley, 0.96, 1);
+  readonly vel = new Vector3();
+  private held = 0;
+  constructor(run: LessonRunner, readonly s: Of<'trolley'>) { super(run); }
+  override respawn() { this.held = 0; this.pos.z = 1; this.guide = null; }
+  update(dt: number) {
+    const p = this.pos, d = this.d, speed = this.s.speed, along = (9 + this.run.stepTime * speed) % 146;
+    p.z = 10 - Math.min(along, 146 - along);
+    this.vel.z = along < 73 ? -speed : speed;
+    const dx = p.x - d.pos.x, dz = p.z - d.pos.z, up = d.pos.y - p.y, vx = this.vel.x - d.vel.x, vz = this.vel.z - d.vel.z;
+    const over = Math.abs(dx) < 1.2 && Math.abs(dz) < 2, slip = Math.hypot(vx, vz);
+    // The deck supports the skids. It does not move the drone sideways.
+    if (over && up >= 0 && up < 0.05 && d.vel.y <= 0) {
+      if (d.vel.y < -2) { this.fail = 'Hard landing. Come down more slowly.'; return; }
+      d.pos.y = p.y + 0.05; d.vel.y = 0;
+    }
+    const steady = over && slip < 0.85;
+    this.ok = steady && up >= 0 && up < 0.42 && Math.abs(d.vel.y) < 0.85 && d.armed;
+    this.held = this.ok ? this.held + dt : 0;
+    this.progress = Math.min(1, this.held / 0.55); this.done = this.progress >= 1;
+    this.status = `Speed difference ${slip.toFixed(1)} m/s`;
+    this.guide = { at: [p.x, p.y + (steady ? 0.18 : 1.8), p.z], r: 1.2, tall: 0.4, heading: this.vel.z < 0 ? 0 : 180,
+      look: p.toArray(), label: over ? undefined : 'TROLLEY' };
+    const ax = dx + vx, az = clamp(dz, -2, 2) + vz + this.vel.z * 0.18;
+    this.coach = this.ground() || (up > 3.4 || (!over && up < 0.65) ? this.height(p.y + 1.8, 0.55) : '')
+      || (Math.abs(ax) > 0.48 ? `Line up. ${this.nudge(ax, 0)} gently.` : '')
+      || (Math.abs(az) > 0.5 || !steady ? `Match its speed. ${this.nudge(0, az)} gently.` : '')
+      || (up > 0.38 ? (d.vel.y < -0.8 ? 'Let it sink slowly.' : 'Speed matched. {T-} gently.') : 'Hold that speed.');
+  }
+}
+
+/** A goal is a forward crossing, never a touch from behind. */
+export class Football extends Job {
+  readonly keeper = new Vector3(...STADIUM.goal);
+  goals = 0; returning = false;
+  private lastZ: number;
+  private shooting = false;
+  private blocked = 0;
+  constructor(run: LessonRunner, readonly s: Of<'football'>) { super(run); this.lastZ = this.d.pos.z; this.keeper.z += 1.3; }
+  override respawn() { this.lastZ = this.d.pos.z; this.shooting = false; this.blocked = 0; }
+  update(dt: number) {
+    const d = this.d, p = d.pos, { goal: [x, y, z], half, radius } = STADIUM;
+    const phase = this.run.stepTime * Math.PI / 4;
+    this.keeper.x = x + 2.65 * Math.sin(phase);
+    this.blocked = Math.max(0, this.blocked - dt);
+    if (this.keeper.distanceTo(p) < 0.8 + d.spec.radius) {
+      p.z = this.keeper.z + 1; d.vel.z = 2.2;
+      this.blocked = 1.2; this.shooting = false;
+    }
+    if (this.returning && p.z >= half) this.returning = false;
+    if (!this.returning && !this.blocked && this.lastZ > z && p.z <= z && Math.hypot(x - p.x, y - p.y) < radius - d.spec.radius) {
+      this.goals++; this.returning = true; this.shooting = false; this.run.note('item');
+    }
+    this.lastZ = p.z;
+    this.progress = this.goals / this.s.goals; this.done = this.goals >= this.s.goals;
+    this.ok = this.done || this.returning;
+    const dx = x - p.x, side = dx - d.vel.x, dy = y - p.y, approach = z + 6;
+    // Leave enough time for a gentle push to reach the opening before the keeper comes back.
+    if (p.z <= z || p.z > approach + 3) this.shooting = false;
+    if (!this.returning && !this.blocked && Math.abs(p.z - approach) < 1.8 && Math.abs(dx) < 0.8 && Math.abs(dy) < 0.8
+      && Math.abs(Math.sin(phase + 1.3)) > 0.72) this.shooting = true;
+    const target = this.returning ? half + 2 : this.shooting ? z - 2 : approach;
+    const label = this.returning ? 'BACK TO LINE' : this.shooting ? 'GO' : Math.abs(p.z - approach) < 1.25 ? 'WAIT' : 'LINE UP';
+    this.guide = { at: [x, y, target], look: this.returning ? [x, y, half] : STADIUM.goal, r: 1.3, tall: 0.8, heading: 0, label };
+    this.status = `Goals ${this.goals} of ${this.s.goals}`;
+    if (this.done) { this.coach = 'Goal!'; return; }
+    const back = this.nudge(0, 1), forward = this.nudge(0, -1);
+    this.coach = this.ground() || this.height(y, 0.65)
+      || (this.blocked ? 'Saved! Back up and try again.' : '')
+      || (Math.abs(side) > 0.55 ? `Line up with the hoop. ${this.nudge(side, 0)} gently.` : '')
+      || (this.returning ? `Go back over the line. ${back} gently.`
+        : this.shooting ? `Now go! ${forward} through the hoop.`
+        : this.run.steer(x, approach, 1.25, 'shooting spot', 3) || 'Wait for the keeper to move.');
+  }
+}
+
 export type { Pickup, Drop, Inspect, Search, Follow, Collect, Orbit };
 /** The job for a step, or null for an ordinary flying step. */
 export function makeJob(run: LessonRunner, s: Step): Job | null {
   switch (s.kind) {
+    case 'football': return new Football(run, s); case 'trolley': return new Trolley(run, s);
     case 'pickup': return new Pickup(run, s); case 'drop': return new Drop(run, s); case 'cover': return new Cover(run, s); case 'inspect': return new Inspect(run, s);
     case 'search': return new Search(run, s); case 'follow': return new Follow(run, s); case 'collect': return new Collect(run, s); case 'orbit': return new Orbit(run, s);
     default: return null;

@@ -136,7 +136,7 @@ export class LessonRunner {
     if (s.kind === 'gates') { const g = s.gates[s.gates.length - 1]; this.lastStart = { at: g.at, heading: g.heading, air: true }; }
     if (s.kind === 'pickup' || s.kind === 'drop') this.lastStart = { at: [s.at[0], s.at[1] + 4, s.at[2]], heading: this.drone.heading, air: true };
     if (s.kind === 'pickup') this.carrying = s.cargo;
-    if (this.job?.guide && ['cover', 'inspect', 'search', 'collect', 'follow', 'orbit'].includes(s.kind)) this.lastStart = { at: this.drone.pos.toArray(), heading: this.drone.heading, air: true };
+    if (this.job?.guide && ['cover', 'inspect', 'search', 'collect', 'follow', 'orbit', 'football', 'trolley'].includes(s.kind)) this.lastStart = { at: this.drone.pos.toArray(), heading: this.drone.heading, air: true };
     this.index++;
     if (this.index >= this.lesson.steps.length) { this.done = true; this.emit('done'); return; }
     this.enter();

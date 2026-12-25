@@ -96,6 +96,13 @@ export const ACTIVITY_MODULES: Module[] = [
           ];
         }),
       }),
+      L({
+        id: 'trolley', title: 'Land on a moving trolley', goal: 'Match the speed of the trolley and land twice.', map: 'railway', tilt: -32, par: 28, after: 'jeep',
+        eye: [4, 3, 4],
+        brief: ['The railway has agreed to this flight. The trains are stopped. The overhead wires are live and hard to see. Stay low.', 'Fly just above the trolley. When it looks still below you, you have matched its speed. Come down gently.', 'Hold your place over the deck until it catches you. The second ride is a little faster.'],
+        steps: [1.4, 1.8].map((speed, i): Step => ({ kind: 'trolley', speed, start: air(RAILWAY.trolley, 3.5, 10), pace: 3,
+          text: i ? 'A little faster now. Match its speed and land.' : 'Match the trolley. Sink onto the ring.' })),
+      }),
     ],
   },
   {
@@ -269,6 +276,12 @@ export const ACTIVITY_MODULES: Module[] = [
         brief: ['Aim for the middle of the gap under the bar. Going over it does not count.', 'Come down a little after each bar. The last gap is just over a metre high.'],
         steps: [{ kind: 'gates', drill: 'limbo', start: air(18, 1.8, 10), pace: 3, text: 'Stay low. Fly under each bar.',
           gates: STADIUM.bars.map(([x, h, z]) => ring(x, h / 2, z, 0, 5.6, h)) }],
+      }),
+      L({
+        id: 'football', title: 'Drone football', goal: 'Beat the keeper and score five goals.', map: 'stadium', time: 'dusk', tilt: 0, par: 65, after: 'slalom',
+        eye: [32, 3, -20],
+        brief: ['Fly through the orange hoop from the front. Wait for the keeper to move aside. A touch bounces you back.', 'After each goal, go back across the white half line before you try again. Keep facing the hoop and fly backwards to see the keeper.', 'Score five goals in three minutes.'],
+        steps: [{ kind: 'football', goals: 5, limit: 180, start: air(39, 3.5, -21), pace: 4, text: 'Score five goals. Go back over the line after each one.' }],
       }),
     ],
   },

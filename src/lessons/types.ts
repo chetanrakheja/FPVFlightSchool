@@ -52,6 +52,8 @@ export type Step = StepBase & (
   | { kind: 'search'; targets: V3[]; what: 'person' | 'panel' | 'goat'; one: string; area: Rect; y: number; tall: number; gap: number; range: number }
   /** Stay with something that moves round a loop. With `film` it must also be in the picture. */
   | { kind: 'follow'; what: 'jeep' | 'firefly'; path: V3[]; speed: number; near: number; far: number; hold: number; film: boolean; y: number }
+  | { kind: 'trolley'; speed: number }
+  | { kind: 'football'; goals: number }
   /** Touch every one, in any order. */
   | { kind: 'collect'; what: 'balloon' | 'coin'; items: V3[]; r: number }
   /** Fly round a point with the nose on it. dir 1 is clockwise from above. */

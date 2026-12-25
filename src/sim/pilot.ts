@@ -2,6 +2,7 @@ import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { stickForRate } from './rates';
 import { Drone, G, MAX_ANGLE, throttleForThrust, type Sticks } from './drone';
 import { headingVec, rad, type Gate } from './world';
+import type { Trolley } from '../lessons/jobs';
 import type { LessonRunner } from '../lessons/runner';
 
 const N = -1;
@@ -67,6 +68,12 @@ export class DemoPilot {
     if (!g) return this.goto(d, this.anchor, 2, this.heading);
     const to = new Vector3(...g.at), flat = Math.hypot(to.x - d.pos.x, to.z - d.pos.z);
     switch (s.kind) {
+      case 'football': return this.goto(d, to, pace, g.heading!);
+      case 'trolley': {
+        const v = to.sub(d.pos).multiplyScalar(1.1).clampLength(0, pace);
+        v.y = MathUtils.clamp(v.y, -0.85, 1);
+        return this.track(d, null, v.add((j as Trolley).vel), new Vector3(), g.heading!);
+      }
       case 'pickup': {
         if (run.load!.held) return this.goto(d, new Vector3(run.load!.pos.x, to.y, run.load!.pos.z), 1, d.heading);
         if (flat > 0.7) to.y = Math.max(2.5, Math.min(d.pos.y, 6));

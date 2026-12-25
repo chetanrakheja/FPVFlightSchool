@@ -3,7 +3,7 @@ import {
   Mesh, MeshBasicMaterial, MeshStandardMaterial, NearestFilter, Object3D, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, RGBAFormat, RingGeometry, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3, type Material, type Scene, type WebGLRenderer,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Collect, Follow, Inspect, Search } from '../lessons/jobs';
+import type { Collect, Follow, Football, Inspect, Search, Trolley } from '../lessons/jobs';
 import { Cover } from '../lessons/jobs';
 import type { LessonRunner } from '../lessons/runner';
 import type { Step } from '../lessons/types';
@@ -60,6 +60,14 @@ export class MissionView {
     this.cargoes(r);
     const s = r.step, j = r.job;
     if (j instanceof Cover) this.cover(j, r, dt);
+    if (s.kind === 'trolley') {
+      this.parts[0].position.copy((j as Trolley).pos);
+      (this.parts[1] as Mesh<RingGeometry, MeshBasicMaterial>).material.color.set(r.ok ? GREEN : ORANGE);
+    }
+    if (s.kind === 'football') {
+      const keeper = this.parts[0]; keeper.position.copy((j as Football).keeper);
+      for (const o of keeper.children) if (o.name === 'rotor') o.rotation.y = this.time * 25;
+    }
     if (s.kind === 'collect') this.collect(j as Collect, s.what, dt);
     if (s.kind === 'follow') this.follow(j as Follow, s.what);
     if (s.kind === 'search') (j as Search).found.forEach((f, i) => { this.parts[i * 2].visible = f; const arm = this.parts[i * 2 + 1]; if (s.what === 'goat') arm.rotation.x = 0.3 + Math.sin(this.time * 2 + i) * 0.45; else if (s.what === 'person') arm.rotation.z = 2.5 + Math.sin(this.time * 7 + i) * 0.45; });
@@ -75,7 +83,9 @@ export class MissionView {
     } else if (s.kind === 'drop') {
       for (const [k, c] of [[1, ORANGE], [0.62, PAPER], [0.28, ORANGE]] as const) this.add(new RingGeometry(s.r * k - 0.16 * Math.min(1, s.r / 2.5), s.r * k, 48).rotateX(-Math.PI / 2), flat(c, 0.95), s.at[0], s.at[1] + 0.06, s.at[2]);
       this.add(new CircleGeometry(s.r, 48).rotateX(-Math.PI / 2), flat('#1b2723', 0.35), s.at[0], s.at[1] + 0.04, s.at[2]); arrow(s.at[0], s.at[1] + 5.5, s.at[2]);
-    } else if (s.kind === 'cover' && r.job instanceof Cover) this.plot(r.job);
+    } else if (s.kind === 'trolley') this.trolley();
+    else if (s.kind === 'football') this.keeper();
+    else if (s.kind === 'cover' && r.job instanceof Cover) this.plot(r.job);
     else if (s.kind === 'inspect') for (const p of s.parts) {
       const near = (s.near + s.far) / 2, f = headingVec(p.side), o = this.add(new TorusGeometry(near * 0.1, near * 0.008, 8, 40), new MeshBasicMaterial({ color: PAPER, transparent: true, depthTest: false }), p.at[0] + f.x * 0.06, p.at[1], p.at[2] + f.z * 0.06);
       o.rotation.y = -rad(p.side); o.renderOrder = 4; this.parts.push(o);
@@ -87,6 +97,36 @@ export class MissionView {
       this.add(new SphereGeometry(1.1, 24, 16), solid('#f2c01d', { emissive: '#f2c01d', emissiveIntensity: 0.25 }), ...s.at); this.add(new CylinderGeometry(0.08, 0.08, s.at[1], 8), solid('#f4f1e8'), s.at[0], s.at[1] / 2, s.at[2]);
       for (const q of [s.near, s.far]) this.add(new RingGeometry(q - 0.08, q + 0.08, 72).rotateX(-Math.PI / 2), flat(PAPER, 0.7), s.at[0], 0.05, s.at[2]);
     }
+  }
+
+  private trolley() {
+    const g = new Group(), steel = solid('#313b43'), yellow = solid('#ffcd38');
+    this.add(new BoxGeometry(2.7, 0.22, 4.3), yellow, 0, -0.2, 0, g);
+    this.add(new BoxGeometry(2.5, 0.1, 4.1), steel, 0, -0.05, 0, g);
+    for (const s of [-1, 1]) for (const k of [-1, 1]) {
+      this.add(new CylinderGeometry(0.24, 0.24, 0.25, 14).rotateZ(Math.PI / 2), steel, s * 0.85, -0.49, k * 1.45, g);
+      this.add(new BoxGeometry(0.42, 0.08, 0.2), flat(PAPER), s, -0.18, k * 2.15, g);
+    }
+    const ring = this.add(new RingGeometry(0.9, 1.08, 48).rotateX(-Math.PI / 2), flat(ORANGE), 0, 0.02, 0, g);
+    for (const s of [-1, 1]) this.add(new BoxGeometry(0.14, 0.03, 1), flat(PAPER), s * 0.3, 0.01, 0, g);
+    this.add(new BoxGeometry(0.6, 0.03, 0.14), flat(PAPER), 0, 0.01, 0, g);
+    this.scene.add(g); this.parts.push(g, ring);
+  }
+
+  private keeper() {
+    const g = new Group(), frame = solid('#152136'), red = flat('#ff3048');
+    this.add(new SphereGeometry(0.34, 14, 10).scale(1, 0.72, 1), red, 0, 0, 0, g);
+    this.add(new BoxGeometry(0.5, 0.2, 0.2), frame, 0, 0, 0.24, g);
+    for (const s of [-1, 1]) {
+      this.add(new BoxGeometry(0.12, 0.055, 0.03), flat(PAPER), s * 0.11, 0, 0.35, g);
+      this.add(new BoxGeometry(1.4, 0.09, 0.1).rotateY(s * 0.58), frame, 0, 0, 0, g);
+      for (const k of [-1, 1]) {
+        this.add(new TorusGeometry(0.26, 0.035, 6, 20).rotateX(Math.PI / 2), red, s * 0.55, 0.06, k * 0.36, g);
+        this.add(new BoxGeometry(0.47, 0.025, 0.07), flat(PAPER, 0.7), s * 0.55, 0.08, k * 0.36, g).name = 'rotor';
+      }
+    }
+    this.add(new TorusGeometry(0.8, 0.024, 6, 32), red, 0, 0, 0, g);
+    this.scene.add(g); this.parts.push(g);
   }
 
   /* cargo */

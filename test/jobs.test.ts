@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIVITIES } from '../src/lessons/activities';
-import { Cover, Loop } from '../src/lessons/jobs';
+import { Cover, Football, Loop, Trolley } from '../src/lessons/jobs';
 import { LessonRunner } from '../src/lessons/runner';
 import type { Lesson, Step } from '../src/lessons/types';
 import { Drone, holdThrottle, STEP, type Sticks } from '../src/sim/drone';
@@ -81,4 +81,43 @@ it('counts a pass under the limbo bar but never over it', () => {
     for (const z of [1, -1]) { d.pos.set(18, y, z); r.update(STEP, still(d)); }
     expect(r.gateIndex).toBe(y === 4 ? 0 : 1);
   }
+});
+
+describe('drone football', () => {
+  it('a save bounces the drone back without a goal or crash', () => {
+    const { d, r } = start(by('football').steps, by('football')), j = r.job as Football;
+    d.pos.copy(j.keeper); d.vel.z = -5; r.update(STEP, still(d));
+    expect(d.vel.z).toBeGreaterThan(0); expect(d.pos.z).toBeGreaterThan(j.keeper.z);
+    expect(j.goals).toBe(0); expect(d.crashed).toBe(false);
+    expect(j.coach).toMatch(/Saved/);
+  });
+
+  it('requires a forward crossing and a trip back over the half line', () => {
+    const { d, r } = start(by('football').steps, by('football')), j = r.job as Football;
+    r.stepTime = 2;
+    const go = (z: number, y = 3.5) => { d.pos.set(39, y, z); r.update(STEP, still(d)); };
+    go(-36, 6); go(-34); expect(j.goals).toBe(0);
+    go(-36); expect(j.goals).toBe(1); expect(j.returning).toBe(true);
+    go(-24.1); go(-36); expect(j.goals).toBe(1);
+    go(-23.9); expect(j.returning).toBe(false); go(-36); expect(j.goals).toBe(2);
+    r.stepTime = 181; r.update(STEP, still(d));
+    expect((r.job as Football).goals).toBe(0); expect(r.retries).toBe(1);
+  });
+});
+
+it('the deck catches a low drone only after it matches speed and stays there', () => {
+  const { d, r } = start(by('trolley').steps, by('trolley')), j = r.job as Trolley;
+  d.pos.copy(j.pos); d.pos.y += 0.05;
+  wait(r, 0.7); expect(j.progress).toBe(0); expect(r.index).toBe(0);
+  d.pos.copy(j.pos); d.pos.y += 0.06; d.vel.copy(j.vel); d.vel.y = -0.3;
+  wait(r, 0.35); expect(j.progress).toBeGreaterThan(0); expect(r.index).toBe(0);
+  wait(r, 0.3); expect(r.index).toBe(1); expect(d.crashed).toBe(false);
+  expect((r.job as Trolley).s.speed).toBeGreaterThan(j.s.speed);
+  r.respawn(); expect((r.job as Trolley).pos.z).toBe(1);
+});
+
+it.each(['football', 'trolley', 'tracks', 'relay', 'stepwell', 'goats', 'limbo', 'slalom'])('%s repeats the same flight', id => {
+  const a = flyLesson(by(id)), b = flyLesson(by(id));
+  expect(a.log).toEqual(b.log); expect(a.run.time).toBe(b.run.time);
+  expect(a.drone.pos.toArray()).toEqual(b.drone.pos.toArray());
 });
