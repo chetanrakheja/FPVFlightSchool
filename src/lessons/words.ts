@@ -1,5 +1,5 @@
 /** What the pilot is holding. Lesson text uses tokens like {y+} so it can name the real stick, key or button. */
-export interface Hands { source: 'controller' | 'keyboard' | 'touch'; radio: boolean; mode: 1 | 2; armSwitch: boolean }
+export interface Hands { source: 'controller' | 'keyboard' | 'touch'; radio: boolean; mode: 1 | 2; armSwitch: boolean; releaseSwitch?: boolean }
 
 const KEYS: Record<string, string> = { 't+': 'hold W', 't-': 'hold S', 'y+': 'hold D', 'y-': 'hold A', 'p+': 'hold the Up arrow', 'p-': 'hold the Down arrow', 'r+': 'hold the Right arrow', 'r-': 'hold the Left arrow' };
 
@@ -17,6 +17,12 @@ function phrase(token: string, h: Hands): string {
     if (h.source === 'touch') return 'tap Stop';
     if (!h.radio) return 'press A or Cross to stop the motors';
     return h.armSwitch ? 'flip your arm switch off' : h.mode === 2 ? 'hold the left stick down and to the left for one second' : 'hold the right stick down and the left stick left for one second';
+  }
+  if (token === 'release') {
+    if (h.source === 'keyboard') return 'press E to let go';
+    if (h.source === 'touch') return 'tap Let go';
+    if (!h.releaseSwitch) return 'hold steady, and it lets go by itself';
+    return h.radio ? 'use your release switch' : 'press B or Circle to let go';
   }
   if (h.source === 'keyboard') return KEYS[token];
   const left = axis === 'y' || (axis === 't') === (h.mode === 2) && axis !== 'r';

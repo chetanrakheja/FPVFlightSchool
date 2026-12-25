@@ -1,16 +1,29 @@
 import { MathUtils } from 'three';
 import type { StickHint } from '../lessons/types';
 import type { Drone, Sticks } from '../sim/drone';
+import type { Rect } from '../sim/sites';
 import { rad } from '../sim/world';
 import { h } from './dom';
 
 export interface HudState {
   drone: Drone; sticks: Sticks; hint?: StickHint; stickMode: 1 | 2; fpv: boolean; tilt: number; fov: number;
-  target: { x: number; y: number; front: boolean; dx: number; dy: number; dist: number; label?: string; color?: string } | null;
+  target: { x: number; y: number; front: boolean; dx: number; dy: number; dist: number; label?: string; color?: string; quiet?: boolean } | null;
+  /** Plan of a plot being mapped, sprayed or searched. North is up. */
+  plan: { id: object; version: number; nx: number; nz: number; good: Uint8Array | null; some: Float32Array | null; area: Rect; way: [number, number][]; leg: number; dots: [number, number][]; at: [number, number] } | null;
+  /** Circle in the middle of the picture where a part or a person must be. */
+  focus: { angle: number; part: number; ok: boolean } | null;
+  /** Frame round the picture from the camera that looks down. */
+  down: Box | null;
   /** Small map: where the goal is, seen from above with the nose up. Metres, plus the size of the goal. */
   map: { right: number; ahead: number; r: number; up: number; tall: number; ok: boolean } | null;
   touch: boolean;
   agl: number; time: number; extra: string; warn: string; home: number;
+}
+export interface Box { x: number; y: number; w: number; h: number }
+/** Free space at the left for a plan or a second picture, clear of the readings and the sticks. */
+export function sideBox(touch: boolean, W = innerWidth, H = innerHeight): Box {
+  const tall = touch && H > W, y = tall ? Math.round(H * 0.31) : touch ? 104 : 132, size = Math.min(touch ? 112 : 190, H - (tall ? 375 : touch ? 164 : 160) - y);
+  return { x: touch ? 18 : 24, y, w: size, h: size };
 }
 const INK = 'rgba(12,20,17,.62)', PAPER = '#fffaf0', ORANGE = '#ff5a1f';
 
@@ -55,6 +68,9 @@ export class Hud {
     set(this.cells.warn, s.warn);
 
     if (s.fpv) this.horizon(d, s.tilt, s.fov, W, H);
+    if (s.fpv && s.focus) this.circle(s.focus, s.fov, W, H);
+    if (s.down) { const b = s.down; c.strokeStyle = PAPER; c.lineWidth = 2; c.strokeRect(b.x, b.y, b.w, b.h); c.font = '500 12px Barlow, sans-serif'; c.textAlign = 'left'; c.lineWidth = 3; c.strokeStyle = 'rgba(12,20,17,.8)'; c.strokeText('looking down', b.x + 6, b.y + 15); c.fillStyle = PAPER; c.fillText('looking down', b.x + 6, b.y + 15); }
+    if (s.plan) this.plot(s.plan, d, s.touch, W, H);
     if (s.target) this.marker(s.target, W, H);
     const size = Math.min(104, W * 0.2, H * 0.2);
     if (!s.touch) {
@@ -83,6 +99,34 @@ export class Hud {
     c.restore();
   }
 
+  private circle(f: NonNullable<HudState['focus']>, fov: number, W: number, H: number) {
+    // A tall phone screen uses a wider lens (see View.update).
+    const lens = W < H ? Math.max(fov, Math.min(112, (Math.atan((Math.tan(rad(34)) * H) / W) * 360) / Math.PI)) : fov, c = this.c, r = (Math.tan(rad(f.angle)) / Math.tan(rad(lens / 2))) * (H / 2);
+    c.lineWidth = 2; c.strokeStyle = f.ok ? '#6fe0a0' : 'rgba(255,250,240,.7)'; c.setLineDash([10, 8]); c.beginPath(); c.arc(W / 2, H / 2, r, 0, 7); c.stroke(); c.setLineDash([]);
+    if (f.part > 0) { c.lineWidth = 6; c.strokeStyle = '#6fe0a0'; c.beginPath(); c.arc(W / 2, H / 2, r, -Math.PI / 2, -Math.PI / 2 + Math.min(1, f.part) * Math.PI * 2); c.stroke(); }
+  }
+
+  private readonly cellsCanvas = document.createElement('canvas'); private drawn: { id: object | null; version: number } = { id: null, version: -1 };
+  private plot(p: NonNullable<HudState['plan']>, d: Drone, touch: boolean, W: number, H: number) {
+    const c = this.c, a = p.area, w = a.x1 - a.x0, h = a.z1 - a.z0, { x, y, w: size } = sideBox(touch, W, H), k = (size - 10) / Math.max(w, h);
+    if (k <= 0) return;
+    const X = (v: number) => x + 5 + (v - a.x0) * k, Y = (v: number) => y + 5 + (v - a.z0) * k;
+    c.fillStyle = INK; c.beginPath(); c.roundRect(x, y, w * k + 10, h * k + 10, 6); c.fill();
+    if (p.good && p.some) {
+      if (this.drawn.id !== p.id || this.drawn.version !== p.version) {
+        this.drawn = { id: p.id, version: p.version }; this.cellsCanvas.width = p.nx; this.cellsCanvas.height = p.nz;
+        const g = this.cellsCanvas.getContext('2d')!, img = g.createImageData(p.nx, p.nz);
+        for (let i = 0; i < p.good.length; i++) img.data.set(p.good[i] ? [62, 200, 118, 255] : p.some[i] > 0 ? [255, 140, 40, 255] : [255, 250, 240, 40], i * 4);
+        g.putImageData(img, 0, 0);
+      }
+      c.imageSmoothingEnabled = false; c.drawImage(this.cellsCanvas, X(a.x0), Y(a.z0), w * k, h * k);
+    }
+    for (let i = 0; i + 1 < p.way.length; i += 2) { c.strokeStyle = i === (p.leg % p.way.length >> 1) * 2 ? ORANGE : 'rgba(255,250,240,.55)'; c.lineWidth = i === (p.leg % p.way.length >> 1) * 2 ? 2.5 : 1; c.beginPath(); c.moveTo(X(p.way[i][0]), Y(p.way[i][1])); c.lineTo(X(p.way[i + 1][0]), Y(p.way[i + 1][1])); c.stroke(); }
+    for (const [u, v] of p.dots) { c.fillStyle = '#6fe0a0'; c.strokeStyle = '#0c1411'; c.lineWidth = 1.5; c.beginPath(); c.arc(X(u), Y(v), 4.5, 0, 7); c.fill(); c.stroke(); }
+    const lim = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+    c.save(); c.translate(lim(X(p.at[0]), x, x + w * k + 10), lim(Y(p.at[1]), y, y + h * k + 10)); c.rotate(rad(d.heading)); c.fillStyle = PAPER; c.strokeStyle = '#0c1411'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, -8); c.lineTo(5.5, 6); c.lineTo(-5.5, 6); c.closePath(); c.stroke(); c.fill(); c.restore();
+  }
+
   /** Top view with the nose pointing up, and a height bar beside it. */
   private radar(m: NonNullable<HudState['map']>, x: number, y: number, R: number) {
     const c = this.c, col = m.ok ? '#6fe0a0' : ORANGE, k = (R * 0.42) / m.r;
@@ -101,10 +145,10 @@ export class Hud {
     const c = this.c, m = 64;
     c.font = '600 13px "B612 Mono", monospace'; c.textAlign = 'center';
     const text = (s: string, x: number, y: number) => { c.lineWidth = 4; c.strokeStyle = 'rgba(12,20,17,.7)'; c.strokeText(s, x, y); c.fillStyle = PAPER; c.fillText(s, x, y); };
-    if (t.front && t.x > m && t.x < W - m && t.y > m && t.y < H - m) { if (t.label) text(t.label, t.x, t.y - 34); else if (t.dist > 5) text(`${t.dist.toFixed(0)} m`, t.x, t.y); return; }
+    if (t.front && t.x > m && t.x < W - m && t.y > m && t.y < H - m) { if (t.label) text(t.label, t.x, t.y - 34); else if (t.dist > 5 && !t.quiet) text(`${t.dist.toFixed(0)} m`, t.x, t.y); return; }
     // Off screen: an arrow on an ellipse round the centre, pointing the shortest way there.
     const a = Math.atan2(-t.dy, t.dx), rx = Math.min(W / 2 - m, H * 0.62), ry = H / 2 - m - 20, x = W / 2 + Math.cos(a) * rx, y = H / 2 + Math.sin(a) * ry;
     c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = t.color ?? ORANGE; c.strokeStyle = 'rgba(12,20,17,.7)'; c.lineWidth = 3; c.beginPath(); c.moveTo(20, 0); c.lineTo(-10, -14); c.lineTo(-4, 0); c.lineTo(-10, 14); c.closePath(); c.stroke(); c.fill(); c.restore();
-    text(t.label ?? `${t.dist.toFixed(0)} m`, x - Math.cos(a) * 34, y - Math.sin(a) * 30 + 5);
+    text(t.quiet ? '' : t.label ?? `${t.dist.toFixed(0)} m`, x - Math.cos(a) * 34, y - Math.sin(a) * 30 + 5);
   }
 }

@@ -1,7 +1,7 @@
 import { read, sources, srcName, type Chan, type DeviceMap, type PadLike, type Src, type Switch } from './mapping';
 
-type Phase = 'rest' | 'throttle' | 'yaw' | 'pitch' | 'roll' | 'range' | 'arm' | 'mode' | 'reset' | 'done';
-const ORDER: Phase[] = ['rest', 'throttle', 'yaw', 'pitch', 'roll', 'range', 'arm', 'mode', 'reset', 'done'];
+type Phase = 'rest' | 'throttle' | 'yaw' | 'pitch' | 'roll' | 'range' | 'arm' | 'mode' | 'reset' | 'release' | 'done';
+const ORDER: Phase[] = ['rest', 'throttle', 'yaw', 'pitch', 'roll', 'range', 'arm', 'mode', 'reset', 'release', 'done'];
 const STICKS = ['throttle', 'yaw', 'pitch', 'roll'] as const;
 const TEXT: Record<Phase, [string, string]> = {
   rest: ['Let go of the sticks', 'Throttle fully down, everything else centred, all switches in the off position. Then press Next.'],
@@ -13,6 +13,7 @@ const TEXT: Record<Phase, [string, string]> = {
   arm: ['Flip the switch you want for ARM', 'Turn it on and leave it on. Or skip, and arm with the sticks or the Space key.'],
   mode: ['Flip the switch for flight mode', 'A three-position switch is best. You can skip this.'],
   reset: ['Press the switch or button for RESET', 'Puts the drone back at the start. You can skip this.'],
+  release: ['Press the switch or button for LETTING GO', 'It releases a load in the delivery jobs. You can skip this: the load also lets go when you hold steady.'],
   done: ['Ready', 'Move the sticks and check that the picture follows your hands.'],
 };
 
@@ -28,7 +29,7 @@ export class Wizard {
   private span = new Map<string, [number, number]>();
   private candidate = '';
   private held = 0;
-  private arm?: Switch; private reset?: Switch; private mode?: Src;
+  private arm?: Switch; private reset?: Switch; private release?: Switch; private mode?: Src;
   private pending: { src: Src; value: number; t: number } | null = null;
 
   get title() { return this.returning && this.phase !== 'range' ? 'Good. Now let go' : TEXT[this.phase][0]; }
@@ -36,7 +37,7 @@ export class Wizard {
   get number() { return ORDER.indexOf(this.phase) + 1; }
   get total() { return ORDER.length; }
   get canNext() { return this.phase === 'rest' || (this.phase === 'range' && this.coverage() >= 1); }
-  get canSkip() { return ['arm', 'mode', 'reset'].includes(this.phase); }
+  get canSkip() { return ['arm', 'mode', 'reset', 'release'].includes(this.phase); }
   describe(k: (typeof STICKS)[number]) { const f = this.found[k]; return f ? srcName(f.src) : ''; }
 
   next(p: PadLike) {
@@ -52,7 +53,7 @@ export class Wizard {
   private base(s: Src) { return this.rest.get(srcName(s)) ?? 0; }
   private used(s: Src) {
     const n = srcName(s);
-    return [...Object.values(this.found).map((f) => srcName(f!.src)), this.arm && srcName(this.arm.src), this.mode && srcName(this.mode)].includes(n);
+    return [...Object.values(this.found).map((f) => srcName(f!.src)), this.arm && srcName(this.arm.src), this.reset && srcName(this.reset.src), this.mode && srcName(this.mode)].includes(n);
   }
 
   /** How much of every stick's travel has been seen, 0..1. */
@@ -110,7 +111,7 @@ export class Wizard {
     const back = Math.abs(read(p, w.src) - this.base(w.src)) < 0.3;
     if (!back && w.t < 0.9) return;
     const sw: Switch = { src: w.src, off: this.base(w.src), on: back ? w.value : read(p, w.src), momentary: back };
-    if (this.phase === 'arm') this.arm = sw; else this.reset = sw;
+    if (this.phase === 'arm') this.arm = sw; else if (this.phase === 'reset') this.reset = sw; else this.release = sw;
     this.advance();
   }
 
@@ -124,7 +125,7 @@ export class Wizard {
     const sprung = Math.abs(throttle.lo - throttle.mid) > 0.5;
     return {
       roll: c('roll'), pitch: c('pitch'), yaw: c('yaw'), throttle, sprung, deadband: sprung ? 0.08 : 0.01,
-      arm: this.arm, mode: this.mode, reset: this.reset,
+      arm: this.arm, mode: this.mode, reset: this.reset, release: this.release,
     };
   }
 }

@@ -3,11 +3,11 @@ import { save, store } from '../store';
 import { guess, isRadio, prettyName, read, sprungThrottle, switchOn, toSticks, type DeviceMap, type PadLike } from './mapping';
 
 export type Source = 'controller' | 'keyboard' | 'touch';
-export type Action = 'arm' | 'disarm' | 'toggleArm' | 'reset' | 'camera' | 'mode' | 'pause';
+export type Action = 'arm' | 'disarm' | 'toggleArm' | 'reset' | 'camera' | 'mode' | 'pause' | 'release';
 export interface FlightContext { hover: number; onGround: boolean; armed: boolean; playing: boolean }
 
 const FLY = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
-const KEYS: Record<string, Action> = { Space: 'toggleArm', KeyR: 'reset', KeyC: 'camera', KeyM: 'mode', Escape: 'pause', KeyP: 'pause' };
+const KEYS: Record<string, Action> = { Space: 'toggleArm', KeyR: 'reset', KeyC: 'camera', KeyM: 'mode', KeyE: 'release', Escape: 'pause', KeyP: 'pause' };
 
 /** Turns any controller, the keyboard or touch into the same four sticks. */
 export class Input {
@@ -28,6 +28,7 @@ export class Input {
   private keys = new Set<string>();
   private armSeen: boolean | null = null;
   private resetSeen: boolean | null = null;
+  private releaseSeen: boolean | null = null;
   private modeStart: number | null = null;
   private gesture = 0;
   private padId = '';
@@ -52,7 +53,7 @@ export class Input {
 
   useMap(m: DeviceMap) {
     if (!this.pad) return;
-    this.map = m; this.sure = true; this.armSeen = this.resetSeen = null; this.modeStart = null; this.modeSwitch = null;
+    this.map = m; this.sure = true; this.armSeen = this.resetSeen = this.releaseSeen = null; this.modeStart = null; this.modeSwitch = null;
     store.devices[this.pad.id] = m; save();
   }
   forget() { if (this.pad) { delete store.devices[this.pad.id]; save(); this.adopt(this.pad); } }
@@ -60,8 +61,9 @@ export class Input {
   private adopt(p: Gamepad) {
     this.padId = p.id; this.pad = p;
     const saved = store.devices[p.id], g = guess(p, store.settings.stickMode);
-    this.map = saved ?? g.map; this.sure = !!saved || g.sure;
-    this.armSeen = this.resetSeen = null; this.modeStart = null; this.modeSwitch = null; this.lastAxes = [...p.axes];
+    // A game controller saved before the release button existed gets the usual one.
+    this.map = saved && p.mapping === 'standard' && saved.sprung && !saved.release ? { ...saved, release: g.map.release } : saved ?? g.map; this.sure = !!saved || g.sure;
+    this.armSeen = this.resetSeen = this.releaseSeen = null; this.modeStart = null; this.modeSwitch = null; this.lastAxes = [...p.axes];
   }
 
   private findPad() {
@@ -102,6 +104,7 @@ export class Input {
       }
     }
     if (m.reset) { const on = switchOn(p, m.reset); if (on !== null) { if (on && this.resetSeen === false) this.onAction('reset'); this.resetSeen = on; } }
+    if (m.release) { const on = switchOn(p, m.release); if (on !== null) { if (this.releaseSeen !== null && on !== this.releaseSeen && (on || !m.release.momentary)) this.onAction('release'); this.releaseSeen = on; } }
     if (m.mode) {
       const v = read(p, m.mode);
       this.modeStart ??= v;

@@ -1,5 +1,6 @@
 import { Euler, MathUtils, Quaternion, Vector3 } from 'three';
 import { actualRate, RATE_PRESETS, type Rates } from './rates';
+import type { Load } from './load';
 import { headingVec, rad, type V3, type World } from './world';
 
 export const G = 9.81;
@@ -41,7 +42,7 @@ export const hoverThrottle = (s: DroneSpec) => throttleForThrust(1 / s.twr);
  * Used in self-level mode only. An RC radio never gets this help: its throttle is what the pilot must learn.
  */
 export const holdThrottle = (d: Drone) =>
-  d.mode === 'angle' ? throttleForThrust(MathUtils.clamp(1 / Math.max(0.6, d.up.y) - (d.vel.y * 1.6) / G, 0.3, 1.8) / d.spec.twr) : hoverThrottle(d.spec);
+  d.mode === 'angle' ? throttleForThrust(MathUtils.clamp((1 + (d.load?.share ?? 0)) / Math.max(0.6, d.up.y) - (d.vel.y * 1.6) / G, 0.3, 1.8) / d.spec.twr) : hoverThrottle(d.spec);
 
 export interface Spawn { at: V3; heading: number; air?: boolean; roll?: number; pitch?: number; speed?: number }
 
@@ -69,6 +70,8 @@ export class Drone {
   gust = 0;
   /** Emergency lesson: the drone shakes as if a prop is damaged. */
   shake = 0;
+  /** Cargo on a line, or lying where it was let go. Null for all ordinary flying. */
+  load: Load | null = null;
   lastImpact = 0;
   time = 0;
 
@@ -206,6 +209,7 @@ export class Drone {
     this.vel.addScaledVector(air, -drag * dt);
     this.vel.addScaledVector(this.up, thrust * dt);
     this.vel.y -= G * dt;
+    this.load?.step(dt, this, world);
     this.pos.addScaledVector(this.vel, dt);
 
     this.touchGround(dt, world, thrust);

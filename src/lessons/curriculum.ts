@@ -13,9 +13,9 @@ function circle(cx: number, cz: number, r: number, n: number, dir: 1 | -1, from:
 }
 
 const HOME: [number, number] = [0, 0];
-const arm: Step = { kind: 'arm', text: '{Arm}.', tip: 'Pilots call this arming. The propellers spin, but the drone stays down.', hint: { throttle: 0 }, start: { at: [0, 0, 0], heading: 0 } };
+export const arm: Step = { kind: 'arm', text: '{Arm}.', tip: 'Pilots call this arming. The propellers spin, but the drone stays down.', hint: { throttle: 0 }, start: { at: [0, 0, 0], heading: 0 } };
 const land = (at = HOME, r = 2.5): Step => ({ kind: 'land', at, r, text: 'Land on the orange pad. When you are down, {disarm}.', tip: 'Sink slowly. Keep a little power until it touches the ground.' });
-const takeoff = (y = 2.5): Step => ({ kind: 'hover', at: [0, y, 0], r: 3, tall: 1.2, hold: 2, text: `{T+} to take off. Stay inside the orange box, about ${y} m up, for 2 seconds.`, tip: 'Push gently until it lifts, then ease back to stop climbing.', hint: { throttle: 0.42 } });
+export const takeoff = (y = 2.5): Step => ({ kind: 'hover', at: [0, y, 0], r: 3, tall: 1.2, hold: 2, text: `{T+} to take off. Stay inside the orange box, about ${y} m up, for 2 seconds.`, tip: 'Push gently until it lifts, then ease back to stop climbing.', hint: { throttle: 0.42 } });
 const air = (y = 3, x = 0, z = 0, heading = 0) => ({ at: [x, y, z] as [number, number, number], heading, air: true });
 
 const RIGHT_BOX = [ring(-14, 4, -16, 0), ring(0, 4, -32, 90), ring(14, 4, -16, 180), ring(0, 4, -4, 270)];

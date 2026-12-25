@@ -13,6 +13,8 @@ export class DemoPilot {
   readonly sticks: Sticks = { roll: 0, pitch: 0, yaw: 0, throttle: 0 };
   /** What the arm switch should do now. */
   wantArm: boolean | null = null;
+  /** True when it wants to let the load go. */
+  wantRelease = false;
   private phase = 0;
   private t = 0;
   private step = N;
@@ -29,7 +31,7 @@ export class DemoPilot {
       this.anchor.copy(d.pos); this.heading = d.heading;
     }
     this.t += dt;
-    this.wantArm = null;
+    this.wantArm = null; this.wantRelease = false;
     const pace = s.pace ?? 4;
     const k = this.sticks;
     if (d.freeze > 0) { this.set(0, 0, 0, 0.42); return k; }
@@ -54,8 +56,42 @@ export class DemoPilot {
         this.track(d, this.anchor.clone().setY(d.pos.y), new Vector3(), new Vector3(), this.heading); break;
       case 'land': this.land(run, d, s.at, pace); break;
       case 'trick': this.trick(run, d); break;
+      default: this.work(run, d, pace);
     }
     return k;
+  }
+
+  /** Practical jobs: fly to the place the job points at, the same one the pilot sees on the small map. */
+  private work(run: LessonRunner, d: Drone, pace: number) {
+    const s = run.step, j = run.job!, g = j.guide;
+    if (!g) return this.goto(d, this.anchor, 2, this.heading);
+    const to = new Vector3(...g.at), flat = Math.hypot(to.x - d.pos.x, to.z - d.pos.z);
+    switch (s.kind) {
+      case 'pickup': {
+        if (run.load!.held) return this.goto(d, new Vector3(run.load!.pos.x, to.y, run.load!.pos.z), 1, d.heading);
+        if (flat > 0.7) to.y = Math.max(2.5, Math.min(d.pos.y, 6));
+        return this.goto(d, to, pace, flat > 3 ? this.bearing(d, to) : d.heading);
+      }
+      case 'drop':
+        this.wantRelease = run.ok && run.hold > 0.4;
+        if (flat > s.r * 0.6) to.y = Math.max(to.y, Math.min(d.pos.y, s.at[1] + 12));
+        return this.goto(d, to, pace, flat > 4 ? this.bearing(d, to) : d.heading);
+      case 'orbit': {
+        const x = d.pos.x - s.at[0], z = d.pos.z - s.at[2], r = Math.hypot(x, z) || 1, fix = ((s.near + s.far) / 2 - r) * 0.8;
+        return this.track(d, null, new Vector3(((-z * s.dir) / r) * pace + (x / r) * fix, (s.at[1] - d.pos.y) * 1.1, ((x * s.dir) / r) * pace + (z / r) * fix), new Vector3(), MathUtils.radToDeg(Math.atan2(-x, z)));
+      }
+      case 'collect': {
+        const v = to.clone().sub(d.pos), far = v.length(), ahead = flat > 2.5 ? this.bearing(d, to) : d.heading;
+        const turn = Math.abs(((ahead - d.heading + 540) % 360) - 180);
+        return this.track(d, null, v.normalize().multiplyScalar(Math.min(turn > 60 ? pace * 0.5 : pace, 2 + far)), new Vector3(), ahead);
+      }
+      case 'follow': {
+        const { vel, pos } = j as unknown as { vel: Vector3; pos: Vector3 }, v = to.sub(d.pos).multiplyScalar(1.2);
+        if (v.length() > pace) v.setLength(pace);
+        return this.track(d, null, v.add(vel), new Vector3(), Math.hypot(pos.x - d.pos.x, pos.z - d.pos.z) > 3 ? this.bearing(d, pos) : d.heading);
+      }
+      default: this.goto(d, to, pace, g.heading ?? d.heading);
+    }
   }
 
   private set(roll: number, pitch: number, yaw: number, throttle: number) { Object.assign(this.sticks, { roll, pitch, yaw, throttle }); }
@@ -165,11 +201,11 @@ export class DemoPilot {
     const air = d.vel.clone().sub(d.wind);
     a.addScaledVector(air, 0.12 + d.spec.drag * air.length());
     if (!nose) {
-      const flat = Math.hypot(a.x, a.z), max = 7;
+      const flat = Math.hypot(a.x, a.z), max = d.load?.held ? 2.6 : 7; // A swinging load needs a gentle hand.
       if (flat > max) { a.x *= max / flat; a.z *= max / flat; }
       a.y = MathUtils.clamp(a.y, -6, 14);
     }
-    a.y += G;
+    a.y += G * (1 + (d.load?.share ?? 0));
     this.attitude(d, a.clone().normalize(), heading, nose);
     this.sticks.throttle = throttleForThrust(Math.max(0, a.dot(d.up)) / (G * d.spec.twr));
   }

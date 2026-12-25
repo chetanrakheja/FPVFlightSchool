@@ -2,10 +2,12 @@ import { MathUtils } from 'three';
 import { DRONES, type Drone, type Spawn, type Sticks } from '../sim/drone';
 import { headingVec, World, type Gate } from '../sim/world';
 import { getMap } from '../sim/maps';
+import type { Cargo, Load } from '../sim/load';
 import { lessonGates } from './curriculum';
+import { makeJob, type Job, type JobEvent } from './jobs';
 import type { Axis, Lesson, Step } from './types';
 
-export type RunnerEvent = 'step' | 'gate' | 'crash' | 'retry' | 'done' | 'missed';
+export type RunnerEvent = 'step' | 'gate' | 'crash' | 'retry' | 'done' | 'missed' | JobEvent;
 
 /** Which side of a gate was the drone on, and did it go through the opening? */
 export class GateWatch {
@@ -79,6 +81,11 @@ export class LessonRunner {
   noticeUntil = 0;
   /** Lets a quiz answer be shown before moving on. */
   picked: number | null = null;
+  /** The practical task of this step, if it is one. */
+  job: Job | null = null;
+  /** Cargo: the one in use, what the drone carries between steps, and loads already delivered. */
+  load: Load | null = null; carrying: Cargo | null = null;
+  readonly placed: Load[] = [];
   readonly gateWatch = new GateWatch();
   readonly tricks = new TrickWatch();
   private readonly benchPose = { x: 0, y: 0, z: 0 };
@@ -90,7 +97,7 @@ export class LessonRunner {
     const map = getMap(lesson.map);
     // The race map already contains its own gates.
     this.world = new World(map, lesson.map === 'race' ? [] : lessonGates(lesson));
-    drone.spec = DRONES.trainer;
+    drone.spec = DRONES[lesson.drone ?? 'trainer']; drone.load = null;
     drone.mode = lesson.mode;
     drone.batteryOn = false; drone.charge = 1;
     drone.wind.set(lesson.wind?.x ?? 0, 0, lesson.wind?.z ?? 0);
@@ -110,13 +117,21 @@ export class LessonRunner {
     if (s.start) { this.lastStart = s.start; this.drone.spawn(s.start, this.world); }
     this.drone.shake = s.kind === 'disarm' ? s.shake ?? 0 : 0;
     this.gateWatch.reset(); this.tricks.reset(this.drone);
+    this.job = makeJob(this, s);
   }
+
+  note(e: JobEvent) { this.emit(e); }
+  /** The release switch, key or button. It is locked until the load is needed, so it cannot be lost by accident. */
+  release() { const j = this.job; if (!this.done && this.drone.freeze <= 0 && !this.drone.crashed && j && 'release' in j) (j as Job & { release(): void }).release(); }
 
   private next() {
     // A safe place to come back to after a crash: where the last finished task ended.
     const s = this.step;
     if (s.kind === 'hover') this.lastStart = { at: s.at, heading: this.drone.heading, air: true };
     if (s.kind === 'gates') { const g = s.gates[s.gates.length - 1]; this.lastStart = { at: g.at, heading: g.heading, air: true }; }
+    if (s.kind === 'pickup' || s.kind === 'drop') this.lastStart = { at: [s.at[0], s.at[1] + 4, s.at[2]], heading: this.drone.heading, air: true };
+    if (s.kind === 'pickup') this.carrying = s.cargo;
+    if (this.job?.guide && ['cover', 'inspect', 'search', 'collect', 'follow', 'orbit'].includes(s.kind)) this.lastStart = { at: this.drone.pos.toArray(), heading: this.drone.heading, air: true };
     this.index++;
     if (this.index >= this.lesson.steps.length) { this.done = true; this.emit('done'); return; }
     this.enter();
@@ -135,29 +150,45 @@ export class LessonRunner {
     this.drone.shake = s.kind === 'disarm' ? s.shake ?? 0 : 0;
     this.stepTime = 0; this.crashAt = 0; this.touched = false;
     this.gateWatch.reset(); this.tricks.reset(this.drone);
+    if (this.carrying && this.load) { this.drone.load = this.load; this.load.hang(this.drone); }
+    // Against the clock, a restart means starting the task again. Otherwise finished work is kept.
+    if (s.limit) this.job = makeJob(this, s); else this.job?.respawn();
   }
 
   /** Bearing to a point relative to the nose: 0 ahead, positive to the right. */
-  private bearing(x: number, z: number) {
+  bearing(x: number, z: number) {
     const p = this.drone.pos;
     return ((MathUtils.radToDeg(Math.atan2(x - p.x, p.z - z)) - this.drone.heading + 540) % 360) - 180;
   }
 
   /** Where to push to reach a spot, as seen from the drone itself, so it is right in every camera view. */
-  private steer(x: number, z: number, r: number, name: string): string {
+  steer(x: number, z: number, r: number, name: string, cruise = 1.2): string {
     const d = this.drone, dx = x - d.pos.x, dz = z - d.pos.z, dist = Math.hypot(dx, dz);
     const f = headingVec(d.heading), side = headingVec(d.heading + 90);
     const ahead = dx * f.x + dz * f.z, right = dx * side.x + dz * side.z;
     const vf = d.vel.x * f.x + d.vel.z * f.z, vr = d.vel.x * side.x + d.vel.z * side.z;
     const closing = dist > 0.1 ? (dx * d.vel.x + dz * d.vel.z) / dist : 0;
+    // A small target needs a slower arrival. On a long way, sliding past it must be stopped early.
+    const slow = r < 1.5 ? 0.5 + r * 0.6 : 1.6, crossing = dist > 0.1 ? Math.abs(dx * d.vel.z - dz * d.vel.x) / dist : 0;
+    if (cruise > 1.2 && dist >= r && crossing > Math.max(0.9, Math.min(2.5, dist * 0.2))) {
+      const side = headingVec(d.heading + 90), sx = dz / dist, sz = -dx / dist, v = d.vel.x * sx + d.vel.z * sz, cf = -v * (sx * f.x + sz * f.z), cr = -v * (sx * side.x + sz * side.z);
+      return `Sliding past it. ${Math.abs(cf) > Math.abs(cr) ? (cf > 0 ? '{P+}' : '{P-}') : cr > 0 ? '{R+}' : '{R-}'} for a moment.`;
+    }
     // Too fast to stop in time, or drifting off: brake on the axis that is moving most.
-    if ((dist < r * 2.5 && closing > 1.6 + Math.max(0, dist - r) * 0.5) || (dist < r && Math.hypot(vf, vr) > 1.3))
+    if ((dist < r * 2.5 && closing > slow + Math.max(0, dist - r) * 0.5) || (dist < r && Math.hypot(vf, vr) > Math.min(1.3, slow)))
       return Math.abs(vf) > Math.abs(vr) ? (vf > 0 ? 'Slow down: {p-} for a moment.' : 'Slow down: {p+} for a moment.') : vr > 0 ? 'Slow down: {r-} for a moment.' : 'Slow down: {r+} for a moment.';
     if (dist < r) return '';
-    if (closing > 1.2) return 'Good, you are getting there.';
+    if (closing > Math.max(Math.min(1.2, slow * 0.75), Math.min(cruise, (dist - r) * 0.4))) return 'Good, you are getting there.';
     return Math.abs(ahead) > Math.abs(right)
       ? ahead > 0 ? `The ${name} is ahead of the nose. {P+} gently.` : `The ${name} is behind the drone. {P-} gently.`
       : right > 0 ? `The ${name} is to the drone's right. {R+} gently.` : `The ${name} is to the drone's left. {R-} gently.`;
+  }
+
+  /** Line up in front of a ring first, then go through it. */
+  private through(g: Gate) {
+    const f = headingVec(g.heading), x = this.drone.pos.x - g.at[0], z = this.drone.pos.z - g.at[2], along = x * f.x + z * f.z, side = Math.abs(x * f.z - z * f.x);
+    const k = along > 0.3 || side > g.w * 0.35 ? -4 : 2;
+    return this.steer(g.at[0] + f.x * k, g.at[2] + f.z * k, 1, 'ring', 2);
   }
 
   private say(text: string) { this.notice = text; this.noticeUntil = this.time + 4; }
@@ -222,7 +253,7 @@ export class LessonRunner {
         const dy = d.pos.y - g.at[1], turn = this.bearing(g.at[0], g.at[2]), far = Math.hypot(d.pos.x - g.at[0], d.pos.z - g.at[2]);
         this.coach = d.onGround ? (d.armed ? '{T+} to lift off.' : 'Motors are off. {Arm}.')
           : Math.abs(turn) > 50 && far > 3 ? `The next one is to the ${turn > 0 ? 'right' : 'left'}: ${turn > 0 ? '{y+}' : '{y-}'} to turn.`
-          : dy > g.h * 0.8 ? 'You are high. {T-} a little.' : dy < -g.h * 0.8 ? 'You are low. {T+} a little.' : '';
+          : dy > g.h * 0.8 ? 'You are high. {T-} a little.' : dy < -g.h * 0.8 ? 'You are low. {T+} a little.' : this.job === null && this.lesson.steps.some((x) => x.kind === 'inspect') ? this.through(g) : '';
         const r = this.gateWatch.update(g, d);
         if (r === 'miss') { this.say('Missed it. Turn round and try that one again.'); this.emit('missed'); }
         if (r === 'pass') {
@@ -246,13 +277,18 @@ export class LessonRunner {
       }
       case 'land': {
         const off = Math.hypot(d.pos.x - s.at[0], d.pos.z - s.at[1]);
-        if (!d.onGround) { this.touched = false; this.coach = this.steer(s.at[0], s.at[1], s.r * 0.7, 'pad') || (d.vel.y < -1.6 && d.pos.y < 4 ? 'Too fast. {T+} a little.' : 'Over the pad. {T-} slowly.'); }
+        if (!d.onGround) { this.touched = false; this.coach = this.steer(s.at[0], s.at[1], s.r * 0.7, 'pad', s.r < 2 ? 2 : 1.2) || (d.vel.y < -1.6 && d.pos.y < 4 ? 'Too fast. {T+} a little.' : 'Over the pad. {T-} slowly.'); }
         else if (off > s.r) this.coach = d.armed ? 'Not on the pad. {T+} and try again.' : 'Not on the pad. {Arm} and lift off again.';
         else { this.touched = true; this.coach = 'You are down. Now {disarm}.'; }
         if (this.touched && !d.armed) this.next();
         break;
       }
       case 'quiz': break;
+      default: {
+        const j = this.job!; j.update(dt);
+        this.coach = j.coach; this.ok = j.ok; this.hold = j.progress;
+        if (j.fail) { const why = j.fail; j.fail = ''; this.retry(why); if (s.kind === 'cover') this.job = makeJob(this, s); } else if (j.done) this.next();
+      }
     }
   }
 

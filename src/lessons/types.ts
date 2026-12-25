@@ -1,5 +1,7 @@
 import type { MapId } from '../sim/maps';
 import type { FlightMode, Spawn } from '../sim/drone';
+import type { Cargo } from '../sim/load';
+import type { Rect } from '../sim/sites';
 import type { Gate, V3 } from '../sim/world';
 
 export type Axis = 'throttle' | 'yaw' | 'pitch' | 'roll';
@@ -25,6 +27,8 @@ interface StepBase {
 }
 /** Something in the world to point the nose at. Means the same thing in every camera view. */
 export interface Look { at: [number, number, number]; name: string; color: string; person?: boolean }
+/** A part to photograph. `side` is the compass side of it to stand on: 180 means south of it, looking north. */
+export interface Part { at: V3; name: string; side: number }
 export type Step = StepBase & (
   | { kind: 'stick'; axis: Axis; dir: 1 | -1 }
   | { kind: 'quiz'; options: string[]; answer: number; why: string }
@@ -36,6 +40,22 @@ export type Step = StepBase & (
   | { kind: 'recover'; hold: number }
   | { kind: 'trick'; trick: Trick }
   | { kind: 'land'; at: [number, number]; r: number }
+  /** Come down over a load until it hooks on, then lift it. */
+  | { kind: 'pickup'; at: V3; cargo: Cargo }
+  /** Put the load on a target. `soft` is the greatest drop it survives, in metres. `high` is a safe height on the way there. `cargo` hangs a new load at the start of the step. */
+  | { kind: 'drop'; at: V3; r: number; soft: number; high?: number; cargo?: Cargo; name?: string }
+  /** Cover a plot in rows: with photographs (map) or with spray. `strips` is how many different rows must see each spot. */
+  | { kind: 'cover'; job: 'map' | 'spray'; area: Rect; y: number; tall: number; gap: number; along: 'ns' | 'ew'; need: number; strips?: 1 | 2; floor: number }
+  /** Hold each part in the middle of the picture from a safe distance. */
+  | { kind: 'inspect'; parts: Part[]; near: number; far: number; hold: number }
+  /** Get every hidden target into the picture. */
+  | { kind: 'search'; targets: V3[]; what: 'person' | 'panel'; one: string; area: Rect; y: number; tall: number; gap: number; range: number }
+  /** Stay with something that moves round a loop. With `film` it must also be in the picture. */
+  | { kind: 'follow'; what: 'jeep' | 'firefly'; path: V3[]; speed: number; near: number; far: number; hold: number; film: boolean; y: number }
+  /** Touch every one, in any order. */
+  | { kind: 'collect'; what: 'balloon' | 'coin'; items: V3[]; r: number }
+  /** Fly round a point with the nose on it. dir 1 is clockwise from above. */
+  | { kind: 'orbit'; at: V3; near: number; far: number; tall: number; turns: number; dir: 1 | -1 }
 );
 
 /** Practice airspace. Entering a zone restarts the step. */
@@ -57,7 +77,11 @@ export interface Lesson {
   eye?: V3;
   /** Motors off: the drone is held on a stand and only shows what each stick does. */
   bench?: boolean;
-  /** Camera uptilt in degrees. */
+  /** Which drone, when it is not the trainer. */
+  drone?: 'trainer' | 'whoop';
+  /** Lesson to do first, as a suggestion only. */
+  after?: string;
+  /** Camera uptilt in degrees. Negative looks down, as on a camera drone. */
   tilt: number;
   /** Seconds for the third star. */
   par: number;
