@@ -9,6 +9,8 @@ const PLACES: [MapId, x: number, z: number, wide: number, deep: number, low: num
   ['field', 0, -28, 48, 42, 1.7, 7], ['race', 24, -26, 38, 32, 1.7, 6], ['bando', 0, -40, 40, 34, 2, 9], ['farm', 10, -48, 60, 34, 2, 8],
   ['village', 0, -80, 60, 40, 9, 16], ['energy', 58, -52, 46, 40, 5, 11], ['arena', 0, -36, 30, 27, 1.7, 9], ['valley', 8, -20, 40, 40, 4, 8], ['quake', 0, -72, 48, 46, 9, 15],
 ];
+/** Maps that joined later, with the stricter rules below. */
+const LATER: typeof PLACES = [...PLACES, ['stadium', 0, -28, 46, 42, 2, 10], ['fort', 12, -30, 48, 42, 11, 17], ['railway', 12, -40, 40, 50, 12, 18]];
 const FIRST = ['Morning', 'Happy', 'Royal', 'Sunny', 'Purple', 'Lucky', 'Silver', 'Golden', 'Green', 'Red', 'Blue', 'Early', 'Bright', 'Jolly', 'Clever', 'Brave'];
 const SECOND = ['Mango', 'Kite', 'Peacock', 'Monsoon', 'Tiger', 'Lotus', 'Rickshaw', 'Cricket', 'Banyan', 'River', 'Falcon', 'Lantern', 'Coconut', 'Chilli', 'Elephant', 'Comet'];
 
@@ -56,12 +58,14 @@ function attempt(r: () => number, w: World, [, cx, cz, wide, deep, low, high]: (
   return problems(w, gates).length ? null : gates.map((g) => stand(w, g));
 }
 
-/** Courses from this day on also need a level start and more room round every gate. Earlier days keep the course they always had. */
+/** Courses from this day on use the later maps too, and need a level start and more room round every gate. Earlier days keep the course they always had. */
 export const STRICT = '2027-01-15';
-/** Level ground under the start, and nothing solid just beside, before or behind a gate. */
+/** Level ground under the start, clear air above it, and nothing solid just beside, before or behind a gate. */
 export function roomy(c: Course, w: World): boolean {
   const [x, y, z] = courseStart(c, w).at;
   for (let a = 0; a < 8; a++) if (Math.abs(w.heightAt(x + Math.cos((a * Math.PI) / 4), z + Math.sin((a * Math.PI) / 4)) - y) > 0.15) return false;
+  // Open sky over the start, so nobody lifts off into a roof.
+  for (let up = 0.6; up <= c.gates[0].at[1] - y + 1.5; up += 0.25) for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (blocked(w, x + dx, y + up, z + dz, 0.4)) return false;
   for (const g of c.gates) {
     const f = headingVec(g.heading), r = headingVec(g.heading + 90);
     for (let on = -5; on <= 5; on++) for (let side = -4; side <= 4; side++) for (const up of [-1, 0, 1, 2.2]) {
@@ -77,10 +81,10 @@ export function roomy(c: Course, w: World): boolean {
 export function dailyCourse(day: string): Course {
   const n = dayNumber(day), r = seeded(Math.imul(n, 2654435761) ^ 0x5f0d), id = `day-${day}`;
   const name = `${FIRST[Math.floor(r() * FIRST.length)]} ${SECOND[Math.floor(r() * SECOND.length)]}`;
-  // Every place comes once in nine days, and never twice running.
-  const strict = day >= STRICT;
-  for (let k = 0; k < PLACES.length; k++) {
-    const place = PLACES[(n * 4 + k) % PLACES.length], w = bareWorld(place[0]);
+  // Every place comes once in nine days (about twelve with the later maps), and never twice running.
+  const strict = day >= STRICT, places = strict ? LATER : PLACES;
+  for (let k = 0; k < places.length; k++) {
+    const place = places[(n * (strict ? 5 : 4) + k) % places.length], w = bareWorld(place[0]);
     for (let i = 0; i < (strict ? 400 : 60); i++) {
       const gates = attempt(r, w, place); if (!gates) continue;
       const c: Course = { id, name, map: place[0], gates, drone: 'trainer' };

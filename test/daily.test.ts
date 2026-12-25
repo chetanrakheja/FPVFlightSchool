@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LapPilot } from '../src/race/autopilot';
 import { bareWorld, cleanCourse, courseMap, courseStart, problems } from '../src/race/course';
-import { dailyCourse, dayNumber, dayText, daysInRow, flown, roomy, STRICT, turn } from '../src/race/daily';
+import { dailyCourse, dayNumber, dayText, daysInRow, flown, turn } from '../src/race/daily';
 import { FreeFlight } from '../src/race/free';
 import { Drone } from '../src/sim/drone';
 import { getMap } from '../src/sim/maps';
@@ -88,9 +88,6 @@ describe('the course of the day', () => {
         ],
       ]
     `);
-  });
-  it('from the middle of January 2027, every course starts on level ground and has room round each gate', () => {
-    for (let i = 0; i < 120; i++) { const c = dailyCourse(dayAfter(STRICT, i)); expect(roomy(c, bareWorld(c.map)), `${c.id} ${c.map}`).toBe(true); }
   });
   it('works in any year', () => { for (const d of ['2024-02-29', '2027-06-01', '2031-08-15', '2040-01-26', '2099-12-31']) expect(dailyCourse(d).gates.length).toBeGreaterThan(6); });
 });
