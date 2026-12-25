@@ -1,8 +1,8 @@
 import {
-  ACESFilmicToneMapping, AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CircleGeometry, Color, ConeGeometry,
+  ACESFilmicToneMapping, AdditiveBlending, BackSide, Box3, BoxGeometry, BufferAttribute, BufferGeometry, CircleGeometry, Color, ConeGeometry,
   CylinderGeometry, DirectionalLight, DodecahedronGeometry, DoubleSide, EdgesGeometry, FogExp2, GridHelper, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh,
   LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PCFShadowMap, PerspectiveCamera,
-  PlaneGeometry, Quaternion, RingGeometry, Scene, ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer, type Material as ThreeMaterial, type Texture,
+  PlaneGeometry, PointLight, Quaternion, Ray, RingGeometry, Scene, ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer, type Material as ThreeMaterial, type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Drone } from '../sim/drone';
@@ -20,6 +20,7 @@ const SKY = {
   night: { top: '#060b18', low: '#17233a', sun: '#9db8e6', light: 0.55, sky: '#4a628e', ground: '#1c2622', amb: 0.75, dir: [0.4, 0.7, -0.5], fog: 0.0035, stars: 1, expo: 1.1 },
 } as const;
 const TINT: Record<Material, string> = {
+  tile: '#ffffff', rug: '#ffffff', teak: '#683d2b',
   mint: '#70c6ac', rose: '#e88279', gold: '#ffbf3a', blue: '#3272af', lake: '#388c94', road: '#777372', solar: '#ffffff',
   wheat: '#ffd15c', leaf: '#7cba3e', carton: '#ffffff', ceiling: '#dce4e8', pinkLight: '#ff397d', blueLight: '#36efff', amberLight: '#ffb323',
   concrete: '#c9c6be', plaster: '#efe6d2', brick: '#ffffff', metal: '#a9b2b6', wood: '#8a6238', white: '#f3f1ea', orange: '#e4521b', dark: '#2a2f31',
@@ -69,6 +70,8 @@ export class View {
   private person: Group | null = null;
   private shown: Step | null = null;
   private readonly v = new Vector3(); private readonly q = new Quaternion(); private readonly chase = new Vector3();
+  private obstacles: Box3[] = [];
+  private readonly sight = new Ray();
   private chaseReady = false;
   /** Stands in for the real shadow in low quality. Without a shadow, height is very hard to judge. */
   private readonly blob = new Mesh(new CircleGeometry(0.2, 20).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: '#0c1411', transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
@@ -176,9 +179,25 @@ export class View {
     if (map.id === 'warehouse') { this.hemi.color.set(0xffffff); this.hemi.groundColor.set(0xddddee); this.hemi.intensity = 2.2; }
     if (map.id === 'arena' && time === 'night') { this.hemi.color.set(0xc5cbff); this.hemi.intensity = 1.2; }
 
+    this.obstacles = [];
+    this.chaseReady = false;
+    if (map.id === 'house' || map.id === 'warehouse') {
+      for (const p of map.props) if (p.t === 'box' && !p.ghost && !p.yaw && !p.roll) {
+        this.obstacles.push(new Box3().setFromCenterAndSize(new Vector3(...p.p), new Vector3(...p.s)).expandByScalar(0.045));
+      }
+    }
+    if (map.id === 'house') {
+      this.hemi.color.set(time === 'day' ? 0xfffafa : 0xffdab6);
+      this.hemi.groundColor.set(time === 'day' ? 0xefe0d1 : 0xb08062);
+      this.hemi.intensity = time === 'day' ? 2.3 : 0.85;
+      if (time !== 'day') for (const p of map.props) if (p.t === 'cyl' && p.m === 'amberLight') {
+        const light = new PointLight(0xffb968, 7, 4.5);
+        light.position.set(...p.p); light.position.y -= 0.15; this.world.add(light);
+      }
+    }
     this.ground(map, high);
     if (map.id === 'arena' && time !== 'day') this.fairLights(map.props);
-    this.solids(map.props, time);
+    this.solids(map.props, time, map.id === 'house' && !high ? 8 : 20);
     this.trees(map.props.filter((p) => p.t === 'tree'), high);
     this.person = this.buildPerson(map.pilot, map.heightAt(map.pilot[0], map.pilot[2]));
     this.setLesson(null, map.circuit ?? []);
@@ -254,15 +273,15 @@ export class View {
 
   private material(m: Material, night: boolean): ThreeMaterial {
     if (m === 'led' || m.endsWith('Light')) return new MeshBasicMaterial({ color: TINT[m], toneMapped: false, polygonOffset: m === 'led', polygonOffsetUnits: -2, polygonOffsetFactor: -1 });
-    const map = m === 'wheat' || m === 'leaf' ? 'crop' : m === 'carton' || m === 'solar' || m === 'brick' ? m : m === 'concrete' || m === 'plaster' || m === 'stone' || m === 'roof' ? 'concrete' : m === 'metal' || m === 'containerA' || m === 'containerB' ? 'metal' : null;
+    const map = m === 'tile' || m === 'rug' ? m : m === 'wheat' || m === 'leaf' ? 'crop' : m === 'carton' || m === 'solar' || m === 'brick' ? m : m === 'concrete' || m === 'plaster' || m === 'stone' || m === 'roof' ? 'concrete' : m === 'metal' || m === 'containerA' || m === 'containerB' ? 'metal' : null;
     return new MeshStandardMaterial({ color: TINT[m], map: map && this.texture(map), roughness: m === 'glass' ? 0.2 : 0.85, metalness: m === 'metal' ? 0.3 : 0, ...(m === 'glass' && night ? { emissive: new Color('#c98f3f'), emissiveIntensity: 0.5 } : {}) });
   }
 
-  private solids(props: Prop[], time: TimeOfDay) {
+  private solids(props: Prop[], time: TimeOfDay, sides: number) {
     const by = new Map<Material, BufferGeometry[]>();
     for (const p of props) {
       if (p.t === 'tree') continue;
-      const g = p.t === 'box' ? boxGeometry(p) : new CylinderGeometry(p.r, p.r, p.h, 20).translate(p.p[0], p.p[1] + p.h / 2, p.p[2]);
+      const g = p.t === 'box' ? boxGeometry(p) : new CylinderGeometry(p.r, p.r, p.h, sides).translate(p.p[0], p.p[1] + p.h / 2, p.p[2]);
       const list = by.get(p.m); if (list) list.push(g); else by.set(p.m, [g]);
     }
     for (const [m, list] of by) {
@@ -298,7 +317,7 @@ export class View {
   }
 
   private addGate(g: Gate) {
-    const group = new Group(), mats: MeshBasicMaterial[] = [], bar = g.ghost ? 0.16 : 0.2;
+    const group = new Group(), mats: MeshBasicMaterial[] = [], bar = g.ghost ? (g.w < 1.5 ? 0.05 : 0.16) : 0.2;
     const frame = new MeshBasicMaterial({ color: WHITE, transparent: true }); mats.push(frame);
     const piece = (w: number, h: number, x: number, y: number) => { const m = new Mesh(new BoxGeometry(w, h, bar), frame); m.position.set(x, y, 0); group.add(m); };
     const W = g.w, H = g.h;
@@ -310,7 +329,8 @@ export class View {
       piece(W + 0.42, 0.5, 0, H / 2 + 0.4); piece(0.05, H, W / 2 + 0.02, 0); piece(0.05, H, -W / 2 - 0.02, 0);
     }
     // Chevrons on the top bar point the way through.
-    const tip = new Mesh(new ConeGeometry(0.22, 0.6, 4).rotateX(-Math.PI / 2), frame); tip.position.set(0, H / 2 + (g.ghost ? 0.35 : 0.85), 0); group.add(tip);
+    const tip = new Mesh(new ConeGeometry(0.22, 0.6, 4).rotateX(-Math.PI / 2), frame); const scale = g.ghost ? bar / 0.16 : 1;
+    tip.scale.setScalar(scale); tip.position.set(0, H / 2 + (g.ghost ? 0.35 * scale : 0.85), 0); group.add(tip);
     group.position.set(...g.at); group.rotation.y = -rad(g.heading);
     this.lesson.add(group); this.gates.push({ group, mats });
   }
@@ -393,7 +413,21 @@ export class View {
       const want = back.add(d.pos);
       if (this.chaseReady) this.chase.lerp(want, Math.min(1, dt * 5)); else this.chase.copy(want);
       this.chaseReady = true;
-      cam.position.copy(this.chase); cam.up.set(0, 1, 0); cam.lookAt(d.pos); f = 70;
+      cam.position.copy(this.chase);
+      if (this.obstacles.length) {
+        this.sight.set(d.pos, this.v.subVectors(this.chase, d.pos).normalize());
+        let length = d.pos.distanceTo(this.chase);
+        for (const b of this.obstacles) {
+          if (b.containsPoint(d.pos)) { length = 0; break; }
+          if (this.sight.intersectBox(b, this.v)) length = Math.min(length, d.pos.distanceTo(this.v));
+        }
+        this.sight.at(length, cam.position);
+        if (length < 0.15) {
+          this.drone.visible = false;
+          this.sight.at(0.001, cam.position);
+        }
+      }
+      cam.up.set(0, 1, 0); cam.lookAt(d.pos); f = 70;
     }
     if (Math.abs(cam.fov - f) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); }
     this.sky.position.copy(cam.position);

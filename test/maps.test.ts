@@ -1,10 +1,11 @@
 import { Vector3 } from 'three';
 import { expect, it } from 'vitest';
+import { GateWatch } from '../src/lessons/runner';
 import { beam } from '../src/sim/build';
 import { Drone, STEP } from '../src/sim/drone';
 import { getMap } from '../src/sim/maps';
-import { ARENA, ENERGY, FARM, QUAKE, VILLAGE, WAREHOUSE, type Rect } from '../src/sim/sites';
-import { World, type V3 } from '../src/sim/world';
+import { ARENA, ENERGY, FARM, HOUSE, QUAKE, VILLAGE, WAREHOUSE, type Rect } from '../src/sim/sites';
+import { headingVec, World, type V3 } from '../src/sim/world';
 
 function clear(w: World, area: Rect, bottom: number, top: number) {
   const p = new Vector3(), fail = () => { throw Error(w.map.id + ' blocked at ' + p.toArray()); };
@@ -91,3 +92,44 @@ it('leaves room to approach each rescue point and the drop', () => {
 });
 
 it('keeps the fairground clear for games', () => clear(new World(getMap('arena')), ARENA.clear, 0, 25));
+
+function fly(w: World, route: V3[]) {
+  const pos = new Vector3(), blocked = () => { throw Error('Blocked at ' + pos.toArray()); };
+  for (let i = 1; i < route.length; i++) {
+    const a = new Vector3(...route[i - 1]), b = new Vector3(...route[i]), n = Math.ceil(a.distanceTo(b) / 0.03);
+    for (let j = 0; j <= n; j++) w.collide(pos.lerpVectors(a, b, j / n), 0.06, blocked);
+  }
+}
+
+it('flies a whoop from the garden through every opening and around the course', () => {
+  const map = getMap('house'), w = new World(map);
+  expect(map.start).toEqual({ at: [0, 0, 0], heading: 0 });
+  clear(w, square(map.start.at, 3), 0, 3);
+  for (const g of [...HOUSE.doors, ...HOUSE.windows]) {
+    const direction = headingVec(g.heading), centre = new Vector3(...g.at);
+    expect(g.w).toBeGreaterThanOrEqual(HOUSE.doors.includes(g) ? 0.9 : 1.1);
+    expect(g.h).toBeGreaterThanOrEqual(HOUSE.doors.includes(g) ? 2.1 : 1.1);
+    fly(w, [-0.6, 0.6].map(t => centre.clone().addScaledVector(direction, t).toArray()));
+  }
+  fly(w, [[0, 1.1, 0], ...HOUSE.loop, HOUSE.loop[0]]);
+  const gates = map.circuit!, watch = new GateWatch(), drone = new Drone();
+  let passed = 0;
+  for (const [i, point] of HOUSE.loop.entries()) {
+    const a = new Vector3(...HOUSE.loop[(i + HOUSE.loop.length - 1) % HOUSE.loop.length]), b = new Vector3(...point);
+    for (let j = 0; j <= 100 && passed < gates.length; j++) {
+      drone.pos.lerpVectors(a, b, j / 100);
+      if (watch.update(gates[passed], drone) === 'pass') { passed++; watch.reset(); }
+    }
+  }
+  expect(passed).toBe(8);
+  fly(w, [[-6.2, 1, -6.2], [-6.2, 4.3, -11.5], [-5, 4.3, -13], [-5, 4.5, -3], [-5, 1, -1]]);
+});
+
+it('keeps furniture solid with space below the table and chairs', () => {
+  const w = new World(getMap('house'));
+  solid(w, -1.9, 0.4, -9.8); solid(w, 0, 2.55, -9); solid(w, 4.5, 0.75, -8);
+  solid(w, 3.72, 0.44, -8.48); solid(w, 4.07, 0.3, -8.88); solid(w, 4, 0.6, -15.5);
+  solid(w, -5.6, 0.5, -14.5); solid(w, 1.46, 0.5, -14.5); solid(w, 5, 4.4, -13);
+  fly(w, [[4.5, 0.35, -9.6], [4.5, 0.35, -6.5]]);
+  fly(w, [[3, 0.2, -8.48], [6, 0.2, -8.48]]);
+});

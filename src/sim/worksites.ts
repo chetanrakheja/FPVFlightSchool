@@ -172,7 +172,7 @@ export function warehouse(): MapDef {
     }
   }
   grove(p, -25, 78);
-  return base('warehouse', 'Warehouse', 'Indoors, between tall racks. Best with the tiny whoop.', 'asphalt', p, 300);
+  return { drone: 'whoop', ...base('warehouse', 'Warehouse', 'Indoors, between tall racks. Best with the tiny whoop.', 'asphalt', p, 300) };
 }
 
 export function quake(): MapDef {

@@ -48,3 +48,21 @@ export const ARENA = {
   /** Air kept free of solid things up to 25 m, for balloons and coins. */
   clear: { x0: -32, x1: 32, z0: -64, z1: -8 } as Rect,
 };
+
+const room = (x0: number, x1: number, z0: number, z1: number) => ({ x0, x1, z0, z1, floor: 0, ceiling: 3 });
+const door = (x: number, z: number, heading = 0) => ({ at: [x, 1.1, z] as V3, heading, w: 1.4, h: 2.2 });
+const windowAt = (x: number, z: number, heading = 0) => ({ at: [x, 1.5, z] as V3, heading, w: 1.6, h: 1.4 });
+
+export const HOUSE = {
+  rooms: {
+    living: room(-2.5, 2.5, -12, -6), dining: room(2.5, 7, -12, -6), stairs: room(-7, -2.5, -12, -6),
+    bedroom: room(-7, -2.5, -16, -12), bedroom2: room(-2.5, 2.5, -16, -12), kitchen: room(2.5, 7, -16, -12),
+  },
+  doors: [door(0, -6), door(-4, -6), door(-2.5, -7.3, 90), door(2.5, -10, 90),
+    door(-3.8, -12), door(0, -12), door(4.5, -12), door(-2.5, -14, 90), door(2.5, -14, 90)],
+  windows: [windowAt(4.5, -6, 180), windowAt(7, -8, 90), windowAt(7, -14, 90),
+    windowAt(-4, -16), windowAt(0, -16), windowAt(4.5, -16), windowAt(-7, -14, 270)],
+  loop: [[0, 1.1, -6], [0, 1.1, -10], [2.5, 1.1, -10], [4.5, 1.1, -10], [4.5, 1.1, -12],
+    [4.5, 1.5, -14], [7, 1.5, -14], [9, 1.5, -14], [9, 1.5, -8], [9, 1.4, -3],
+    [5, 1.2, -1], [0, 1.1, -1]] as V3[],
+};

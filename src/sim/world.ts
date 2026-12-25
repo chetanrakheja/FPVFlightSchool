@@ -5,7 +5,7 @@ export type Material =
   | 'concrete' | 'plaster' | 'brick' | 'metal' | 'wood' | 'white' | 'orange' | 'dark'
   | 'glass' | 'roof' | 'containerA' | 'containerB' | 'stone' | 'led'
   | 'mint' | 'rose' | 'gold' | 'blue' | 'lake' | 'road' | 'solar' | 'wheat' | 'leaf' | 'carton' | 'ceiling'
-  | 'pinkLight' | 'blueLight' | 'amberLight';
+  | 'tile' | 'rug' | 'teak' | 'pinkLight' | 'blueLight' | 'amberLight';
 
 /** Everything in a map is one of these. Colliders and meshes are both built from this list, so they can never disagree. */
 export type Prop =
@@ -27,6 +27,7 @@ export interface MapDef {
   id: string;
   name: string;
   blurb: string;
+  drone?: string;
   size: number;
   ground: 'grass' | 'dust' | 'mountain' | 'asphalt';
   props: Prop[];

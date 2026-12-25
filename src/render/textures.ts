@@ -17,6 +17,22 @@ const speckle = (c: CanvasRenderingContext2D, n: number, r: () => number, count:
 };
 
 export const textures = {
+  tile: () => make(256, 12, (c, n, r) => {
+    c.fillStyle = '#eee4ce'; c.fillRect(0, 0, n, n);
+    speckle(c, n, r, 2400, ['#c9b7a3', '#fffaf1'], 1, 3);
+    c.strokeStyle = '#baa992';
+    for (let i = 0; i < n; i += 64) for (let j = 0; j < n; j += 64) c.strokeRect(i, j, 64, 64);
+  }),
+  rug: () => make(256, 13, (c, n) => {
+    c.fillStyle = '#a53831'; c.fillRect(0, 0, n, n);
+    for (let i = 0; i < n; i += 64) for (let j = 0; j < n; j += 64) {
+      c.save(); c.translate(i + 32, j + 32); c.rotate(Math.PI / 4);
+      for (const [w, color] of [[40, '#f6c47c'], [35, '#286369'], [23, '#e88746'], [14, '#fff2c8']] as const) {
+        c.fillStyle = color; c.fillRect(-w / 2, -w / 2, w, w);
+      }
+      c.restore();
+    }
+  }),
   grass: () => make(512, 1, (c, n, r) => {
     c.fillStyle = '#6f8f45'; c.fillRect(0, 0, n, n);
     for (let i = 0; i < 9000; i++) {
