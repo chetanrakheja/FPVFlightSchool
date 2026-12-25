@@ -1,0 +1,33 @@
+// Pictures of every job and game as the pilot sees it, into .screenshots/missions. node e2e/missions.mjs [ids] [--phone|--desk|--tall] [--view=chase]
+import { mkdirSync } from 'node:fs';
+import { open } from './lib.mjs';
+
+const OUT = new URL('../.screenshots/missions/', import.meta.url).pathname; mkdirSync(OUT, { recursive: true });
+const args = process.argv.slice(2), only = args.filter((a) => !a.startsWith('--')), view = args.find((a) => a.startsWith('--view='))?.slice(7);
+/** Seconds into the flight at which each one is most telling. */
+const AT = { spot: [4, 17], orbit: [12], pickup: [4.5, 9, 13], medicine: [3, 20, 40], roof: [11, 32], mapfield: [30], spray: [28], spraywind: [30], mapvillage: [40, 95], turbine: [6, 19], insulators: [8, 38], solar: [22], stock: [7, 30], search: [9, 60], relief: [22, 60], jeep: [15, 33], balloons: [1.9, 12], coins: [8], bullseye: [4.5, 20], firefly: [10], river: [9, 5.5] };
+const SIZES = { desk: { viewport: { width: 1280, height: 720 } }, phone: { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true }, tall: { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true } };
+const sizes = Object.keys(SIZES).filter((s) => args.includes(`--${s}`)), jobs = [];
+for (const size of sizes.length ? sizes : ['desk', 'phone']) for (const [i, [id, at]] of Object.entries(AT).entries()) if (!only.length || only.includes(id)) jobs.push([size, i, id, at]);
+
+const { url, browser, close } = await open();
+await Promise.all([0, 1, 2].map(async () => {
+  for (let job; (job = jobs.shift()); ) {
+    const [size, i, id, at] = job, ctx = await browser.newContext(SIZES[size]), p = await ctx.newPage(); p.setDefaultTimeout(15000);
+    p.on('pageerror', (e) => console.log(id, 'page error', e.message));
+    try {
+      await p.addInitScript((v) => { if (!localStorage.length) localStorage.setItem('fpv-school-v1', JSON.stringify({ settings: { quality: 'low', ...(v ? { view: v } : {}) } })); }, view);
+      await p.goto(`${url}&norender`); await p.getByRole('button', { name: 'Jobs and games', exact: true }).click();
+      await p.locator('.lesson').nth(i).click(); await p.getByRole('button', { name: 'Start', exact: true }).click();
+      let was = 0;
+      for (const [n, t] of [...at].sort((a, b) => a - b).entries()) {
+        await p.evaluate((s) => window.__fpv.skip(s), t - was); was = t;
+        await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => { window.__fpv.draw(); r(); }))));
+        await p.screenshot({ path: `${OUT}${id}-${n + 1}-${size}${view ? `-${view}` : ''}.jpg`, type: 'jpeg', quality: 82 });
+      }
+      console.log('saved', id, size);
+    } catch (e) { console.log('FAILED', id, size, e.message.split('\n')[0]); }
+    await ctx.close();
+  }
+}));
+await close();

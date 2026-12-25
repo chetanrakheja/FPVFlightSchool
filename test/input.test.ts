@@ -38,7 +38,7 @@ describe('setup wizard', () => {
     Object.assign(st, { throttle: restThrottle, yaw: 0, pitch: 0, roll: 0 }); go(0.1);
     expect(w.canNext).toBe(true); w.next(now()); expect(w.phase).toBe('arm');
     if (armButton) { btn = 1; go(0.2); btn = 0; go(0.2); } else { sw = 1; go(1.2); }
-    expect(w.phase).toBe('mode'); w.skip(); w.skip(); expect(w.phase).toBe('done');
+    expect(w.phase).toBe('mode'); w.skip(); w.skip(); w.skip(); expect(w.phase).toBe('done');
     return { m: w.result(), set: (o: Partial<typeof st>) => { Object.assign(st, o); return now(); } };
   }
   it('learns a radio with scrambled, reversed and short-travel channels', () => {

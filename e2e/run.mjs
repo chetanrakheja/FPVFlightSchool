@@ -13,6 +13,9 @@ async function page(opts = {}, pad) {
   return p;
 }
 const state = (p) => p.evaluate(() => window.__fpv.state());
+const openJob = async (p, name, how = 'Start') => { await p.getByRole('button', { name: 'Jobs and games', exact: true }).click(); await p.locator('.lesson', { has: p.locator('b', { hasText: name }) }).click(); await p.getByRole('button', { name: how, exact: true }).click(); };
+/** The demo pilot flies on until a condition is true, much faster than real time. */
+const until = (p, test) => p.evaluate((t) => { const ok = new Function('s', 'd', `return ${t}`); for (let i = 0; i < 1500; i++) { if (ok(window.__fpv.state().runner, window.__fpv.drone)) return; window.__fpv.skip(0.2); } throw new Error(`never: ${t}`); }, test);
 const openLesson = async (p, name) => { await p.locator('.lesson', { has: p.locator('b', { hasText: name }) }).click(); await p.getByRole('button', { name: 'Start', exact: true }).click(); };
 
 /** Holds a height with nothing but the throttle channel, the way a person would. */
@@ -24,15 +27,28 @@ const autopilot = (p) => p.evaluate(() => {
   }, 8);
 });
 
+const openMenuFrom = async (p) => { await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave' }).click(); };
+
 const sweep = async (from, to) => {
   const p = await page(); assert.equal(await p.locator('.lesson').count(), 30);
   for (let i = from; i < to; i++) { await p.locator('.lesson').nth(i).click(); await p.getByRole('button', { name: 'Start', exact: true }).click(); await p.waitForTimeout(40); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave' }).click(); }
 };
+const jobs = async (from, to) => {
+  const p = await page(); await p.getByRole('button', { name: 'Jobs and games', exact: true }).click(); assert.equal(await p.locator('.lesson').count(), 21);
+  for (let i = from; i < to; i++) {
+    const name = await p.locator('.lesson b').nth(i).textContent();
+    await p.locator('.lesson').nth(i).click(); await p.getByRole('button', { name: 'Start', exact: true }).click(); await p.waitForTimeout(60);
+    await p.evaluate(() => { for (let k = 0; k < 40 && !window.__fpv.state().runner.done; k++) { window.__fpv.skip(5); window.__fpv.draw(); } });
+    await p.locator('.card h2', { hasText: name }).waitFor(); assert.equal((await state(p)).runner.stars, 3, name);
+    await p.getByRole('button', { name: 'All jobs and games' }).click(); assert.equal(await p.locator('.lesson').nth(i).locator('i.on').count(), 3, name);
+  }
+};
 const fits = async (viewport) => {
       const p = await page({ viewport, hasTouch: true, isMobile: true }), size = `${viewport.width}x${viewport.height}`;
-      for (const t of ['Free flight', 'Controller', 'Settings', 'India rules', 'Lessons']) { await p.getByRole('button', { name: t, exact: true }).click(); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('.scroll').scrollWidth <= innerWidth), `${t} ${size}`); }
-      for (const name of ['What each stick does', 'Point the nose', 'Emergencies']) {
-        await openLesson(p, name); await p.waitForTimeout(120);
+      for (const t of ['Free flight', 'Jobs and games', 'Controller', 'Settings', 'India rules', 'Lessons']) { await p.getByRole('button', { name: t, exact: true }).click(); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('.scroll').scrollWidth <= innerWidth), `${t} ${size}`); }
+      for (const [name, go] of [['What each stick does', openLesson], ['Point the nose', openLesson], ['Emergencies', openLesson], ['Map a village', openJob], ['Inspect line insulators', openJob], ['Parcel onto the school roof', openJob], ['Search the earthquake zone', openJob]]) {
+        if (go === openLesson) await p.getByRole('button', { name: 'Lessons', exact: true }).click();
+        await go(p, name); await p.waitForTimeout(120);
         const bad = await p.evaluate(() => {
           const seen = [...document.querySelectorAll('.task, .stick, .touchbar button, .osd, .demo-tag')].filter((e) => e.offsetParent !== null || getComputedStyle(e).position === 'fixed').filter((e) => e.getClientRects().length && getComputedStyle(e).display !== 'none');
           const box = seen.map((e) => [e.className || e.textContent, e.getBoundingClientRect()]), out = [];
@@ -51,6 +67,29 @@ const tests = {
   'Phone 844x390: every page fits and nothing overlaps': () => fits({ width: 844, height: 390 }),
   'Lessons 1 to 15 open without an error': () => sweep(0, 15),
   'Lessons 16 to 30 open without an error': () => sweep(15, 30),
+  'Jobs 1 to 7 can be finished, and save their stars': () => jobs(0, 7),
+  'Jobs 8 to 14 can be finished, and save their stars': () => jobs(7, 14),
+  'Jobs 15 to 21 can be finished, and save their stars': () => jobs(14, 21),
+  async 'Old progress is kept, and jobs add to it'() {
+    const p = await page(); await p.evaluate(() => localStorage.setItem('fpv-school-v1', JSON.stringify({ settings: { stickMode: 1 }, stars: { takeoff: 3, hover: 2 }, best: { takeoff: 20 } }))); await p.reload();
+    await p.getByText('2 of 30 lessons done').waitFor(); await openJob(p, 'Bullseye'); await until(p, 's.done');
+    const s = await p.evaluate(() => JSON.parse(localStorage.getItem('fpv-school-v1'))); assert.deepEqual([s.stars.takeoff, s.stars.hover, s.stars.bullseye, s.settings.stickMode, s.best.takeoff], [3, 2, 3, 1, 20]);
+  },
+  async 'Letting go: the E key, locked until the target'() {
+    const p = await page(); await openJob(p, 'Your first pick-up'); await until(p, "s.index === 3 && d.load.held");
+    await p.locator('.task .do', { hasText: 'press E to let go' }).waitFor(); await p.keyboard.press('e'); await p.waitForFunction(() => !window.__fpv.drone.load.held);
+    await openMenuFrom(p); await openJob(p, 'Medicine to the health post'); await until(p, 's.index === 1'); await p.keyboard.press('e'); await p.getByText('hook is locked').waitFor(); assert.equal(await p.evaluate(() => window.__fpv.drone.load.held), true);
+  },
+  async 'Letting go: a game controller button, and a radio needs no switch'() {
+    const p = await page({}, ['Xbox 360 Controller (STANDARD GAMEPAD Vendor: 045e Product: 028e)', [0, 0, 0, 0], 17, 'standard']);
+    await openJob(p, 'Bullseye'); await p.locator('.task .do', { hasText: 'press B or Circle' }).waitFor(); await until(p, 'd.freeze === 0'); await p.waitForTimeout(100);
+    await p.evaluate(() => { window.pad.buttons[1].value = 1; }); await p.waitForFunction(() => !window.__fpv.drone.load.held);
+    const q = await page({}, RADIO); await openJob(q, 'Bullseye'); await q.locator('.task .do', { hasText: 'it lets go by itself' }).waitFor();
+  },
+  async 'Letting go: the button on a phone, only when there is something to drop'() {
+    const p = await page({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }), b = p.getByRole('button', { name: 'Let go', exact: true });
+    await openJob(p, 'Your first pick-up'); assert.equal(await b.isVisible(), false); await until(p, 's.index === 3'); await b.tap(); await p.waitForFunction(() => !window.__fpv.drone.load.held);
+  },
   async 'RadioMaster: found at once, flies a lesson, saves stars'() {
     const p = await page({}, RADIO);
     await p.getByText('RadioMaster Pocket Joystick is ready.').waitFor();
@@ -92,7 +131,7 @@ const tests = {
     for (const v of [-1, 1]) { await p.evaluate((x) => { for (const a of [0, 2, 3, 5]) window.pad.axes[a] = x; }, v); await p.waitForTimeout(80); }
     await p.evaluate(() => { for (const a of [0, 2, 3]) window.pad.axes[a] = 0; }); await p.getByRole('button', { name: 'Next' }).click();
     await p.locator('.wiz h3', { hasText: 'ARM' }).waitFor(); await p.evaluate(() => { window.pad.axes[7] = 1; });
-    await p.locator('.wiz h3', { hasText: 'flight mode' }).waitFor(); await p.getByRole('button', { name: 'Skip' }).click(); await p.getByRole('button', { name: 'Skip' }).click();
+    await p.locator('.wiz h3', { hasText: 'flight mode' }).waitFor(); for (let i = 0; i < 3; i++) await p.getByRole('button', { name: 'Skip' }).click();
     await p.locator('.wiz h3', { hasText: 'Ready' }).waitFor();
     await p.evaluate(() => { window.pad.axes[5] = -1; window.pad.axes[3] = -1; }); await p.waitForTimeout(100);
     const s = await p.evaluate(() => ({ ...window.__fpv.input.sticks })); assert.ok(s.throttle > 0.98 && s.pitch > 0.98, JSON.stringify(s));
@@ -148,7 +187,7 @@ const tests = {
   },
   async 'Every map opens in free flight'() {
     const p = await page();
-    for (const m of ['School ground', 'Race track', 'Unfinished building', 'Mountain valley']) { await p.getByRole('button', { name: 'Free flight', exact: true }).click(); await p.locator('.map', { hasText: m }).click(); await p.getByRole('button', { name: 'Fly', exact: true }).click(); await p.waitForTimeout(60); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave' }).click(); }
+    for (const m of ['School ground', 'Race track', 'Unfinished building', 'Mountain valley', 'Farm', 'Village', 'Power station', 'Warehouse', 'Earthquake zone', 'Fairground']) { await p.getByRole('button', { name: 'Free flight', exact: true }).click(); await p.locator('.map', { has: p.locator('b', { hasText: new RegExp(`^${m}$`) }) }).click(); await p.getByRole('button', { name: 'Fly', exact: true }).click(); await p.waitForTimeout(60); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave' }).click(); }
   },
 };
 // Three at a time keeps a small laptop responsive.

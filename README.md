@@ -2,7 +2,7 @@
 
 # FPV Flight School
 
-A browser simulator that teaches FPV drone flying, from the first take-off to racing. It works with RadioMaster and other EdgeTX/OpenTX radios, other USB joysticks, game controllers, a keyboard, or touch.
+A browser simulator that teaches FPV drone flying, from the first take-off to racing. It has 30 lessons, and 21 jobs and games: deliveries on a line, mapping, crop spraying, inspection, search, filming, balloons and coins. It works with RadioMaster and other EdgeTX/OpenTX radios, other USB joysticks, game controllers, a keyboard, or touch.
 
 ## Run it
 
@@ -25,6 +25,7 @@ The standard channel order (aileron, elevator, throttle, rudder) works at once. 
 |---|---|---|---|
 | Arm | CH5, or throttle down and yaw right for a second | A / Cross | Space |
 | Reset | set in the wizard | Y / Triangle | R |
+| Let go of a load | hold steady, or a switch set in the wizard | B / Circle | E |
 | Pause | Esc on the keyboard | same | Esc |
 
 The view buttons at the top right (or C) switch between FPV, behind the drone, and the ground. Your choice is kept.
@@ -41,6 +42,9 @@ Lesson text uses tokens such as `{y+}` (`src/lessons/words.ts`), which become "p
 
 - `src/sim`: physics at 500 Hz (Betaflight "Actual" rates, motor lag, drag, prop wash, wind, battery), maps, collisions, and the demo pilot. No browser code.
 - `src/lessons`: the curriculum as data, and the engine that runs it. To add a lesson, add an entry to `curriculum.ts`.
+- `src/lessons/activities.ts`: the jobs and games, also as data. `jobs.ts` holds the rules of each kind of job: what counts, what to say, and where to fly next. The demo pilot, the small map and the coaching all use the same `guide`.
+- `src/sim/load.ts`: a load on a line. Nothing else in the physics changes when no load is carried.
+- `src/sim/sites.ts`: fixed places on the work maps. Jobs read their positions from it.
 - `src/input`: controller detection, mapping and the setup wizard.
 - `src/render`, `src/ui`: three.js scene, HUD and menus.
 
@@ -50,11 +54,21 @@ Lesson text uses tokens such as `{y+}` (`src/lessons/words.ts`), which become "p
 npm test           # physics, controllers, every lesson flown by the demo pilot, and a simulated beginner who only follows the coaching
 npm run e2e        # the real interface with pretend controllers, in Chromium
 npm run e2e -- Phone   # only the tests with this word in their name
+node e2e/missions.mjs  # after a build: pictures of every job, desktop and phone, in .screenshots/missions/
 npm run shots      # screenshots into .screenshots/
 npm run thumbs     # rebuild the map pictures
 ```
 
+## Sources for the jobs
+
+- Spray height, speed, wind and distance from water: [Crop Specific SOP for the Application of Pesticides with Drones](https://croplifeindia.org/wp-content/uploads/2024/01/TTC_SOP_2023-4.pdf), Ministry of Agriculture and Farmers Welfare.
+- Photo overlap: a [Survey of India mapping tender](https://surveyofindia.gov.in/documents/tenders/document-27567-tender.pdf) (80% front, 70% side) and [Pix4D](https://support.pix4d.com/hc/en-us/articles/115002471546).
+- Village maps: [SVAMITVA](https://svamitva.nic.in/).
+- Sun needed for heat pictures of solar panels: [IEA PVPS T13-25:2022](https://iea-pvps.org/wp-content/uploads/2022/11/IEA-PVPS-Report-T13-25-2022-OandM-Guidelines.pdf).
+- We found no single official distance for turbine or power line inspection. The game uses distances like those inspection companies publish, and says so.
+
 ## Limits
 
 - The physics is tuned to feel right, not measured from a real drone.
+- Spraying, mapping and heat pictures are simple models for practice. Real drones for these jobs usually fly a planned route by themselves.
 - The India page summarises the Drone Rules, 2021 and is not legal advice. Practice here does not count towards a DGCA certificate.

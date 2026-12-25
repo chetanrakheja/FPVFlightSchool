@@ -5,7 +5,10 @@ import { Drone, DRONES, holdThrottle, hoverThrottle, STEP, type Sticks } from '.
 import { World, type Gate, type MapDef, type Prop } from '../src/sim/world';
 import { getMap, MAP_IDS } from '../src/sim/maps';
 import { GateWatch, LessonRunner } from '../src/lessons/runner';
-import { LESSONS } from '../src/lessons/curriculum';
+import { ACTIVITIES } from '../src/lessons/activities';
+import { LESSONS as BASIC } from '../src/lessons/curriculum';
+
+const LESSONS = [...BASIC, ...ACTIVITIES];
 
 const S = (o: Partial<Sticks> = {}): Sticks => ({ roll: 0, pitch: 0, yaw: 0, throttle: 0, ...o });
 const flat = (props: Prop[] = []): MapDef => ({ id: 't', name: '', blurb: '', size: 100, ground: 'grass', props, start: { at: [0, 0, 0], heading: 0 }, pilot: [0, 0, 0], heightAt: () => 0 });
@@ -78,7 +81,7 @@ describe('gates and maps', () => {
     for (const l of LESSONS) {
       const r = new LessonRunner(l, new Drone());
       for (const s of l.steps) {
-        const pts = [...(s.kind === 'gates' ? s.gates.map((x) => x.at) : []), ...(s.kind === 'hover' ? [s.at] : []), ...(s.start?.air ? [s.start.at] : [])];
+        const pts = [...(s.kind === 'gates' ? s.gates.map((x) => x.at) : []), ...(s.kind === 'hover' ? [s.at] : []), ...(s.kind === 'collect' ? s.items : []), ...(s.kind === 'pickup' || s.kind === 'drop' ? [[s.at[0], s.at[1] + 0.4, s.at[2]] as [number, number, number]] : []), ...(s.start?.air ? [s.start.at] : [])];
         for (const p of pts) r.world.collide(new Vector3(...p), 0.3, () => { throw new Error(`${l.id}: blocked at ${p}`); });
       }
     }
