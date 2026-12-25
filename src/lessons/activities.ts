@@ -1,4 +1,4 @@
-import { ENERGY, FARM, QUAKE, VILLAGE, WAREHOUSE } from '../sim/sites';
+import { ENERGY, FARM, QUAKE, STADIUM, VILLAGE, WAREHOUSE } from '../sim/sites';
 import { riverX } from '../sim/maps';
 import type { Cargo } from '../sim/load';
 import type { V3 } from '../sim/world';
@@ -27,6 +27,9 @@ const round = (n: number, f: (a: number, i: number) => V3): V3[] => Array.from({
 
 const CROP = { area: FARM.spray, y: 2.7, tall: 0.9, gap: 5, along: 'ns' as const, need: 0.92, floor: 0.5 };
 const L = (l: Omit<Lesson, 'mode' | 'view'> & Partial<Lesson>): Lesson => ({ mode: 'angle', view: 'fpv', ...l });
+
+const weave = (back: boolean) => STADIUM.poles.map(([x, z], i) =>
+  ring(x + (i % 2 ? 2.6 : -2.6) * (back ? -1 : 1), 2, z, back ? 180 : 0, 4.2, 3.5));
 
 export const ACTIVITY_MODULES: Module[] = [
   {
@@ -206,6 +209,18 @@ export const ACTIVITY_MODULES: Module[] = [
         brief: ['Fourteen coins float above the river in the mountain valley. One lies on the far side of the rope bridge: fly **under** it.', 'Stay low, but not too low. Water looks flat and tells you nothing about your height. Trust the height reading.'],
         watch: ['Pulling up when you see the bridge. There is plenty of room below it.'],
         steps: [{ kind: 'collect', what: 'coin', r: 1.6, pace: 7, start: { at: [riverX(-10), -2, -10], heading: 330, air: true }, text: 'Follow the river and collect all fourteen coins.', items: Array.from({ length: 14 }, (_, i) => { const z = -24 - i * 11; return [riverX(z), -2.5 + 0.7 * Math.sin(i), z] as V3; }) }],
+      }),
+      L({
+        id: 'slalom', title: 'Slalom', goal: 'Weave past eight poles and back again.', map: 'stadium', tilt: 5, par: 80, after: 'slide',
+        brief: ['Go through the green rings. Each one shows which side of the pole to pass.', 'Keep the nose down the row. Slide left and right as you fly forward. Turn round after the last pole.'],
+        steps: [{ kind: 'gates', drill: 'slalom', start: air(-20, 2, 8), pace: 3.6, text: 'Weave through the rings. Turn at the far end.',
+          gates: [...weave(false), ring(-20, 2, -64, 0, 6, 3.5), ...weave(true).reverse()] }],
+      }),
+      L({
+        id: 'limbo', title: 'Limbo', goal: 'Fly under six bars. Each one is lower.', map: 'stadium', tilt: 0, par: 40, after: 'forward',
+        brief: ['Aim for the middle of the gap under the bar. Going over it does not count.', 'Come down a little after each bar. The last gap is just over a metre high.'],
+        steps: [{ kind: 'gates', drill: 'limbo', start: air(18, 1.8, 10), pace: 3, text: 'Stay low. Fly under each bar.',
+          gates: STADIUM.bars.map(([x, h, z]) => ring(x, h / 2, z, 0, 5.6, h)) }],
       }),
     ],
   },

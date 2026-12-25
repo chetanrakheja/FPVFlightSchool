@@ -66,3 +66,9 @@ export const HOUSE = {
     [4.5, 1.5, -14], [7, 1.5, -14], [9, 1.5, -14], [9, 1.5, -8], [9, 1.4, -3],
     [5, 1.2, -1], [0, 1.1, -1]] as V3[],
 };
+
+export const STADIUM = {
+  poles: Array.from({ length: 8 }, (_, i) => [-20, -8 * i] as const),
+  bars: [3.6, 3, 2.5, 2, 1.5, 1.1].map((h, i) => [18, h, -11 * i] as V3),
+  goal: [39, 3.5, -35] as V3, half: -24, radius: 2,
+};

@@ -17,6 +17,14 @@ const speckle = (c: CanvasRenderingContext2D, n: number, r: () => number, count:
 };
 
 export const textures = {
+  score: () => make(512, 19, (c, n) => {
+    c.fillStyle = '#0b2340'; c.fillRect(0, 0, n, n);
+    c.fillStyle = '#15817e'; c.fillRect(0, 0, n, 118);
+    c.textAlign = 'center'; c.scale(1, 2.4);
+    c.fillStyle = '#fff9de'; c.font = 'bold 30px sans-serif'; c.fillText('CRICKET   •   LIVE', 256, 36);
+    c.fillStyle = '#ffcb51'; c.font = 'bold 82px monospace'; c.fillText('124 / 3', 256, 136);
+    c.fillStyle = '#f2f8ff'; c.font = 'bold 26px monospace'; c.fillText('OVERS  15.2     TARGET  168', 256, 192);
+  }, false),
   tile: () => make(256, 12, (c, n, r) => {
     c.fillStyle = '#eee4ce'; c.fillRect(0, 0, n, n);
     speckle(c, n, r, 2400, ['#c9b7a3', '#fffaf1'], 1, 3);

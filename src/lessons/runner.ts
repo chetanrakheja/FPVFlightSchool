@@ -206,6 +206,25 @@ export class LessonRunner {
     return this.steer(g.at[0] + f.x * k, g.at[2] + f.z * k, 1, 'ring', 2);
   }
 
+  /** On a straight row, line up sideways before leaving room to brake runs out. */
+  private row(g: Gate, low: boolean) {
+    const d = this.drone, f = headingVec(g.heading), dx = g.at[0] - d.pos.x, dz = g.at[2] - d.pos.z;
+    const left = dx * f.x + dz * f.z, side = -dx * f.z + dz * f.x, drift = -d.vel.x * f.z + d.vel.z * f.x;
+    const turn = ((g.heading - d.heading + 540) % 360) - 180, v = d.vel.x * f.x + d.vel.z * f.z;
+    if (Math.abs(turn) > 12) {
+      if (Math.abs(v) > 0.6) return this.steer(d.pos.x, d.pos.z, 0.1, 'ring') || 'Slow down.';
+      return `Turn down the row. ${turn > 0 ? '{Y+}' : '{Y-}'}.`;
+    }
+    const y = g.at[1] - d.pos.y - d.vel.y * 0.32;
+    if (Math.abs(y) > g.h * 0.2) return y < 0 ? 'Sink a little. {T-} gently.' : 'Lift a little. {T+} gently.';
+    if (left < -0.1 || (left < 1.5 && Math.abs(side) > g.w * 0.46)) return 'Back up to try again. {P-} gently.';
+    const error = side - drift * 0.85;
+    if (v > (low ? 3 : Math.abs(side) > 1.6 ? 1.5 : 2.5)) return 'Slow down. {P-} gently.';
+    if (Math.abs(error) > 0.65) return `Slide ${error > 0 ? 'right. {R+}' : 'left. {R-}'} gently.`;
+    if (Math.abs(drift) > 1.3) return `Stop the slide. ${drift > 0 ? '{R-}' : '{R+}'} gently.`;
+    return v < 1.4 ? '{P+} gently through the gap.' : 'Good. Keep going.';
+  }
+
   private say(text: string) { this.notice = text; this.noticeUntil = this.time + 4; }
 
   private retry(why: string) { this.retries++; this.say(why); this.respawn(); this.emit('retry'); }
@@ -267,6 +286,7 @@ export class LessonRunner {
         const g = s.gates[this.gateIndex];
         const dy = d.pos.y - g.at[1], turn = this.bearing(g.at[0], g.at[2]), far = Math.hypot(d.pos.x - g.at[0], d.pos.z - g.at[2]);
         this.coach = d.onGround ? (d.armed ? '{T+} to lift off.' : 'Motors are off. {Arm}.')
+          : s.drill ? this.row(g, s.drill === 'limbo')
           : Math.abs(turn) > 50 && far > 3 ? `The next one is to the ${turn > 0 ? 'right' : 'left'}: ${turn > 0 ? '{y+}' : '{y-}'} to turn.`
           : dy > g.h * 0.8 ? 'You are high. {T-} a little.' : dy < -g.h * 0.8 ? 'You are low. {T+} a little.' : this.job === null && this.lesson.steps.some((x) => x.kind === 'inspect') ? this.through(g) : '';
         const r = this.gateWatch.update(g, d);

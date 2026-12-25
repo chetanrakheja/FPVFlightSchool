@@ -4,7 +4,7 @@ import { GateWatch } from '../src/lessons/runner';
 import { beam } from '../src/sim/build';
 import { Drone, STEP } from '../src/sim/drone';
 import { getMap } from '../src/sim/maps';
-import { ARENA, ENERGY, FARM, HOUSE, QUAKE, VILLAGE, WAREHOUSE, type Rect } from '../src/sim/sites';
+import { ARENA, ENERGY, FARM, HOUSE, QUAKE, STADIUM, VILLAGE, WAREHOUSE, type Rect } from '../src/sim/sites';
 import { headingVec, World, type V3 } from '../src/sim/world';
 
 function clear(w: World, area: Rect, bottom: number, top: number) {
@@ -32,7 +32,7 @@ it('tilts a thin beam across grid cells and rotates its contact normal back', ()
 });
 
 it('keeps the first six metres clear', () => {
-  for (const id of ['farm', 'village', 'energy', 'warehouse', 'quake', 'arena'] as const) {
+  for (const id of ['farm', 'village', 'energy', 'warehouse', 'quake', 'arena', 'stadium'] as const) {
     const map = getMap(id);
     expect(map.start.at).toEqual([0, 0, 0]);
     clear(new World(map), square(map.start.at, 6), 0, 6);
@@ -132,4 +132,16 @@ it('keeps furniture solid with space below the table and chairs', () => {
   solid(w, -5.6, 0.5, -14.5); solid(w, 1.46, 0.5, -14.5); solid(w, 5, 4.4, -13);
   fly(w, [[4.5, 0.35, -9.6], [4.5, 0.35, -6.5]]);
   fly(w, [[3, 0.2, -8.48], [6, 0.2, -8.48]]);
+});
+
+it('leaves room under each bar and on both sides of the slalom poles', () => {
+  const w = new World(getMap('stadium'));
+  for (const [x, z] of STADIUM.poles) {
+    solid(w, x, 2, z);
+    for (const s of [-1, 1]) clear(w, square([x + s * 2.6, 0, z], 1.5), 0.5, 3.5);
+  }
+  for (const [x, h, z] of STADIUM.bars) {
+    solid(w, x, h, z);
+    clear(w, square([x, 0, z], 2), 0.45, h - 0.5);
+  }
 });

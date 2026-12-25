@@ -5,20 +5,45 @@ import { open } from './lib.mjs';
 const OUT = new URL('../.screenshots/missions/', import.meta.url).pathname; mkdirSync(OUT, { recursive: true });
 const args = process.argv.slice(2), only = args.filter((a) => !a.startsWith('--')), view = args.find((a) => a.startsWith('--view='))?.slice(7);
 /** Seconds into the flight at which each one is most telling. */
-const AT = { spot: [4, 17], orbit: [12], pickup: [4.5, 9, 13], medicine: [3, 20, 40], roof: [11, 32], mapfield: [30], spray: [28], spraywind: [30], mapvillage: [40, 95], turbine: [6, 19], insulators: [8, 38], solar: [22], stock: [7, 30], search: [9, 60], relief: [22, 60], jeep: [15, 33], balloons: [1.9, 12], coins: [8], bullseye: [4.5, 20], firefly: [10], river: [9, 5.5] };
+const AT = { spot: [4, 17], orbit: [12], pickup: [4.5, 9, 13], medicine: [3, 20, 40], roof: [11, 32], mapfield: [30], spray: [28], spraywind: [30], mapvillage: [40, 95], turbine: [6, 19], insulators: [8, 38], solar: [22], stock: [7, 30], search: [9, 60], relief: [22, 60], jeep: [15, 33], balloons: [1.9, 12], coins: [8], bullseye: [4.5, 20], firefly: [10], river: [9, 5.5], slalom: [5.7], limbo: [18.5] };
+const titles = {
+  spot: 'Spot landings',
+  orbit: 'Circle round a point',
+  pickup: 'Your first pick-up',
+  medicine: 'Medicine to the health post',
+  roof: 'Parcel onto the school roof',
+  mapfield: 'Map a field',
+  spray: 'Spray a crop',
+  spraywind: 'Spray in wind',
+  mapvillage: 'Map a village',
+  turbine: 'Inspect the wind turbine',
+  insulators: 'Inspect line insulators',
+  solar: 'Find the hot solar panels',
+  stock: 'Stock check with the tiny whoop',
+  search: 'Search the earthquake zone',
+  relief: 'Drop supplies',
+  jeep: 'Follow the jeep',
+  balloons: 'Pop the balloons',
+  coins: 'Coin rush',
+  bullseye: 'Bullseye',
+  firefly: 'Catch the firefly light',
+  river: 'River gold',
+  slalom: 'Slalom',
+  limbo: 'Limbo',
+};
 const SIZES = { desk: { viewport: { width: 1280, height: 720 } }, phone: { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true }, tall: { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true } };
 const sizes = Object.keys(SIZES).filter((s) => args.includes(`--${s}`)), jobs = [];
-for (const size of sizes.length ? sizes : ['desk', 'phone']) for (const [i, [id, at]] of Object.entries(AT).entries()) if (!only.length || only.includes(id)) jobs.push([size, i, id, at]);
+for (const size of sizes.length ? sizes : ['desk', 'phone']) for (const [id, at] of Object.entries(AT)) if (!only.length || only.includes(id)) jobs.push([size, id, at]);
 
 const { url, browser, close } = await open();
 await Promise.all([0, 1, 2].map(async () => {
   for (let job; (job = jobs.shift()); ) {
-    const [size, i, id, at] = job, ctx = await browser.newContext(SIZES[size]), p = await ctx.newPage(); p.setDefaultTimeout(15000);
+    const [size, id, at] = job, ctx = await browser.newContext(SIZES[size]), p = await ctx.newPage(); p.setDefaultTimeout(15000);
     p.on('pageerror', (e) => console.log(id, 'page error', e.message));
     try {
-      await p.addInitScript((v) => { if (!localStorage.length) localStorage.setItem('fpv-school-v1', JSON.stringify({ settings: { quality: 'low', ...(v ? { view: v } : {}) } })); }, view);
+      await p.addInitScript((v) => { navigator.getGamepads = () => []; if (!localStorage.length) localStorage.setItem('fpv-school-v1', JSON.stringify({ settings: { quality: 'low', ...(v ? { view: v } : {}) } })); }, view);
       await p.goto(`${url}&norender`); await p.getByRole('button', { name: 'Jobs and games', exact: true }).click();
-      await p.locator('.lesson').nth(i).click(); await p.getByRole('button', { name: 'Start', exact: true }).click();
+      await p.locator('.lesson').getByText(titles[id], { exact: true }).click(); await p.getByRole('button', { name: 'Start', exact: true }).click();
       let was = 0;
       for (const [n, t] of [...at].sort((a, b) => a - b).entries()) {
         await p.evaluate((s) => window.__fpv.skip(s), t - was); was = t;

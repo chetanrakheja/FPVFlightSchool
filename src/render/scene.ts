@@ -20,7 +20,7 @@ const SKY = {
   night: { top: '#060b18', low: '#17233a', sun: '#9db8e6', light: 0.55, sky: '#4a628e', ground: '#1c2622', amb: 0.75, dir: [0.4, 0.7, -0.5], fog: 0.0035, stars: 1, expo: 1.1 },
 } as const;
 const TINT: Record<Material, string> = {
-  tile: '#ffffff', rug: '#ffffff', teak: '#683d2b',
+  score: '#ffffff', tile: '#ffffff', rug: '#ffffff', teak: '#683d2b',
   mint: '#70c6ac', rose: '#e88279', gold: '#ffbf3a', blue: '#3272af', lake: '#388c94', road: '#777372', solar: '#ffffff',
   wheat: '#ffd15c', leaf: '#7cba3e', carton: '#ffffff', ceiling: '#dce4e8', pinkLight: '#ff397d', blueLight: '#36efff', amberLight: '#ffb323',
   concrete: '#c9c6be', plaster: '#efe6d2', brick: '#ffffff', metal: '#a9b2b6', wood: '#8a6238', white: '#f3f1ea', orange: '#e4521b', dark: '#2a2f31',
@@ -39,7 +39,7 @@ function boxGeometry(p: Extract<Prop, { t: 'box' }>) {
   const [w, h, d] = p.s, g = new BoxGeometry(w, h, d), uv = g.attributes.uv as BufferAttribute;
   // Scale the texture to real size (2 m per tile) so walls give a true sense of distance.
   const f: [number, number][] = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
-  if (p.m !== 'carton') for (let i = 0; i < 24; i++) { const [a, b] = f[(i / 4) | 0]; uv.setXY(i, (uv.getX(i) * a) / 2, (uv.getY(i) * b) / 2); }
+  if (p.m !== 'carton' && p.m !== 'score') for (let i = 0; i < 24; i++) { const [a, b] = f[(i / 4) | 0]; uv.setXY(i, (uv.getX(i) * a) / 2, (uv.getY(i) * b) / 2); }
   if (p.roll) g.rotateZ(rad(p.roll));
   if (p.yaw) g.rotateY(-rad(p.yaw));
   return g.translate(...p.p);
@@ -191,6 +191,9 @@ export class View {
     this.sun.color.set(env.sun); this.sun.intensity = env.light;
     this.hemi.color.set(env.sky); this.hemi.groundColor.set(env.ground); this.hemi.intensity = env.amb;
     if (map.id === 'warehouse') { this.hemi.color.set(0xffffff); this.hemi.groundColor.set(0xddddee); this.hemi.intensity = 2.2; }
+    if (map.id === 'stadium' && time !== 'day') {
+      this.hemi.color.set(0xe1f2ff); this.hemi.groundColor.set(0x849a77); this.hemi.intensity = 2;
+    }
     if (map.id === 'arena' && time === 'night') { this.hemi.color.set(0xc5cbff); this.hemi.intensity = 1.2; }
 
     this.obstacles = [];
@@ -240,13 +243,15 @@ export class View {
     } else {
       // Large soft patches of lighter and darker ground hide the repeating texture.
       const g = new PlaneGeometry(1600, 1600, high ? 200 : 80, high ? 200 : 80).rotateX(-Math.PI / 2), p = g.attributes.position, col = new Float32Array(p.count * 3), uv = g.attributes.uv as BufferAttribute;
-      for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), v = 0.9 + 0.09 * Math.sin(x * 0.05 + 2 * Math.sin(z * 0.031)) + 0.07 * Math.sin(z * 0.083 + x * 0.02) + r() * 0.05; col.set([v, v, v * 0.97], i * 3); uv.setXY(i, x / 5, z / 5); }
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), v = 0.9 + 0.09 * Math.sin(x * 0.05 + 2 * Math.sin(z * 0.031)) + 0.07 * Math.sin(z * 0.083 + x * 0.02) + r() * 0.05;
+        const shade = map.id === 'stadium' && Math.abs(x) < 55 && Math.abs(z + 24) < 64 ? 0.9 + 0.14 * Math.cos(x * Math.PI / 20) : 1;
+        col.set([v * shade, v * shade, v * 0.97 * shade], i * 3); uv.setXY(i, x / 5, z / 5); }
       g.setAttribute('color', new BufferAttribute(col, 3));
       const m = new Mesh(g, new MeshStandardMaterial({ map: this.texture(map.ground), vertexColors: true, roughness: 1 })); m.receiveShadow = true; this.world.add(m);
       if (map.id === 'field') this.fieldLines();
     }
     // Tufts of grass close to the ground are what make low flight feel fast.
-    if (map.ground === 'asphalt' || !high) return;
+    if (map.ground === 'asphalt' || map.id === 'stadium' || !high) return;
     // Both faces are listed, with normals pointing up, so a blade is lit like the ground from every side.
     const tri = [[-0.045, 0, 0], [0.045, 0, 0], [0.03, 0.26, 0.05], [0, 0, -0.045], [0, 0, 0.045], [-0.06, 0.2, 0]];
     const verts = [0, 1, 2, 2, 1, 0, 3, 4, 5, 5, 4, 3].flatMap((i) => tri[i]);
@@ -286,6 +291,7 @@ export class View {
   }
 
   private material(m: Material, night: boolean): ThreeMaterial {
+    if (m === 'score') return new MeshBasicMaterial({ map: this.texture(m), toneMapped: false });
     if (m === 'led' || m.endsWith('Light')) return new MeshBasicMaterial({ color: TINT[m], toneMapped: false, polygonOffset: m === 'led', polygonOffsetUnits: -2, polygonOffsetFactor: -1 });
     const map = m === 'tile' || m === 'rug' ? m : m === 'wheat' || m === 'leaf' ? 'crop' : m === 'carton' || m === 'solar' || m === 'brick' ? m : m === 'concrete' || m === 'plaster' || m === 'stone' || m === 'roof' ? 'concrete' : m === 'metal' || m === 'containerA' || m === 'containerB' ? 'metal' : null;
     return new MeshStandardMaterial({ color: TINT[m], map: map && this.texture(map), roughness: m === 'glass' ? 0.2 : 0.85, metalness: m === 'metal' ? 0.3 : 0, ...(m === 'glass' && night ? { emissive: new Color('#c98f3f'), emissiveIntensity: 0.5 } : {}) });

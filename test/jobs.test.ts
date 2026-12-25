@@ -74,3 +74,11 @@ it.each(['mapfield', 'spray'])('%s: before the first row the coach shows the way
   const [x, z] = (r.job as Cover).way[0]; expect(at(x, a.z1 + 25)).toMatch(/^The first row is ahead, \d+ m away\. .*\{P\+\}/i); expect(at(x + 15, z - 2)).toMatch(/^The first row is to the left/); expect(at(x - 15, z - 2)).toMatch(/^The first row is to the right/);
   at(x, z - 2); expect(at(x - 8, z - 6)).toMatch(/off the row/i); expect(said.slice(0, 3).join()).not.toMatch(/off the row/i);
 });
+
+it('counts a pass under the limbo bar but never over it', () => {
+  const { d, r } = start(by('limbo').steps, by('limbo'));
+  for (const y of [4, 1]) {
+    for (const z of [1, -1]) { d.pos.set(18, y, z); r.update(STEP, still(d)); }
+    expect(r.gateIndex).toBe(y === 4 ? 0 : 1);
+  }
+});

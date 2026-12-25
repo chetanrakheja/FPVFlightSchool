@@ -35,7 +35,7 @@ export type Step = StepBase & (
   | { kind: 'arm' }
   | { kind: 'disarm'; shake?: number }
   | { kind: 'hover'; at: V3; r: number; tall: number; hold: number; look?: Look }
-  | { kind: 'gates'; gates: Gate[] }
+  | { kind: 'gates'; gates: Gate[]; drill?: 'slalom' | 'limbo' }
   | { kind: 'altitude'; above?: number; below?: number }
   | { kind: 'recover'; hold: number }
   | { kind: 'trick'; trick: Trick }
