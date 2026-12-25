@@ -7,6 +7,7 @@ import { DRONES, type FlightMode } from '../sim/drone';
 import { getMap, MAP_IDS, type MapId } from '../sim/maps';
 import { save, store } from '../store';
 import { Builder } from './builder';
+import { passOn } from './copy';
 import { h } from './dom';
 import { coursePicture } from './plan';
 
@@ -20,6 +21,8 @@ export interface Host {
   /** Fill the whole screen with one element. */
   screen(e: HTMLElement): void;
   modal(...kids: Kid[]): void; close(): void;
+  /** The part of the page about flying with friends. */
+  friends(): HTMLElement;
 }
 
 const dateWords = (c: Course) => new Date(`${c.id.slice(4)}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' });
@@ -37,7 +40,7 @@ export class RacePages {
       h('section', { class: 'next today' }, h('div', {}, h('p', { class: 'muted' }, `Today's course, ${dateWords(c)}`), h('h2', {}, c.name),
         h('p', {}, `${c.gates.length} gates, ${getMap(c.map).name}. A new course every day, the same for everybody.`),
         h('p', {}, h('strong', {}, best ? `Your best today: ${seconds(best)}. ` : 'Not flown yet today. '), n > 0 && `${n} ${n === 1 ? 'day' : 'days'} in a row${best ? '' : '. Fly a lap to keep it going'}.`),
-        h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => this.course(c) }, 'Open course'))), coursePicture(c, 240, 180, 'plan side')),
+        h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => this.course(c) }, 'Open course'))), coursePicture(c, 240, 180, 'plan side')), this.host.friends(),
       h('section', { class: 'module' }, h('h3', {}, 'Race tracks'), h('p', { class: 'muted' }, 'Fly the gates in order, as fast as you can. Your best lap on every course is saved.'), h('div', { class: 'courses' }, builtIns().map((c) => this.card(c)))), this.mine());
   }
   private mine() {
@@ -66,11 +69,9 @@ export class RacePages {
     })).root);
   }
   private share(c: Course) {
-    const url = courseLink(c, location.href), box = h('input', { type: 'text', class: 'name', readonly: true, value: url, 'aria-label': 'Link', onfocus: () => box.select() }), copy = h('button', { class: 'btn go', onclick: async () => {
-      try { await navigator.clipboard.writeText(url); copy.textContent = 'Copied'; } catch { box.focus(); box.select(); box.setSelectionRange(0, url.length); copy.textContent = document.execCommand('copy') ? 'Copied' : 'Select the link and copy it'; }
-    } }, 'Copy link');
+    const url = courseLink(c, location.href), { box, buttons } = passOn(url, { label: 'Link', copy: 'Copy link', share: { title: c.name, text: `Fly my drone course: ${c.name}`, url } });
     this.host.modal(h('h2', {}, 'Share this course'), h('p', {}, 'The whole course is inside this link. Anybody who opens it can fly it. Your lap times are not in it.'), box,
-      h('div', { class: 'row mt' }, copy, typeof navigator.share === 'function' && h('button', { class: 'btn', onclick: () => void navigator.share({ title: c.name, text: `Fly my drone course: ${c.name}`, url }).catch(() => { /* closed without sending */ }) }, 'Send'), h('button', { class: 'btn', onclick: () => this.host.close() }, 'Close')));
+      h('div', { class: 'row mt' }, ...buttons, h('button', { class: 'btn', onclick: () => this.host.close() }, 'Close')));
   }
   /** A course from a link. It is checked first, and shown before anything is saved. */
   open(text: string) {

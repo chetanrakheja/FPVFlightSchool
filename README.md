@@ -44,7 +44,9 @@ Lesson text uses tokens such as `{y+}` (`src/lessons/words.ts`), which become "p
 - **Race > Build a course**: put gates on any map from above, by mouse, touch or keyboard (arrows move a gate, `[` and `]` turn it, Delete removes it, Ctrl+Z undoes). A course can be saved, flown at once, and shared as a link that holds the whole course.
 - **Free flight** names tricks and joins them into a score. The trick list there shows how to do each one and what to try next.
 
-There is no server: lap times, ghosts and courses stay on the device.
+- **Race > Fly with friends**: up to four pilots fly around together or race, each on their own device. The host sends an invite link, the friend sends a reply code back, and the browsers connect directly (WebRTC). It nearly always works on the same Wi-Fi. Between other networks it depends on the network, because there is no relay (TURN) server.
+
+There is no server of ours: lap times, ghosts and courses stay on the device. The only thing ever asked on the network is one public STUN server, `stun.cloudflare.com`, and only after somebody presses Host or Join. Friends who connect can see each other's network address, and the page says so.
 
 ## How it is built
 
@@ -54,6 +56,7 @@ There is no server: lap times, ghosts and courses stay on the device.
 - `src/sim/load.ts`: a load on a line. Nothing else in the physics changes when no load is carried.
 - `src/sim/sites.ts`: fixed places on the work maps. Jobs read their positions from it.
 - `src/race`: courses, lap timing, ghosts, tricks, the course of the day, and the rules of the course builder and its links. No drawing here. Everything that flies gates uses the same small `Course` (`course.ts`). A daily course depends on the maps, so changing a map can change the course of a day.
+- `src/friends`: flying together. `code.ts` squeezes a WebRTC description into a short code, `wire.ts` holds every message and checks what arrives, `room.ts` is the room and the race (no browser code), `smooth.ts` draws steady movement from 20 places a second, `rtc.ts` is the connection.
 - `src/render/ghost.ts`: a see-through drone with a colour and a name.
 - `src/input`: controller detection, mapping and the setup wizard.
 - `src/render`, `src/ui`: three.js scene, HUD and menus.
@@ -65,6 +68,7 @@ npm test           # physics, controllers, every lesson flown by the demo pilot,
 npm run e2e        # the real interface with pretend controllers, in Chromium
 npm run e2e -- Phone   # only the tests with this word in their name
 node e2e/race.mjs      # after a build: pictures of the Race tab, ghost, tricks and builder, in .screenshots/race/
+node e2e/friends.mjs   # after a build: two pages that fly together, in .screenshots/friends/
 node e2e/missions.mjs  # after a build: pictures of every job, desktop and phone, in .screenshots/missions/
 npm run shots      # screenshots into .screenshots/
 npm run thumbs     # rebuild the map pictures

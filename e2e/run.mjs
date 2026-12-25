@@ -1,11 +1,14 @@
 // Drives the built app through its real interface. The picture is not drawn here, so this runs anywhere in seconds.
 import assert from 'node:assert/strict';
-import { fakePad, open, RADIO } from './lib.mjs';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { connect, fakePad, open, RADIO, stunServer } from './lib.mjs';
 
 const { url, browser, close } = await open();
 const errors = [];
+// Each test closes the pages it opened. Left open, they all keep flying and slow the others down.
+const mine = new AsyncLocalStorage(), context = async (o) => { const c = await browser.newContext(o); mine.getStore()?.push(c); return c; };
 async function page(opts = {}, pad) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, ...opts });
+  const ctx = await context({ viewport: { width: 1280, height: 720 }, ...opts });
   const p = await ctx.newPage(); p.setDefaultTimeout(12000);
   p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   if (pad) await p.addInitScript(...fakePad(...pad));
@@ -45,7 +48,7 @@ const jobs = async (from, to) => {
 };
 /** Nothing on the flight screen may leave the screen or cover anything else. */
 const overlaps = (p) => p.evaluate(() => {
-  const seen = [...document.querySelectorAll('.task, .stick, .touchbar button, .osd, .demo-tag, .flybar > *')].filter((e) => e.getClientRects().length && e.getBoundingClientRect().width && getComputedStyle(e).display !== 'none');
+  const seen = [...document.querySelectorAll('.task, .stick, .touchbar button, .osd, .demo-tag, .flybar > *, .mates > *')].filter((e) => e.getClientRects().length && e.getBoundingClientRect().width && getComputedStyle(e).display !== 'none');
   const box = seen.map((e) => [e.className || e.textContent, e.getBoundingClientRect()]), out = [];
   box.forEach(([n, a], i) => { if (a.left < -1 || a.top < -1 || a.right > innerWidth + 1 || a.bottom > innerHeight + 1) out.push(`${n} off screen`); box.slice(i + 1).forEach(([m, b]) => { if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) out.push(`${n} over ${m}`); }); });
   return out;
@@ -228,11 +231,54 @@ const tests = {
     await p.getByRole('button', { name: 'Lesson: The roll' }).first().click(); await p.getByRole('heading', { name: 'The roll' }).waitFor();
   },
   async 'Daily course: the same for two people, a new one tomorrow, and days in a row are counted'() {
-    const at = async (when, store) => { const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } }), p = await ctx.newPage(); p.setDefaultTimeout(12000); p.on('pageerror', (e) => errors.push(e.message)); await p.clock.setFixedTime(new Date(when)); if (store) await p.addInitScript((s) => { if (!localStorage.getItem('fpv-school-v1')) localStorage.setItem('fpv-school-v1', JSON.stringify(s)); }, store); await p.goto(`${url}&norender`); await p.getByRole('button', { name: 'Race', exact: true }).click(); return p; };
+    const at = async (when, store) => { const ctx = await context({ viewport: { width: 1280, height: 720 } }), p = await ctx.newPage(); p.setDefaultTimeout(12000); p.on('pageerror', (e) => errors.push(e.message)); await p.clock.setFixedTime(new Date(when)); if (store) await p.addInitScript((s) => { if (!localStorage.getItem('fpv-school-v1')) localStorage.setItem('fpv-school-v1', JSON.stringify(s)); }, store); await p.goto(`${url}&norender`); await p.getByRole('button', { name: 'Race', exact: true }).click(); return p; };
     const name = (p) => p.locator('.today h2').textContent(), a = await at('2027-01-05T09:00:00', { streak: { last: '2027-01-04', run: 2, best: 2 }, laps: { race: 40, 'day-2027-01-04': 33 } }), b = await at('2027-01-05T21:00:00'), c = await at('2027-01-06T09:00:00');
     assert.equal(await name(a), await name(b)); assert.notEqual(await name(a), await name(c));
     await a.getByText('2 days in a row').waitFor(); await a.getByRole('button', { name: 'Open course' }).click(); await a.getByText('your times stay on this device').waitFor(); await a.getByRole('button', { name: 'Fly', exact: true }).click();
     await race(a, 's.last > 0'); const s = await saved(a); assert.equal(s.streak.run, 3); assert.deepEqual(Object.keys(s.laps).sort(), ['day-2027-01-05', 'race']);
+  },
+  async 'Friends: connect, fly and see each other, race to the result, race again, one leaves'() {
+    const a = await page(), b = await page({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }), before = await a.evaluate(() => JSON.stringify(localStorage)); await connect(a, b, `${url}&norender`);
+    await a.getByText('Waiting for Ravi to press Ready').waitFor(); await b.getByRole('button', { name: 'Ready', exact: true }).tap(); await a.getByRole('button', { name: 'Start', exact: true }).click();
+    for (const p of [a, b]) await p.waitForFunction(() => window.__fpv.state().kind === 'free'); await a.evaluate(() => { const d = window.__fpv.drone; d.armed = true; d.onGround = false; d.pos.set(3, 9, -12); });
+    const seen = (p, id) => p.evaluate((i) => { const v = window.__fpv, r = v.friends.room, s = r.seen.get(i), P = v.drone.pos.clone(), Q = v.drone.q.clone(); return s && s.path.at(performance.now(), P, Q) ? P.toArray() : null; }, id);
+    await b.waitForFunction(() => window.__fpv.friends.room.seen.has(0)); await b.waitForTimeout(400); const at = await seen(b, 0); assert.ok(at && Math.hypot(at[0] - 3, at[2] + 12) < 2, JSON.stringify(at)); assert.ok(await seen(a, 1)); await b.locator('.mates', { hasText: 'Asha' }).waitFor(); assert.deepEqual(await overlaps(b), []);
+    await a.keyboard.press('Escape'); await a.getByText('Your friends keep flying').waitFor(); await a.getByRole('button', { name: 'Leave' }).click(); await a.getByRole('button', { name: 'End', exact: true }).click(); await b.getByText('The host brought everybody back').waitFor();
+    await a.getByRole('button', { name: 'Race', exact: true }).last().click(); await a.getByLabel('Course').selectOption({ label: 'Race track' }); await b.getByText('A race: Race track, 10 gates, 1 lap').waitFor(); await b.getByRole('button', { name: 'Ready', exact: true }).tap(); await a.getByRole('button', { name: 'Start', exact: true }).click();
+    for (const p of [a, b]) { await p.locator('.count b').waitFor(); assert.equal((await state(p)).race.going, false); await p.waitForFunction(() => window.__fpv.friends.room.goAt < performance.now()); }
+    await race(b, 's.passes === 4'); await a.locator('.mates div', { hasText: 'Ravi' }).getByText('gate 5').waitFor(); assert.match(await a.locator('.mates div').first().textContent(), /Ravi/); await race(a, 's.passes === 6'); await b.waitForFunction(() => /Asha/.test(document.querySelector('.mates div').textContent)); assert.deepEqual(await overlaps(b), []);
+    await race(a, 's.passes === 11'); await a.locator('.osd-warn', { hasText: 'Finished! Place 1' }).waitFor(); await race(b, 's.passes === 11'); for (const p of [a, b]) { await p.getByRole('heading', { name: 'Results' }).waitFor(); assert.match(await p.locator('.places li').first().textContent(), /1st.*Asha.*0:\d\d\.\d\d/); }
+    assert.equal(await a.getByRole('button', { name: 'Race again' }).isEnabled(), false); await b.locator('.modal').getByRole('button', { name: 'Ready' }).tap(); await a.getByRole('button', { name: 'Race again' }).click(); await b.locator('.count b').waitFor(); await a.waitForFunction(() => window.__fpv.friends.room.goAt < performance.now());
+    await b.locator('.touchbar').getByRole('button', { name: 'Menu' }).tap(); await b.getByText('you give up this race').waitFor(); await b.getByRole('button', { name: 'Leave' }).tap(); await b.getByText('A race is on').waitFor(); await b.getByRole('button', { name: 'Leave the room' }).tap(); await a.locator('.osd-warn', { hasText: 'Ravi left' }).waitFor(); await race(a, 's.passes === 11'); await a.getByText('Everybody else has left').waitFor(); await a.getByRole('button', { name: 'To the room' }).click(); await a.getByRole('button', { name: 'Make an invite link' }).waitFor();
+    // Flying with friends leaves no trace in the saved progress.
+    const now = JSON.parse(await a.evaluate(() => JSON.stringify(localStorage))), was = JSON.parse(before)['fpv-school-v1']; for (const k of ['laps', 'stars', 'best', 'tricks', 'streak']) assert.deepEqual(JSON.parse(now['fpv-school-v1'] ?? '{}')[k] ?? null, JSON.parse(was ?? 'null')?.[k] ?? JSON.parse(now['fpv-school-v1'] ?? '{}')[k] ?? null); assert.equal(Object.keys(now).filter((k) => k.includes('ghost:')).length, 0);
+  },
+  async 'Friends: the host goes away, the friend is told and flies on alone'() {
+    const a = await page(), b = await page(); await connect(a, b, `${url}&norender`); await b.getByRole('button', { name: 'Ready', exact: true }).click(); await a.getByRole('button', { name: 'Start', exact: true }).click(); await b.waitForFunction(() => window.__fpv.friends.room.seen.has(0)); await a.close({ runBeforeUnload: false });
+    await b.locator('.osd-warn', { hasText: 'You can fly on alone' }).waitFor({ timeout: 20000 }); await b.evaluate(() => { const d = window.__fpv.drone; d.armed = true; d.onGround = false; d.pos.y = 20; }); await b.waitForFunction(() => window.__fpv.drone.pos.y < 19.5); assert.equal((await state(b)).paused, false);
+    await openMenuFrom(b); await b.locator('.warnbox', { hasText: /closed the room|is lost/ }).waitFor(); await b.getByRole('button', { name: 'Lessons', exact: true }).click(); await openLesson(b, 'Take off and land'); assert.equal((await state(b)).kind, 'lesson');
+  },
+  async 'Friends: three pilots through one host, and a shared course of their own'() {
+    const a = await page(), b = await page(), c = await page(); await build(a); for (let i = 0; i < 4; i++) await a.getByRole('button', { name: 'Add a gate' }).click(); await a.getByLabel('Name of the course').fill('<i>Mine</i>'); await a.getByRole('button', { name: 'Save', exact: true }).click(); await a.getByRole('button', { name: 'Back' }).click();
+    await connect(a, b, `${url}&norender`); await connect(a, c, `${url}&norender`, { nameB: 'Ravi', again: true }); await b.locator('.person', { hasText: 'Ravi 2' }).waitFor(); await a.getByRole('button', { name: 'Race', exact: true }).last().click(); await a.getByLabel('Course').selectOption({ label: '<i>Mine</i>, School ground' }); await c.getByText('A race: <i>Mine</i>, 5 gates').waitFor(); assert.equal(await c.locator('.scroll i i').count(), 0);
+    for (const p of [b, c]) await p.getByRole('button', { name: 'Ready', exact: true }).click(); await a.getByRole('button', { name: 'Start', exact: true }).click(); await c.waitForFunction(() => window.__fpv.friends.room.seen.has(0) && window.__fpv.friends.room.seen.has(1)); await b.waitForFunction(() => window.__fpv.friends.room.goAt < performance.now()); for (const p of [c, b, a]) await race(p, 's.passes === 6'); await b.getByRole('heading', { name: 'Results' }).waitFor(); assert.equal(await b.locator('.places li').count(), 3);
+  },
+  async 'Friends: nothing is asked on the network before Host or Join, and a slow reply still works'() {
+    const stun = await stunServer(); try {
+      const count = () => { const R = window.RTCPeerConnection; window.made = 0; window.RTCPeerConnection = class extends R { constructor(...x) { super(...x); window.made++; } }; }, a = await page(), b = await page(); for (const p of [a, b]) await p.addInitScript(count); await a.goto(`${url}&norender&stun=${stun.at}`); await a.getByRole('button', { name: 'Race', exact: true }).click(); await a.getByRole('button', { name: 'Fly with friends', exact: true }).click(); await a.getByText('STUN server').waitFor(); await a.waitForTimeout(300); assert.deepEqual([await a.evaluate(() => window.made), stun.seen.count], [0, 0]);
+      await a.goto(`${url}&norender&stun=${stun.at}`); const { link, code } = await connect(a, b, `${url}&norender&stun=${stun.at}`, { wait: 22000 }); assert.ok(stun.seen.count > 0); assert.ok(link.length < 330 && code.length < 270, `${link.length} ${code.length}`);
+    } finally { stun.close(); }
+  },
+  async 'Friends: time limits and a friend who is gone are explained, and a new link can be made'() {
+    const a = await page(), b = await page(); await a.clock.install(); await a.reload(); await a.getByRole('button', { name: 'Race', exact: true }).click(); await a.getByRole('button', { name: 'Fly with friends', exact: true }).click(); await a.getByLabel('Your name in the room').fill('Asha'); await a.getByRole('button', { name: 'Host a room' }).click(); await a.getByLabel('Invite link', { exact: true }).waitFor();
+    await a.clock.fastForward('10:05'); await a.getByText('Time is up').waitFor(); await a.getByRole('button', { name: 'Make a new link' }).click(); const link = await a.getByLabel('Invite link', { exact: true }).inputValue(); await b.goto('about:blank'); await b.goto(`${url}&norender#${link.split('#')[1]}`); await b.getByLabel('Your name in the room').fill('Ravi'); await b.getByRole('button', { name: 'Join', exact: true }).click(); const code = await b.getByLabel('Your reply code').inputValue(); await b.getByRole('button', { name: 'Stop', exact: true }).click(); await b.getByRole('button', { name: 'Host a room' }).waitFor(); await b.waitForTimeout(300);
+    await a.getByLabel('Reply code from your friend').fill(code); await a.getByText('Connecting to Ravi').waitFor(); await a.clock.fastForward('00:31'); await a.getByText('No connection to Ravi').waitFor(); await a.getByRole('button', { name: 'Make a new link' }).waitFor();
+  },
+  async 'Friends: wrong, old and broken codes are explained'() {
+    const a = await page(), b = await page(); await a.getByRole('button', { name: 'Race', exact: true }).click(); await a.getByRole('button', { name: 'Fly with friends', exact: true }).click(); await a.getByRole('button', { name: 'Host a room' }).click(); assert.equal(await a.locator('input.missing').count(), 1); await a.getByLabel('Your name in the room').fill('Asha'); await a.getByRole('button', { name: 'Host a room' }).click();
+    const link = await a.getByLabel('Invite link', { exact: true }).inputValue(), code = a.getByLabel('Reply code from your friend'), go = a.getByRole('button', { name: 'Connect' }); await code.fill('hello'); await go.click(); await a.getByText('not a complete reply code').waitFor(); await code.fill(link); await a.getByText('That is an invite link').waitFor();
+    await b.goto('about:blank'); await b.goto(`${url}&norender#${link.split('#')[1]}`); await b.getByLabel('Your name in the room').fill('Ravi'); await b.getByRole('button', { name: 'Join', exact: true }).click(); const reply = await b.getByLabel('Your reply code').inputValue(); await a.getByRole('button', { name: 'Stop this invite' }).click(); await a.getByRole('button', { name: 'Make an invite link' }).click(); await a.getByLabel('Invite link', { exact: true }).waitFor(); await a.getByLabel('Reply code from your friend').fill(reply); await a.getByText('belongs to an older invite').waitFor();
+    await b.goto('about:blank'); await b.goto(`${url}&norender#join=AAAA`); await b.getByText('invite link is not complete').waitFor();
   },
   async 'Builder: build with the mouse, undo, get a warning, save, reload, fly and change'() {
     const p = await page(); await build(p); await p.getByText('Gate 1 of 1').waitFor(); for (let i = 0; i < 5; i++) await p.getByRole('button', { name: 'Add a gate' }).click(); await p.getByText('Gate 6 of 6').waitFor();
@@ -285,7 +331,7 @@ const tests = {
 const only = process.argv.slice(2).join(' ').split('|');
 const queue = Object.entries(tests).filter(([n]) => only.some((w) => n.includes(w))); let failed = 0;
 await Promise.all([0, 1, 2].map(async () => {
-  for (let t; (t = queue.shift()); ) { const at = Date.now(); try { await t[1](); console.log(`ok    ${t[0]} (${((Date.now() - at) / 1000).toFixed(1)}s)`); } catch (e) { failed++; console.log(`FAIL  ${t[0]}\n      ${e.message.split('\n').slice(0, 6).join('\n      ')}`); } }
+  for (let t; (t = queue.shift()); ) { const at = Date.now(), pages = []; try { await mine.run(pages, t[1]); console.log(`ok    ${t[0]} (${((Date.now() - at) / 1000).toFixed(1)}s)`); } catch (e) { failed++; console.log(`FAIL  ${t[0]}\n      ${e.message.split('\n').slice(0, 6).join('\n      ')}`); } await Promise.all(pages.map((c) => c.close().catch(() => {}))); }
 }));
 for (const e of new Set(errors)) { failed++; console.log(`page error: ${e}`); }
 await close();

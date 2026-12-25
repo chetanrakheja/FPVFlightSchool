@@ -13,7 +13,8 @@ export class FlyBar {
   /** The last score, shown for a moment after it is safe or lost. */
   private end = 0; private lasting = '';
   readonly root = h('div', { class: 'flybar' }, this.lap, this.how, this.combo);
-  constructor(private readonly fly: FreeFlight) { if (!fly.laps) this.lap.style.display = this.how.style.display = 'none'; }
+  /** `race` is for a race with friends: which lap this is, and whether it is over. */
+  constructor(private readonly fly: FreeFlight, private readonly friends?: () => { lap: number; laps: number; done: boolean }) { if (!fly.laps) this.lap.style.display = this.how.style.display = 'none'; }
   result(text: string, now: number) { this.lasting = text; this.end = now + 3; }
   update(now: number) { this.race(); this.trick(now); }
   private trick(now: number) {
@@ -26,6 +27,7 @@ export class FlyBar {
   private race() {
     const { laps, course } = this.fly; if (!laps || !course) return;
     const set = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; }, n = laps.gates.length, going = laps.start !== null, best = bestLap(course);
+    const f = this.friends?.(); if (f) { set(this.gate, f.done ? 'Finished' : `Lap ${f.lap} of ${f.laps}`); set(this.best, f.done ? '' : `Gate ${laps.gate + 1} of ${n}`); set(this.how, f.done ? 'Fly on, or wait for the others.' : ''); return; }
     set(this.gate, going && !laps.gate ? 'Finish: gate 1' : `Gate ${laps.gate + 1} of ${n}`); set(this.best, best ? `Best ${seconds(best)}` : '');
     const a = store.settings.ghost ? this.fly.ahead : null; set(this.gap, a === null ? '' : versus(a)); this.gap.classList.toggle('late', a !== null && a < 0);
     set(this.how, going ? '' : 'Fly through gate 1 to start the clock');

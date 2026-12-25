@@ -35,7 +35,7 @@ export class GhostDrone {
     // Close up it fades, so that it never blocks the view. Far away it is drawn larger, or nobody would see it.
     const solid = Math.min(1, Math.max(0, (far - 0.5) / 2)); this.root.visible = solid > 0.02; if (!this.root.visible) return;
     this.root.position.copy(pos); this.body.quaternion.copy(q); this.body.scale.setScalar(this.size * Math.min(7, Math.max(1.15, far * 0.2))); this.body.material.opacity = 0.75 * solid;
-    if (this.label) { const h = Math.max(0.12, far * 0.045); this.label.scale.set(h * this.label.userData.wide, h, 1); this.label.position.y = this.body.scale.x * 0.12 + h; this.label.material.opacity = solid; }
+    if (this.label) { const h = Math.max(0.12, far * 0.06 * Math.max(1, 640 / innerHeight)); this.label.scale.set(h * this.label.userData.wide, h, 1); this.label.position.y = this.body.scale.x * 0.12 + h; this.label.material.opacity = solid; }
   }
   private dropLabel() { if (!this.label) return; this.root.remove(this.label); this.label.material.map?.dispose(); this.label.material.dispose(); this.label = null; }
   dispose() { this.dropLabel(); this.body.material.dispose(); this.root.removeFromParent(); }

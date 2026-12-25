@@ -15,6 +15,10 @@ import { LessonRunner, type RunnerEvent } from './lessons/runner';
 import type { Lesson, Look, StickHint } from './lessons/types';
 import { speak, type Hands } from './lessons/words';
 import { trick, TrickCounter } from './race/tricks';
+import { JOIN } from './friends/code';
+import { FriendFlight, lineUp } from './friends/flight';
+import { places } from './friends/room';
+import type { Plan } from './friends/wire';
 import { LapPilot } from './race/autopilot';
 import { builtIn, courseMap, suits, type Course } from './race/course';
 import { MARK } from './race/share';
@@ -32,6 +36,8 @@ import { headingVec, type MapDef, type V3 } from './sim/world';
 import { save, store, type Free } from './store';
 import { ControllerPage } from './ui/controller';
 import { h, rich, starRow } from './ui/dom';
+import { FriendsPages } from './ui/friends';
+import { Mates } from './ui/mates';
 import { FlyBar } from './ui/flybar';
 import { Hud, sideBox, type HudState } from './ui/hud';
 import { RacePages } from './ui/race';
@@ -42,7 +48,7 @@ type Tab = 'lessons' | 'jobs' | 'race' | 'free' | 'controller' | 'settings' | 'r
 type Session =
   | { kind: 'menu'; runner: LessonRunner; pilot: DemoPilot }
   | { kind: 'lesson'; lesson: Lesson; runner: LessonRunner; demo: DemoPilot | null }
-  | { kind: 'free'; fly: FreeFlight; again: () => void; back: () => void };
+  | { kind: 'free'; fly: FreeFlight; again: () => void; back: () => void; /** Set when flying with friends. */ mates?: Mates };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const ui = $('ui');
@@ -75,7 +81,8 @@ const isJob = (l: Lesson) => ACTIVITIES.includes(l), listOf = (l: Lesson) => (is
 /* ------------------------------------------------------------------ sessions */
 function applySettings() { drone.rates = structuredClone(RATE_PRESETS[store.settings.rates].rates); }
 
-function openMenu(t: Tab = tab) {
+function openMenu(t: Tab = tab, draw = true) {
+  if (session?.kind === 'free' && session.mates) { friends.landed(); endFriends(); }
   tab = t; paused = false; document.body.classList.remove('flying', 'crashed', 'quiz', 'carry'); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); hud.clear();
   if (session?.kind !== 'menu') {
     // Behind the menu, the demo pilot flies a figure of eight.
@@ -84,10 +91,11 @@ function openMenu(t: Tab = tab) {
     session = { kind: 'menu', runner: new LessonRunner(lesson, drone), pilot: new DemoPilot() };
     view.setWorld(getMap('field'), 'day', store.settings.quality); view.setLesson(null, lessonGates(lesson));
   }
-  renderMenu();
+  if (draw) renderMenu();
 }
 
 function startLesson(lesson: Lesson, demo = false) {
+  friends.busy(); endFriends();
   applySettings();
   const runner = new LessonRunner(lesson, drone, onLesson);
   session = { kind: 'lesson', lesson, runner, demo: demo ? new DemoPilot() : null };
@@ -104,17 +112,34 @@ function startFree() {
 function startCourse(c: Course, o: { drone: string; mode: FlightMode }, back: () => void) {
   flyFree(courseMap(c), c, { ...o, time: 'day', wind: 0 }, () => startCourse(c, o, back), () => { openMenu('race'); back(); });
 }
-function flyFree(map: MapDef, course: Course | null, o: Pick<Free, 'drone' | 'mode' | 'time' | 'wind'>, again: () => void, back: () => void, tricks = false) {
-  applySettings();
-  drone.spec = DRONES[o.drone] ?? DRONES.trainer; drone.mode = o.mode; drone.batteryOn = store.settings.battery; drone.load = null;
+function flyFree(map: MapDef, course: Course | null, o: Pick<Free, 'drone' | 'mode' | 'time' | 'wind'>, again: () => void, back: () => void, tricks = false, mates?: Mates) {
+  if (!mates) friends.busy(); endFriends(); applySettings();
+  drone.spec = DRONES[o.drone] ?? DRONES.trainer; drone.mode = o.mode; drone.batteryOn = store.settings.battery && !(mates && course); drone.load = null;
   drone.wind.set(o.wind * 0.85, 0, o.wind * 0.5); drone.gust = o.wind * 0.25;
-  const fly = new FreeFlight(map, course, drone, onFree, tricks ? new TrickCounter() : null); fly.ghost = course && loadGhost(course.id);
-  session = { kind: 'free', fly, again, back };
+  const fly = mates ? new FriendFlight(map, course, drone, onFree) : new FreeFlight(map, course, drone, onFree, tricks ? new TrickCounter() : null); fly.ghost = course && !mates ? loadGhost(course.id) : null;
+  session = { kind: 'free', fly, again, back, mates };
   view.setWorld(map, o.time, store.settings.quality); view.showStep(null, 0, 0, () => 0);
   camera = store.settings.view; beginFlight();
 }
+/** With friends: nothing here is counted as a record, and the clock never waits for one pilot. */
+function flyFriends(plan: Plan, o: { drone: string; mode: FlightMode }) {
+  endFriends(); const room = friends.room!, back = () => { openMenu('race'); friends.back(); };
+  flyFree(lineUp(plan, room.me), plan.course, { ...o, time: 'day', wind: 0 }, () => {}, back, false, new Mates(room, view.scene, (n) => sound.beep(n)));
+}
+function endFriends() { if (session?.kind === 'free' && session.mates) { session.mates.dispose(); delete session.mates; } }
+function onFriends(e: FreeEvent, m: Mates) {
+  const r = m.room, before = r.passes;
+  if (e.t === 'gate' || e.t === 'lap' || (e.t === 'start' && !before)) r.pass();
+  if (e.t === 'crash') { sound.crash(); buzz(120); if (r.plan.mode === 'race') say('Crash. Back to your last gate.', 2.5); }
+  if (e.t === 'far') say('Out of radio range. Taking you back.', 4);
+  if (e.t === 'miss') { sound.beep([330, 220], 0.12); say('Missed that gate. Turn round and fly through it.', 2.5); }
+  if (r.passes === before) return;
+  sound.beep([880]); buzz(15);
+  if (m.done) { sound.beep([660, 880, 1320], 0.12); const at = places(r.people).findIndex((p) => p.id === r.me) + 1; say(r.host && at ? `Finished! Place ${at}.` : 'Finished!', 4); } else if (e.t === 'lap') say(`Lap: ${seconds(e.time)}`, 3);
+}
 function onFree(e: FreeEvent) {
   if (session.kind !== 'free') return;
+  if (session.mates) return onFriends(e, session.mates);
   if (e.t === 'crash') { sound.crash(); buzz(120); }
   if (e.t === 'trick') { const first = countTrick(e.id); sound.beep(first ? [660, 880, 1320] : [880, 1180], 0.07); buzz(25); if (first) say(`First ${trick(e.id)!.name.toLowerCase()}!`, 2); }
   if (e.t === 'bank') { const best = recordTricks(e.tricks, e.score); flyBar?.result(`${e.score} points${best ? '. Best score!' : ''}`, clock); if (best && e.tricks.length > 1) sound.beep([660, 990, 1320], 0.1); }
@@ -181,19 +206,20 @@ function finishLesson() {
 function pause(why = 'Paused') {
   if (session.kind === 'menu' || paused) return;
   paused = true;
-  const s = session;
+  const s = session, together = s.kind === 'free' && !!s.mates && !s.mates.room.over;
   showModal(
     h('h2', {}, why),
+    together && h('p', {}, s.mates!.room.plan.mode === 'race' ? 'Your friends keep flying, and so does the clock. If you leave, you give up this race.' : 'Your friends keep flying. If you leave, you go back to the room.'),
     why !== 'Paused' && h('p', {}, 'Plug it back in, move a stick, then continue. A real drone would now follow its failsafe.'),
     h('div', { class: 'row' },
       h('button', { class: 'btn go', onclick: resume }, 'Continue'),
-      h('button', { class: 'btn', onclick: () => (s.kind === 'lesson' ? startLesson(s.lesson, !!s.demo) : s.again()) }, 'Start again'),
+      !(s.kind === 'free' && s.mates) && h('button', { class: 'btn', onclick: () => (s.kind === 'lesson' ? startLesson(s.lesson, !!s.demo) : s.again()) }, 'Start again'),
       h('button', { class: 'btn', onclick: () => (s.kind === 'lesson' ? openMenu(tabOf(s.lesson)) : s.back()) }, 'Leave')),
     s.kind === 'lesson' && !s.demo && !s.lesson.bench && h('p', { class: 'mt' }, 'Stuck? ', h('button', { class: 'link', onclick: () => startLesson(s.lesson, true) }, 'Watch the demo of this lesson')),
     input.source !== 'touch' && h('p', { class: 'small muted mt' }, h('span', { class: 'key' }, 'R'), ' reset  ', h('span', { class: 'key' }, 'C'), ' camera  ', h('span', { class: 'key' }, 'E'), ' let go of a load  ', h('span', { class: 'key' }, 'M'), ' flight mode (free flight)'));
 }
 function resume() { paused = false; ui.querySelector('.modal')?.remove(); (document.activeElement as HTMLElement)?.blur(); }
-function showModal(...kids: (Node | string | false | undefined)[]) {
+function showModal(...kids: (Node | string | false | null | undefined)[]) {
   ui.querySelector('.modal')?.remove();
   ui.append(h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'card' }, ...kids)));
   (ui.querySelector('.modal .btn') as HTMLElement)?.focus();
@@ -248,7 +274,7 @@ function renderFlight() {
     VIEWS.map(([v, name]) => h('button', { title: 'C changes the view', onclick: (e: Event) => { setCamera(v); (e.currentTarget as HTMLElement).blur(); } }, name))));
   showView();
   live = flyBar = null;
-  if (session.kind === 'free') { const b = (flyBar = new FlyBar(session.fly)); ui.append(b.root); live = () => b.update(clock); }
+  if (session.kind === 'free') { const m = session.mates, l = session.fly.laps, b = (flyBar = new FlyBar(session.fly, m && l ? () => ({ lap: Math.max(1, Math.ceil(m.room.passes / l.gates.length)), laps: m.room.plan.laps, done: m.done }) : undefined)); ui.append(b.root); if (m) ui.append(m.list, m.count); live = () => b.update(clock); }
   if (session.kind !== 'lesson') return;
   const s = session, r = s.runner;
   const step = h('span'), left = h('span'), text = h('div', { class: 'do' }), coach = h('div', { class: 'coach', 'aria-live': 'polite' }), tip = h('div', { class: 'tip small' }), data = h('div', { class: 'data' }), bar = h('i'), prog = h('div', { class: 'progress' }, bar), answers = h('div', { class: 'answers' });
@@ -352,11 +378,13 @@ function renderMenu() {
   if (tab === 'rules') shell(...rulesPage());
 }
 
-const race = new RacePages({ shell, field: (...a) => field(...a), fly: startCourse, lesson: (id) => brief(LESSONS.find((l) => l.id === id)!), screen: (e) => ui.replaceChildren(e), modal: showModal, close: () => ui.querySelector('.modal')?.remove() });
+const friends: FriendsPages = new FriendsPages({ shell, field: (...a) => field(...a), modal: (...k) => { if (session.kind !== 'menu') paused = true; showModal(...k); }, close: () => ui.querySelector('.modal')?.remove(), home: () => openMenu('race'), fly: flyFriends, flying: () => session.kind === 'free' && !!session.mates, land: () => openMenu('race', false), say, beep: (n) => sound.beep(n) });
+const race = new RacePages({ friends: () => friends.card(), shell, field: (...a) => field(...a), fly: startCourse, lesson: (id) => brief(LESSONS.find((l) => l.id === id)!), screen: (e) => ui.replaceChildren(e), modal: showModal, close: () => ui.querySelector('.modal')?.remove() });
 /** Opened from a link with a course in it. The link is taken out of the address, so a reload does not ask again. */
 function fromLink() {
-  if (!location.hash.startsWith(MARK)) return;
+  const join = location.hash.startsWith(JOIN); if (!join && !location.hash.startsWith(MARK)) return;
   const text = location.hash; history.replaceState(null, '', location.pathname + location.search);
+  if (join) { if (session?.kind !== 'menu') openMenu('race', false); tab = 'race'; friends.link(text); return; }
   openMenu('race'); race.open(text);
 }
 addEventListener('hashchange', fromLink);
@@ -491,6 +519,7 @@ function frame(now: number) {
   if (shift) view.camera.setViewOffset(innerWidth, innerHeight, -shift, 0, innerWidth, innerHeight); else if (view.camera.view) view.camera.clearViewOffset();
   view.update(drone, mode, (session.kind === 'lesson' && session.lesson.eye) || map.pilot, tilt, store.settings.fov, dt, world.heightAt(drone.pos.x, drone.pos.z));
   showGhost();
+  if (session.kind === 'free' && session.mates) { const m = session.mates; m.send(now, drone.pos, drone.q, drone.crashed); m.draw(now, view.camera); m.text(now, drone.armed, input.source === 'keyboard' ? 'Press Space to start the motors now.' : input.source === 'touch' ? 'Tap Start motors now.' : speak('{Arm} now.', hands())); }
   mission.update(session.kind === 'lesson' ? session.runner : null, dt);
   // On a phone, upright or sideways, the panel covers everything, and the course builder always does, so there is nothing to draw behind it.
   if (!noRender && (!menu || (innerWidth > 720 && innerHeight > 480 && !ui.querySelector('.builder')))) { draw(); keepUp(now, dt); }
@@ -519,6 +548,7 @@ function tick() {
     drone.step(STEP, input.sticks, r.world); r.update(STEP, input.sticks);
     return;
   }
+  if (session.mates?.room.waiting) return;
   session.fly.tick(input.sticks);
 }
 
@@ -541,12 +571,12 @@ function drawHud(heightAt: (x: number, z: number) => number, tilt: number) {
       if (s.kind === 'follow' && s.film) focus = { angle: 27, part: r.hold, ok: r.ok };
     }
   } else if (session.kind === 'free') {
-    const l = session.fly.laps; if (l) { at = l.gates[l.gate].at; time = l.time(drone.time); } else time = 0;
+    const l = session.fly.laps; if (l) { at = l.gates[l.gate].at; time = session.mates ? session.mates.time / 1000 : l.time(drone.time); } else time = 0;
   }
   const t = at && view.project(...at);
   const low = drone.batteryOn && drone.charge < 0.2, high = session.kind === 'free' && store.settings.rules && agl > 110;
   const warn = clock < messageUntil ? message : drone.crashed ? '' : high ? (agl > 120 ? 'Above 120 m: yellow airspace in India' : 'Close to the 120 m limit') : low ? (drone.charge <= 0 ? 'Battery empty' : 'Low battery: land soon')
-    : session.kind === 'free' && !drone.armed && drone.onGround ? (input.source === 'keyboard' ? 'Press Space to start the motors' : input.source === 'touch' ? 'Tap Start motors, then push the left stick up' : speak('{Arm}', hands())) : '';
+    : session.kind === 'free' && !drone.armed && drone.onGround && !session.mates?.room.waiting ? (input.source === 'keyboard' ? 'Press Space to start the motors' : input.source === 'touch' ? 'Tap Start motors, then push the left stick up' : speak('{Arm}', hands())) : '';
   const f = headingVec(drone.heading), gx = goal ? goal.at[0] - p.x : 0, gz = goal ? goal.at[2] - p.z : 0;
   const quiz = session.kind === 'lesson' && session.runner.step.kind === 'quiz';
   if (input.source === 'touch') { showTouchHint(hint); if (session.kind === 'lesson' && session.demo) showDemoSticks(sticks); }
@@ -566,7 +596,9 @@ function skip(seconds: number, pace = 5) {
   const r = session.runner; if (helper.run !== r) { helper.run = r; helper.pilot = new DemoPilot(); }
   for (let i = 0; i < seconds / STEP && !r.done; i++) flyDemo(session.demo ?? helper.pilot, r);
 }
-if (params.has('test')) Object.assign(window, { __fpv: { drone, input, view, draw, skip, fly: tick, builder: () => race.builder, state: () => ({ kind: session.kind, paused, tab, camera, race: session.kind === 'free' && session.fly.laps ? { id: session.fly.course!.id, map: session.fly.map.id, gate: session.fly.laps.gate, last: session.fly.laps.last, ahead: session.fly.ahead, ghost: session.fly.ghost?.time ?? null, seen: rival.root.visible, going: session.fly.laps.start !== null } : null, runner: session.kind === 'free' ? null : { index: session.runner.index, gate: session.runner.gateIndex, done: session.runner.done, crashes: session.runner.crashes, stars: session.runner.stars, step: session.runner.step.kind, hold: session.runner.hold, retries: session.runner.retries, coach: session.runner.coach, status: session.runner.job?.status ?? '' } }) } });
+if (params.has('test')) Object.assign(window, { __fpv: { drone, input, view, draw, skip, friends, fly: tick, builder: () => race.builder, state: () => ({ kind: session.kind, paused, tab, camera, race: session.kind === 'free' && session.fly.laps ? { id: session.fly.course!.id, map: session.fly.map.id, gate: session.fly.laps.gate, last: session.fly.laps.last, ahead: session.fly.ahead, passes: session.mates?.room.passes ?? null, ghost: session.fly.ghost?.time ?? null, seen: rival.root.visible, going: session.fly.laps.start !== null } : null, runner: session.kind === 'free' ? null : { index: session.runner.index, gate: session.runner.gateIndex, done: session.runner.done, crashes: session.runner.crashes, stars: session.runner.stars, step: session.runner.step.kind, hold: session.runner.hold, retries: session.runner.retries, coach: session.runner.coach, status: session.runner.job?.status ?? '' } }) } });
 
+// The browser tests never ask a public server. They can name one of their own.
+if (params.has('test')) friends.stun = params.has('stun') ? [`stun:${params.get('stun')}`] : [];
 openMenu('lessons'); fromLink();
 requestAnimationFrame(frame);
