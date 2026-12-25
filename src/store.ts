@@ -4,12 +4,17 @@ import type { Draft } from './race/edit';
 import type { Streak } from './race/daily';
 import { dropGhosts } from './race/ghost';
 
+export const CROSS = { white: '#fffaf0', yellow: '#ffe14a', green: '#4dff88', pink: '#ff5fd2', blue: '#4fd8ff', black: '#101512' };
+export type Cross = keyof typeof CROSS;
+
 export interface Settings {
   rates: 'gentle' | 'betaflight' | 'freestyle';
   tilt: number; fov: number; volume: number;
   stickMode: 1 | 2;
   /** Show the best lap as a see-through drone. */
   ghost: boolean;
+  /** Colour of the cross and the horizon line in the FPV view. */
+  cross: Cross;
   /** The tilt instrument, and the ring and ground line in the view from behind. */
   guides: boolean;
   hints: boolean; rules: boolean; battery: boolean;
@@ -33,7 +38,7 @@ interface Saved {
 const KEY = 'fpv-school-v1';
 const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const defaults: Saved = {
-  settings: { rates: 'gentle', tilt: 20, fov: 95, volume: 0.5, stickMode: 2, ghost: true, hints: true, guides: true, rules: true, battery: true, quality: phone ? 'low' : 'high', view: 'fpv' },
+  settings: { rates: 'gentle', tilt: 20, fov: 95, volume: 0.5, stickMode: 2, ghost: true, hints: true, guides: true, cross: 'white', rules: true, battery: true, quality: phone ? 'low' : 'high', view: 'fpv' },
   free: { map: 'field', drone: 'trainer', mode: 'angle', time: 'day', wind: 0 },
   stars: {}, best: {}, laps: {}, devices: {}, tricks: { count: {}, best: 0, of: [] }, streak: { last: '', run: 0, best: 0 }, courses: [], draft: null,
 };

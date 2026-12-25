@@ -33,7 +33,7 @@ import { getMap, MAP_IDS, type MapId } from './sim/maps';
 import { DemoPilot } from './sim/pilot';
 import { RATE_PRESETS } from './sim/rates';
 import { headingVec, type MapDef, type V3 } from './sim/world';
-import { save, store, type Free } from './store';
+import { CROSS, save, store, type Free, type Cross } from './store';
 import { ControllerPage } from './ui/controller';
 import { h, rich, starRow } from './ui/dom';
 import { FriendsPages } from './ui/friends';
@@ -219,6 +219,7 @@ function pause(why = 'Paused') {
       !(s.kind === 'free' && s.mates) && h('button', { class: 'btn', onclick: () => (s.kind === 'lesson' ? startLesson(s.lesson, !!s.demo) : s.again()) }, 'Start again'),
       h('button', { class: 'btn', onclick: () => (s.kind === 'lesson' ? openMenu(tabOf(s.lesson)) : s.back()) }, 'Leave')),
     s.kind === 'lesson' && !s.demo && !s.lesson.bench && h('p', { class: 'mt' }, 'Stuck? ', h('button', { class: 'link', onclick: () => startLesson(s.lesson, true) }, 'Watch the demo of this lesson')),
+    camera === 'fpv' && h('div', { class: 'pick mt' }, h('span', {}, 'Crosshair'), crossPicker()),
     input.source !== 'touch' && h('p', { class: 'small muted mt' }, ([
       ...(input.source === 'keyboard' ? [['Space', 'motors'], ['W', 'up'], ['S', 'down'], ['A', 'turn left'], ['D', 'turn right'], ['Arrows', 'move'], ['Shift', 'move faster']] : []), ['R', 'restart'], ['C', 'camera'],
       ...(s.kind === 'lesson' ? (s.lesson.steps.some((x) => x.kind === 'drop') ? [['E', 'let go of the load']] : []) : [['M', 'flight mode']])] as string[][]).map(([k, what]) => h('span', { class: 'keys' }, h('span', { class: 'key' }, k), ` ${what}`))));
@@ -435,6 +436,13 @@ function brief(l: Lesson) {
     l.dgca && h('p', { class: 'small muted' }, `Similar to DGCA syllabus exercise ${l.dgca}.`));
 }
 
+/** Colours for the cross in the FPV view. Also on the pause screen, where the change shows at once. */
+const crossPicker = () => {
+  const row = h('div', { class: 'swatches', role: 'group', 'aria-label': 'Crosshair colour' }, (Object.keys(CROSS) as Cross[]).map((k) => h('button', { title: k, 'aria-label': k, 'aria-pressed': String(store.settings.cross === k), style: `--c: ${CROSS[k]}`, onclick: (e: Event) => {
+    store.settings.cross = k; save(); row.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget)));
+  } })));
+  return row;
+};
 const seg = <T extends string | number | boolean>(value: T, options: [T, string][], pick: (v: T) => void) =>
   h('div', { class: 'seg' }, options.map(([v, t]) => h('button', { 'aria-pressed': String(v === value), onclick: () => { pick(v); save(); renderMenu(); } }, t)));
 const field = (name: string, help: string, control: Node) => h('div', { class: 'field' }, h('div', {}, h('strong', {}, name), help && h('small', {}, help)), control);
@@ -477,6 +485,7 @@ function settingsPage() {
     field('Field of view', 'Wider feels faster.', range('fov', 70, 115, 5, (v) => `${v}°`)),
     field('Sound', '', range('volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`)),
     field('Ghost lap', 'In a race, your best lap flies with you as a see-through drone.', seg(s.ghost, onOff, (v) => (s.ghost = v))),
+    field('Crosshair colour', 'The cross and the horizon line in the FPV view. You can also change it while flying: open the menu.', crossPicker()),
     field('Flight guides', 'In the Behind view: a ring that stays level, an arrow at the nose, and a line to the ground. In Behind and Ground: a tilt gauge. In wind: streaks in the air.', seg(s.guides, onOff, (v) => (s.guides = v))),
     field('Tips and stick hints', '', seg(s.hints, onOff, (v) => (s.hints = v))),
     field('Battery runs down', 'In free flight.', seg(s.battery, onOff, (v) => (s.battery = v))),
@@ -593,7 +602,7 @@ function drawHud(heightAt: (x: number, z: number) => number, tilt: number) {
   const quiz = session.kind === 'lesson' && session.runner.step.kind === 'quiz';
   if (input.source === 'touch') { showTouchHint(hint); if (session.kind === 'lesson' && session.demo) showDemoSticks(sticks); }
   if (quiz) return hud.clear();
-  hud.draw({ down: downBox(), plan, focus, map: goal && !drone.onGround ? { right: -gx * f.z + gz * f.x, ahead: gx * f.x + gz * f.z, r: goal.r, up: goal.at[1] - p.y, tall: goal.tall, ok: session.kind === 'lesson' && session.runner.ok } : null, touch: input.source === 'touch', drone, sticks, hint, stickMode: store.settings.stickMode, fpv: camera === 'fpv', gauge: camera !== 'fpv' && store.settings.guides, tilt, fov: store.settings.fov, target: at && t ? { ...t, quiet, label: name ?? look?.name, color: look?.color, dist: Math.hypot(at[0] - p.x, at[1] - p.y, at[2] - p.z) } : null, agl, time, extra, warn, home: session.kind === 'free' ? Math.hypot(p.x - session.fly.map.start.at[0], p.z - session.fly.map.start.at[2]) : Math.hypot(p.x, p.z) });
+  hud.draw({ down: downBox(), plan, focus, map: goal && !drone.onGround ? { right: -gx * f.z + gz * f.x, ahead: gx * f.x + gz * f.z, r: goal.r, up: goal.at[1] - p.y, tall: goal.tall, ok: session.kind === 'lesson' && session.runner.ok } : null, touch: input.source === 'touch', drone, sticks, hint, stickMode: store.settings.stickMode, fpv: camera === 'fpv', gauge: camera !== 'fpv' && store.settings.guides, cross: CROSS[store.settings.cross] ?? CROSS.white, tilt, fov: store.settings.fov, target: at && t ? { ...t, quiet, label: name ?? look?.name, color: look?.color, dist: Math.hypot(at[0] - p.x, at[1] - p.y, at[2] - p.z) } : null, agl, time, extra, warn, home: session.kind === 'free' ? Math.hypot(p.x - session.fly.map.start.at[0], p.z - session.fly.map.start.at[2]) : Math.hypot(p.x, p.z) });
 }
 
 // Window for the browser tests. `skip` lets the demo pilot fly some seconds of the current lesson at once.

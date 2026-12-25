@@ -6,7 +6,7 @@ import { rad } from '../sim/world';
 import { h } from './dom';
 
 export interface HudState {
-  drone: Drone; sticks: Sticks; hint?: StickHint; stickMode: 1 | 2; fpv: boolean; /** Show the tilt instrument. */ gauge: boolean; tilt: number; fov: number;
+  drone: Drone; sticks: Sticks; hint?: StickHint; stickMode: 1 | 2; fpv: boolean; /** Show the tilt instrument. */ gauge: boolean; /** Colour of the cross. */ cross: string; tilt: number; fov: number;
   target: { x: number; y: number; front: boolean; dx: number; dy: number; dist: number; label?: string; color?: string; quiet?: boolean } | null;
   /** Plan of a plot being mapped, sprayed or searched. North is up. */
   plan: { id: object; version: number; nx: number; nz: number; good: Uint8Array | null; some: Float32Array | null; area: Rect; way: [number, number][]; leg: number; dots: [number, number][]; at: [number, number] } | null;
@@ -67,7 +67,7 @@ export class Hud {
     set(this.cells.mode, `${{ angle: 'self-level', horizon: 'horizon', acro: 'acro' }[d.mode]}, ${d.crashed ? 'crashed' : d.armed ? 'motors on' : 'motors off'}`); set(this.cells.home, `${s.home.toFixed(0)} m`);
     set(this.cells.warn, s.warn);
 
-    if (s.fpv) this.horizon(d, s.tilt, s.fov, W, H);
+    if (s.fpv) this.horizon(d, s.tilt, s.fov, W, H, s.cross);
     if (s.fpv && s.focus) this.circle(s.focus, s.fov, W, H);
     if (s.down) { const b = s.down; c.strokeStyle = PAPER; c.lineWidth = 2; c.strokeRect(b.x, b.y, b.w, b.h); c.font = '500 12px Barlow, sans-serif'; c.textAlign = 'left'; c.lineWidth = 3; c.strokeStyle = 'rgba(12,20,17,.8)'; c.strokeText('looking down', b.x + 6, b.y + 15); c.fillStyle = PAPER; c.fillText('looking down', b.x + 6, b.y + 15); }
     if (s.plan) this.plot(s.plan, d, s.touch, W, H);
@@ -90,16 +90,18 @@ export class Hud {
     }
   }
 
-  private horizon(d: Drone, tilt: number, fov: number, W: number, H: number) {
+  private horizon(d: Drone, tilt: number, fov: number, W: number, H: number, color: string) {
     const c = this.c, f = d.forward, u = d.up;
     const pitch = Math.asin(MathUtils.clamp(f.y, -1, 1)), rightY = f.z * u.x - f.x * u.z;
     const roll = Math.atan2(-rightY, u.y);
     const at = pitch + rad(tilt) * Math.cos(roll);
     c.save(); c.translate(W / 2, H / 2);
-    c.strokeStyle = 'rgba(255,250,240,.85)'; c.lineWidth = 2; c.beginPath(); c.moveTo(-9, 0); c.lineTo(9, 0); c.moveTo(0, -9); c.lineTo(0, 9); c.stroke();
+    // An outline in the opposite shade keeps it visible on sky, grass and walls.
+    const edge = color === '#101512' ? 'rgba(255,250,240,.75)' : 'rgba(12,20,17,.7)', twice = (wide: number, path: () => void) => { for (const [style, w] of [[edge, wide + 2.5], [color, wide]] as const) { c.strokeStyle = style; c.lineWidth = w; c.beginPath(); path(); c.stroke(); } };
+    c.lineCap = 'round'; twice(2.5, () => { c.moveTo(-10, 0); c.lineTo(10, 0); c.moveTo(0, -10); c.lineTo(0, 10); });
     if (Math.abs(at) < rad(fov / 2) * 0.9) {
       c.rotate(-roll); const y = (Math.tan(at) / Math.tan(rad(fov) / 2)) * (H / 2), w = Math.min(170, W * 0.2);
-      c.strokeStyle = 'rgba(255,250,240,.6)'; c.beginPath(); c.moveTo(-w, y); c.lineTo(-w * 0.35, y); c.moveTo(w * 0.35, y); c.lineTo(w, y); c.stroke();
+      c.globalAlpha = 0.75; twice(2, () => { c.moveTo(-w, y); c.lineTo(-w * 0.35, y); c.moveTo(w * 0.35, y); c.lineTo(w, y); });
     }
     c.restore();
   }

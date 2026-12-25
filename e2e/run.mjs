@@ -351,6 +351,13 @@ const tests = {
       await card.tap(); await card.locator('.do').waitFor(); assert.deepEqual(await overlaps(p), []);
     }
   },
+  async 'Crosshair: the colour can be changed while flying, and is kept'() {
+    const p = await page(); await p.getByRole('button', { name: 'Free flight', exact: true }).click(); await p.locator('.launch .btn').click();
+    // The colour of the middle of the screen, where nothing else is drawn on this layer.
+    const middle = () => p.evaluate(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); const c = document.getElementById('hud'), k = c.width / innerWidth; return [...c.getContext('2d').getImageData(Math.round(innerWidth / 2 * k), Math.round(innerHeight / 2 * k), 1, 1).data].slice(0, 3); });
+    assert.deepEqual(await middle(), [255, 250, 240]); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'pink', exact: true }).click(); await p.getByRole('button', { name: 'Continue' }).click(); assert.deepEqual(await middle(), [255, 95, 210]);
+    await p.reload(); await p.getByRole('button', { name: 'Settings', exact: true }).click(); assert.equal(await p.getByRole('button', { name: 'pink', exact: true }).getAttribute('aria-pressed'), 'true');
+  },
   async 'Every map opens in free flight'() {
     const p = await page();
     for (const m of ['School ground', 'Race track', 'Unfinished building', 'Mountain valley', 'Farm', 'Village', 'Power station', 'Warehouse', 'House and garden', 'Earthquake zone', 'Fairground']) { await p.getByRole('button', { name: 'Free flight', exact: true }).click(); await p.locator('.map', { has: p.locator('b', { hasText: new RegExp(`^${m}$`) }) }).click(); await p.getByRole('button', { name: 'Fly', exact: true }).click(); await p.waitForTimeout(60); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave' }).click(); }

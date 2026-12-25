@@ -135,6 +135,8 @@ details summary { cursor: pointer; font-weight: 600; padding: 8px 0; } .launch .
 .osd-warn { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); font: 700 20px var(--mono); color: #fffaf0; text-shadow: 0 0 5px #0c1411, 0 0 2px #0c1411; text-align: center; width: 90%; }
 .views { position: fixed; top: 76px; right: 24px; display: flex; border-radius: 6px; overflow: hidden; background: rgba(12, 20, 17, .62); }
 .views button { background: none; border: 0; color: #fffaf0; padding: 0 12px; min-height: 40px; font-weight: 600; font-size: 14.5px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; } .swatches button { width: 44px; height: 44px; padding: 0; border: 2px solid transparent; border-radius: 8px; background: none; display: grid; place-items: center; } .swatches button::before { content: ''; width: 28px; height: 28px; border-radius: 50%; background: var(--c); border: 1.5px solid var(--ink); }
+.swatches button[aria-pressed=true] { border-color: var(--ink); } .pick { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; font-weight: 600; }
 .keys { display: inline-block; margin: 0 14px 6px 0; }
 .views .menu { border-left: 1px solid rgba(255, 250, 240, .35); }
 .views button:hover { background: rgba(255, 250, 240, .18); } .views button[aria-pressed=true] { background: var(--paper); color: var(--ink); }
