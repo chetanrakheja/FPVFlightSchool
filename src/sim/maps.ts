@@ -1,8 +1,6 @@
-import { headingVec, seeded, type Gate, type MapDef, type Material, type Prop, type V3 } from './world';
-
-const box = (p: V3, s: V3, m: Material, yaw = 0): Prop => ({ t: 'box', p, s, m, yaw });
-/** Box given by its floor position, which is easier to think about for buildings. */
-const block = (x: number, z: number, w: number, h: number, d: number, m: Material, base = 0): Prop => box([x, base + h / 2, z], [w, h, d], m);
+import { block, box } from './build';
+import { headingVec, seeded, type Gate, type MapDef, type Prop } from './world';
+import { arena, energy, farm, quake, village, warehouse } from './worksites';
 
 /* ------------------------------------------------------------------ training field */
 function field(): MapDef {
@@ -194,7 +192,7 @@ function valley(): MapDef {
   };
 }
 
-const makers = { field, race, bando, valley };
+const makers = { field, race, bando, valley, farm, village, energy, warehouse, quake, arena };
 export type MapId = keyof typeof makers;
 export const MAP_IDS = Object.keys(makers) as MapId[];
 const cache = new Map<MapId, MapDef>();
