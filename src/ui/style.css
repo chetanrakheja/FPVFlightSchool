@@ -317,3 +317,4 @@ details summary { cursor: pointer; font-weight: 600; padding: 8px 0; } .launch .
 .job-day span, .job-day small { font-size: 14px; }
 .job-day button { border-color: var(--paper); }
 .job-day button:hover { color: var(--ink); }
+.row + .medals { margin-top: 18px; }

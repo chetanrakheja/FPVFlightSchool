@@ -4,7 +4,7 @@
 
 **Fly now: https://fpv.chetanrakheja.com/**
 
-A browser simulator that teaches FPV drone flying, from the first take-off to racing. It has 30 lessons, and 21 jobs and games: deliveries on a line, mapping, crop spraying, inspection, search, filming, balloons and coins. It works with RadioMaster and other EdgeTX/OpenTX radios, other USB joysticks, game controllers, a keyboard, or touch.
+A browser simulator that teaches FPV drone flying, from the first take-off to racing. It has 30 lessons, 29 jobs and games on 14 maps, races, and a knock-out cup. The jobs include deliveries on a line, mapping, crop spraying, inspection, search, filming, landing on a moving trolley and drone football. It works with RadioMaster and other EdgeTX/OpenTX radios, other USB joysticks, game controllers, a keyboard, or touch.
 
 ## Run it
 
@@ -43,10 +43,14 @@ Lesson text uses tokens such as `{y+}` (`src/lessons/words.ts`), which become "p
 ## Race, build and do tricks
 
 - **Race** has a new course every day (the same for everybody, made from the date), the built-in tracks, and your own courses. The best lap of each course is saved and flies with you as a see-through ghost, with the time ahead or behind at every gate.
+- **Medals**: every course has bronze, silver and gold lap times, worked out from its gates.
+- **Race > Knock-out cup**: three rounds against computer pilots. The last one in each round is out. They are real flights by the demo pilot, recorded before the round starts, so they obey the same physics.
 - **Race > Build a course**: put gates on any map from above, by mouse, touch or keyboard (arrows move a gate, `[` and `]` turn it, Delete removes it, Ctrl+Z undoes). A course can be saved, flown at once, and shared as a link that holds the whole course.
 - **Free flight** names tricks and joins them into a score. The trick list there shows how to do each one and what to try next.
 
 - **Race > Fly with friends**: up to four pilots fly around together or race, each on their own device. The host sends an invite link, the friend sends a reply code back, and the browsers connect directly (WebRTC). It nearly always works on the same Wi-Fi. Between other networks it depends on the network, because there is no relay (TURN) server.
+
+- **Pilot log** (on the Lessons page): a rank and 16 badges for lessons, jobs, races, tricks and the cup. **Jobs and games** also has a job of the day.
 
 There is no server of ours: lap times, ghosts and courses stay on the device. The only thing ever asked on the network is one public STUN server, `stun.cloudflare.com`, and only after somebody presses Host or Join. Friends who connect can see each other's network address, and the page says so.
 
@@ -57,7 +61,9 @@ There is no server of ours: lap times, ghosts and courses stay on the device. Th
 - `src/lessons/activities.ts`: the jobs and games, also as data. `jobs.ts` holds the rules of each kind of job: what counts, what to say, and where to fly next. The demo pilot, the small map and the coaching all use the same `guide`.
 - `src/sim/load.ts`: a load on a line. Nothing else in the physics changes when no load is carried.
 - `src/sim/sites.ts`: fixed places on the work maps. Jobs read their positions from it.
-- `src/race`: courses, lap timing, ghosts, tricks, the course of the day, and the rules of the course builder and its links. No drawing here. Everything that flies gates uses the same small `Course` (`course.ts`). A daily course depends on the maps, so changing a map can change the course of a day.
+- `src/race`: courses, lap timing, ghosts, tricks, the course of the day, and the rules of the course builder and its links. No drawing here. Everything that flies gates uses the same small `Course` (`course.ts`). A daily course depends on the maps, so changing a map can change the course of a day. New maps join only from a fixed later date (`STRICT` in `daily.ts`).
+- `src/race/cup.ts` and `medals.ts`: the rules of the cup and the medal times.
+- `src/progress`: the pilot log and the job of the day, worked out from the saved progress.
 - `src/friends`: flying together. `code.ts` squeezes a WebRTC description into a short code, `wire.ts` holds every message and checks what arrives, `room.ts` is the room and the race (no browser code), `smooth.ts` draws steady movement from 20 places a second, `rtc.ts` is the connection.
 - `src/render/ghost.ts`: a see-through drone with a colour and a name.
 - `src/input`: controller detection, mapping and the setup wizard.
