@@ -487,7 +487,7 @@ function freePage() {
   const f = store.free, tip = suits(getMap((MAP_IDS.includes(f.map as MapId) ? f.map : 'field') as MapId));
   const top = ui.querySelector('.scroll')?.scrollTop ?? 0;
   shell(h('h2', {}, 'Free flight'), h('p', {}, 'No tasks. Pick a place and fly. Rolls, flips and loops are named and scored: ', h('button', { class: 'link', onclick: trickList }, 'see the tricks'), '.', store.tricks.best > 0 && ` Best trick score: ${store.tricks.best}.`),
-    h('div', { class: 'maps' }, MAP_IDS.map((id) => { const m = getMap(id); return h('button', { class: 'map', 'aria-pressed': String(f.map === id), onclick: () => { pickMap(id); save(); renderMenu(); } }, h('img', { src: `./maps/${id}.jpg`, alt: '', loading: 'lazy' }), h('div', {}, h('b', {}, m.name), m.blurb, lapOf(id))); })),
+    h('div', { class: 'maps' }, MAP_IDS.map((id) => { const m = getMap(id); return h('button', { class: 'map', 'aria-pressed': String(f.map === id), onclick: () => { pickMap(id); save(); renderMenu(); } }, h('img', { src: `./maps/${id}.jpg?v=2`, alt: '', loading: 'lazy' }), h('div', {}, h('b', {}, m.name), m.blurb, lapOf(id))); })),
     h('div', { class: 'mt' },
       field('Drone', tip ? `The ${DRONES[tip].name.toLowerCase()} suits this place best. ${f.drone === tip ? '' : 'You chose another one.'}` : DRONES[f.drone]?.note ?? '', seg(f.drone, Object.values(DRONES).map((d) => [d.id, d.name]), (v) => { f.drone = v; delete f.before; })),
       field('Mode', { angle: 'Levels itself. No rolls or flips.', horizon: 'Levels itself, but full stick flips.', acro: 'No levelling at all.' }[f.mode], seg<FlightMode>(f.mode, [['angle', 'Self-level'], ['horizon', 'Horizon'], ['acro', 'Acro']], (v) => (f.mode = v))),

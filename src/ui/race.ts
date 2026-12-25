@@ -62,7 +62,7 @@ export class RacePages {
     if (draft() && !confirm('You have a course that is not saved. Throw it away and start a new one?')) return;
     let n = courses().length + 1; while (courses().some((c) => c.name === `My course ${n}`)) n++;
     this.host.shell(h('p', { class: 'muted' }, 'Build a course'), h('h2', {}, 'Where should it be?'), h('p', {}, 'The school ground is the easiest place to begin.'),
-      h('div', { class: 'maps' }, MAP_IDS.map((id: MapId) => h('button', { class: 'map', onclick: () => this.build({ map: id, name: `My course ${n}`, gates: [] }) }, h('img', { src: `./maps/${id}.jpg`, alt: '', loading: 'lazy' }), h('div', {}, h('b', {}, getMap(id).name))))),
+      h('div', { class: 'maps' }, MAP_IDS.map((id: MapId) => h('button', { class: 'map', onclick: () => this.build({ map: id, name: `My course ${n}`, gates: [] }) }, h('img', { src: `./maps/${id}.jpg?v=2`, alt: '', loading: 'lazy' }), h('div', {}, h('b', {}, getMap(id).name))))),
       h('button', { class: 'btn', onclick: () => this.home() }, 'Back'));
   }
   build(d: Draft) {
