@@ -69,12 +69,12 @@ export const switchOn = (p: PadLike, s: Switch): boolean | null => {
 };
 
 /** On a sprung stick the middle means "hover", and on the ground the middle means "off", so arming just works. */
-export const sprungThrottle = (y: number, hover: number, onGround: boolean) =>
-  onGround && y <= 0.05 ? 0 : y >= 0 ? hover + y * (1 - hover) : hover * (1 + y);
+export const sprungThrottle = (y: number, hover: number, onGround: boolean, lift?: (y: number) => number) =>
+  onGround && y <= 0.05 ? 0 : lift ? lift(y) : y >= 0 ? hover + y * (1 - hover) : hover * (1 + y);
 
-export function toSticks(p: PadLike, m: DeviceMap, hover: number, onGround: boolean): Sticks {
+export function toSticks(p: PadLike, m: DeviceMap, hover: number, onGround: boolean, lift?: (y: number) => number): Sticks {
   let throttle: number;
-  if (m.sprung) throttle = sprungThrottle(normal(p, m.throttle, m.deadband), hover, onGround);
+  if (m.sprung) throttle = sprungThrottle(normal(p, m.throttle, m.deadband), hover, onGround, lift);
   else {
     const { lo, hi } = m.throttle;
     throttle = Math.max(0, Math.min(1, (read(p, m.throttle.src) - lo) / (hi - lo || 1)));

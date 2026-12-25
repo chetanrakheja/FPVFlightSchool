@@ -10,6 +10,8 @@ export interface Settings {
   stickMode: 1 | 2;
   /** Show the best lap as a see-through drone. */
   ghost: boolean;
+  /** The tilt instrument, and the ring and ground line in the view from behind. */
+  guides: boolean;
   hints: boolean; rules: boolean; battery: boolean;
   quality: 'high' | 'low';
   /** The camera last chosen in flight. */
@@ -31,7 +33,7 @@ interface Saved {
 const KEY = 'fpv-school-v1';
 const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const defaults: Saved = {
-  settings: { rates: 'gentle', tilt: 20, fov: 95, volume: 0.5, stickMode: 2, ghost: true, hints: true, rules: true, battery: true, quality: phone ? 'low' : 'high', view: 'fpv' },
+  settings: { rates: 'gentle', tilt: 20, fov: 95, volume: 0.5, stickMode: 2, ghost: true, hints: true, guides: true, rules: true, battery: true, quality: phone ? 'low' : 'high', view: 'fpv' },
   free: { map: 'field', drone: 'trainer', mode: 'angle', time: 'day', wind: 0 },
   stars: {}, best: {}, laps: {}, devices: {}, tricks: { count: {}, best: 0, of: [] }, streak: { last: '', run: 0, best: 0 }, courses: [], draft: null,
 };

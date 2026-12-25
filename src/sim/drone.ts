@@ -44,6 +44,15 @@ export const hoverThrottle = (s: DroneSpec) => throttleForThrust(1 / s.twr);
 export const holdThrottle = (d: Drone) =>
   d.mode === 'angle' ? throttleForThrust(MathUtils.clamp((1 + (d.load?.share ?? 0)) / Math.max(0.6, d.up.y) - (d.vel.y * 1.6) / G, 0.3, 1.8) / d.spec.twr) : hoverThrottle(d.spec);
 
+/**
+ * The same help for a sprung stick that is not in the middle: the stick asks for a climb speed, not for power.
+ * A short push then means a small climb. y is -1..1, giving about 3 m/s down to 8 m/s up.
+ */
+export const liftThrottle = (d: Drone, y: number) => {
+  const want = y > 0 ? y * 3 + y ** 3 * 5 : y * 3;
+  return throttleForThrust(MathUtils.clamp((1 + (d.load?.share ?? 0)) / Math.max(0.6, d.up.y) + ((want - d.vel.y) * 3) / G, 0.2, 2.6) / d.spec.twr);
+};
+
 export interface Spawn { at: V3; heading: number; air?: boolean; roll?: number; pitch?: number; speed?: number }
 
 export class Drone {
@@ -249,6 +258,8 @@ export class Drone {
     this.onGround = true;
     const grip = Math.exp(-(this.crashed ? 2.5 : 7) * dt);
     this.vel.x *= grip; this.vel.z *= grip;
+    // Standing on a slope with no power, it stays where it is.
+    if (!this.crashed && thrust < G * 0.5 && slide < 0.4) this.vel.x = this.vel.z = 0;
     if (!this.crashed && thrust < G * 1.02) {
       // Settle flat on the skids, keeping the heading.
       this.e.set(0, -rad(this.heading), 0, 'YXZ');

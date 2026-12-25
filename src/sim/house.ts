@@ -166,6 +166,6 @@ export function house(): MapDef {
   const circuit = [[0, 0], [1, 45], [2, 90], [4, 0], [6, 90], [8, 180], [10, 250], [11, 315]]
     .map(([i, heading]) => ({ at: loop[i], heading, w: 1.1, h: 1, ghost: true }));
   return { id: 'house', name: 'House and garden', drone: 'whoop', size: 120, ground: 'grass', props: p, circuit,
-    blurb: 'Fly through open windows, under the dining table and up to the terrace.',
+    blurb: 'Fly through open windows, under the dining table and up to the terrace. Eight gates show a way round.',
     start: { at: [0, 0, 0], heading: 0 }, pilot: [-4, 1.7, 4], heightAt: () => 0 };
 }

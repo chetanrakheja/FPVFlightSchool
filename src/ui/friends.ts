@@ -65,7 +65,7 @@ export class FriendsPages {
       h('li', {}, 'On the same Wi-Fi this nearly always works. Some mobile, school and office networks block it.')));
   }
   private nameBox() { return h('input', { type: 'text', class: 'name nick', maxlength: NAME * 2, value: this.typed || nick(), placeholder: 'Short name', 'aria-label': 'Your name in the room', autocomplete: 'off', oninput: (e: Event) => { this.typed = (e.target as HTMLInputElement).value; } }); }
-  private takeName(box: HTMLInputElement): string | null { const n = cleanNick(box.value, ''); if (!n) { box.focus(); box.classList.add('missing'); return null; } keepNick(n); return n; }
+  private takeName(box: HTMLInputElement): string | null { const n = cleanNick(box.value, ''); if (!n) { box.focus(); box.classList.add('missing'); box.placeholder = 'Type a short name first'; return null; } keepNick(n); return n; }
 
   private start(message = '') {
     this.parts = null; const name = this.nameBox(), link = h('input', { type: 'text', class: 'name', placeholder: 'Paste the invite link here', 'aria-label': 'Invite link', maxlength: 4000, autocomplete: 'off' });

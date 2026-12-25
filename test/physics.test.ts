@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { actualRate, RATE_PRESETS, stickForRate } from '../src/sim/rates';
-import { Drone, DRONES, holdThrottle, hoverThrottle, STEP, type Sticks } from '../src/sim/drone';
+import { Drone, DRONES, holdThrottle, hoverThrottle, liftThrottle, STEP, type Sticks } from '../src/sim/drone';
 import { World, type Gate, type MapDef, type Prop } from '../src/sim/world';
 import { getMap, MAP_IDS } from '../src/sim/maps';
 import { GateWatch, LessonRunner } from '../src/lessons/runner';
@@ -110,4 +110,10 @@ describe('lesson rules', () => {
     const coins = until('coins', (r) => r.job!.progress > 0.4); expect(coins.r.job!.progress).toBe(0);
     const slide = until('slide', (r) => r.index === 4); expect(slide.r.index).toBe(slide.at); expect(slide.r.slips).toBe(1);
   }, 30000);
+  it('a short push on a sprung stick is a small climb, and letting go stops it', () => {
+    const w = new World(flat()), d = new Drone(); d.mode = 'angle'; d.spawn({ at: [0, 0, 0], heading: 0 }, w); d.armed = true;
+    const go = (y: number, s: number) => { for (let i = 0; i < s / STEP; i++) d.step(STEP, S({ throttle: d.onGround && y <= 0.05 ? 0 : liftThrottle(d, y) }), w); };
+    go(0.5, 0.8); const at = d.pos.y; expect(at).toBeGreaterThan(0.4); go(0, 2); expect(d.pos.y - at).toBeLessThan(1); expect(Math.abs(d.vel.y)).toBeLessThan(0.1);
+    go(1, 0.75); go(0, 2); expect(d.pos.y).toBeLessThan(8); const top = d.pos.y; go(-0.7, 2); expect(top - d.pos.y).toBeGreaterThan(2.5); go(-1, 6); expect(d.onGround).toBe(true); expect(d.crashed).toBe(false);
+  });
 });

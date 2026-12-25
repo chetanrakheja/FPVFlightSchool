@@ -60,7 +60,7 @@ export const ACTIVITY_MODULES: Module[] = [
         watch: ['Rushing. A swinging load pulls the drone with it.', PERMIT],
         steps: [arm, takeoff(3),
           { kind: 'pickup', at: [0, 0, -9], cargo: cargo('crate', 'crate', 180), pace: 3, text: 'Fly to the crate and stop about 1 m above it.', tip: 'Slow and low. The hook catches it when you are still.' },
-          { kind: 'drop', at: [9, 0, -16], r: 2.6, soft: 1, pace: 3, text: 'Carry it to the orange ring. Lower it, then {release}.', tip: 'If you hold steady over the ring, it lets go by itself.' }],
+          { kind: 'drop', at: [9, 0, -16], r: 2.6, soft: 1, pace: 3, text: 'Carry it to the orange ring. Lower it, then {release}.', tip: 'Or just hold steady over the ring: after a moment it lets go by itself.' }],
       }),
       L({
         id: 'medicine', whole: true, title: 'Medicine to the health post', goal: 'Take a medicine box across the village.', map: 'village', tilt: -10, par: 110, after: 'forward',
@@ -97,7 +97,7 @@ export const ACTIVITY_MODULES: Module[] = [
         steps: [{ kind: 'cover', job: 'spray', start: air(-39.5, 2.7, -17), ...CROP, pace: 4, text: 'Fly the rows low and steady. The ground turns green where it has enough.', tip: 'Height 2 to 3.5 m. Slow down before the end of each row.' }],
       }),
       L({
-        id: 'spraywind', title: 'Spray in wind', goal: 'Aim off, so the wind puts the spray in the right place.', map: 'farm', eye: [-30, 2.4, -14], tilt: -25, par: 170, after: 'wind', wind: { x: 2.4, z: 0, gust: 0.3 },
+        id: 'spraywind', title: 'Spray in wind', goal: 'Fly a little into the wind, so the spray lands in the right place.', map: 'farm', eye: [-30, 2.4, -14], tilt: -25, par: 170, after: 'wind', wind: { x: 2.4, z: 0, gust: 0.3 },
         brief: ['The wind blows from the left, at about 9 km/h. The spray lands to the **right** of the drone. The blue patch on the ground shows where.', 'Put the **patch** on the row, not the drone. Fly a little to the left. Stay low: drops that fall a shorter way drift less.', 'The government guide says not to spray when the wind is **above 3 m/s** (about 11 km/h). This is close to the limit.'],
         watch: ['Spray that crosses the right edge. If more than 20% falls outside, you start again.'],
         steps: [{ kind: 'cover', job: 'spray', start: air(-41.5, 2.7, -17), ...CROP, pace: 4, text: 'Keep the blue patch on the row. Do not let it leave the crop.', tip: 'Lower means less drift.' }],
@@ -137,7 +137,7 @@ export const ACTIVITY_MODULES: Module[] = [
         steps: [{ kind: 'search', start: air(36, 10, -12), targets: [panel(7, 1), panel(3, 3), panel(6, 5), panel(1, 8)], what: 'panel', one: 'a hot panel', area: ENERGY.solar, y: 10, tall: 2.5, gap: 12, range: 28, pace: 5, text: 'Search the rows. Find 4 hot panels.', tip: 'The camera looks down at 45 degrees.' }],
       }),
       L({
-        id: 'stock', title: 'Stock check with the tiny whoop', goal: 'Read four stock labels between the racks.', map: 'warehouse', tilt: 0, par: 130, after: 'turbine', drone: 'whoop',
+        id: 'stock', title: 'Stock check with the tiny whoop', goal: 'Read four labels between the racks with a very small indoor drone.', map: 'warehouse', tilt: 0, par: 130, after: 'turbine', drone: 'whoop',
         brief: ['Counting boxes on high shelves is slow and needs a ladder. A tiny drone with guards on its propellers can read the labels.', 'This drone weighs only 32 g. It reacts quickly, so use **small** stick movements.', 'Stop in the middle of the aisle, turn to the shelf, and hold the label in the middle of the picture.', 'Real warehouse drones usually find their own way. By hand, it is great practice for tight places.'],
         watch: ['Turning and sliding at the same time in a narrow aisle. Stop, turn, then move.'],
         steps: [

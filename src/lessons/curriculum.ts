@@ -14,7 +14,7 @@ function circle(cx: number, cz: number, r: number, n: number, dir: 1 | -1, from:
 
 const HOME: [number, number] = [0, 0];
 export const arm: Step = { kind: 'arm', text: '{Arm}.', tip: 'Pilots call this arming. The propellers spin, but the drone stays down.', hint: { throttle: 0 }, start: { at: [0, 0, 0], heading: 0 } };
-const land = (at = HOME, r = 2.5): Step => ({ kind: 'land', at, r, text: 'Land on the orange pad. When you are down, {disarm}.', tip: 'Sink slowly. Keep a little power until it touches the ground.' });
+const land = (at = HOME, r = 2.5): Step => ({ kind: 'land', at, r, text: 'Land on the orange pad. When you are down, {disarm}.', tip: 'Sink slowly, all the way to the ground.' });
 export const takeoff = (y = 2.5): Step => ({ kind: 'hover', at: [0, y, 0], r: 3, tall: 1.2, hold: 2, text: `{T+} to take off. Stay inside the orange box, about ${y} m up, for 2 seconds.`, tip: 'Go gently until it lifts. Then a little less, to stop climbing.', hint: { throttle: 0.42 } });
 const air = (y = 3, x = 0, z = 0, heading = 0) => ({ at: [x, y, z] as [number, number, number], heading, air: true });
 
@@ -82,9 +82,9 @@ export const MODULES: Module[] = [
         brief: [
           'You see what the drone sees. If that is confusing, change the view to **Behind** or **Ground** at any time.',
           'Throttle sets **power, not height**. At one point, power equals weight and the drone hovers. A little more and you climb, a little less and you sink. On touch sticks, a game controller or the keyboard, letting go holds your height.',
-          'The small round map near the sticks shows where the drone is. Keep the dot inside the ring.',
+          'The small round map near the sticks looks down from above: keep the white arrow inside the ring. The bar beside it shows height: keep the white line inside the coloured part.',
         ],
-        watch: ['Chopping the throttle in the air. The drone drops like a stone.', 'Big throttle movements. Small ones are enough.'],
+        watch: ['With a radio: pulling the throttle all the way down in the air. The drone falls.', 'Big throttle movements. Small ones are enough.'],
         steps: [arm, takeoff(2.5), land()],
       }),
       L({

@@ -4,7 +4,7 @@ import { guess, isRadio, prettyName, read, sprungThrottle, switchOn, toSticks, t
 
 export type Source = 'controller' | 'keyboard' | 'touch';
 export type Action = 'arm' | 'disarm' | 'toggleArm' | 'reset' | 'camera' | 'mode' | 'pause' | 'release';
-export interface FlightContext { hover: number; onGround: boolean; armed: boolean; playing: boolean }
+export interface FlightContext { hover: number; onGround: boolean; armed: boolean; playing: boolean; /** Throttle for a sprung stick at y, when the drone helps with height. */ lift?: (y: number) => number }
 
 const FLY = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const KEYS: Record<string, Action> = { Space: 'toggleArm', KeyR: 'reset', KeyC: 'camera', KeyM: 'mode', KeyE: 'release', Escape: 'pause', KeyP: 'pause' };
@@ -86,7 +86,7 @@ export class Input {
       if (this.source === 'controller') this.lastAxes = [...this.pad.axes];
       this.switches(this.pad, this.map);
     }
-    if (this.source === 'controller' && this.pad && this.map) Object.assign(this.sticks, toSticks(this.pad, this.map, c.hover, c.onGround));
+    if (this.source === 'controller' && this.pad && this.map) Object.assign(this.sticks, toSticks(this.pad, this.map, c.hover, c.onGround, c.lift));
     else if (this.source === 'touch') this.fromTouch(c);
     else this.fromKeys(dt, c);
     this.stickArm(dt, c);
@@ -129,8 +129,8 @@ export class Input {
     s.pitch = ease(s.pitch, (k('ArrowUp') - k('ArrowDown')) * amount);
     s.yaw = ease(s.yaw, (k('KeyD') - k('KeyA')) * (full ? 1 : 0.55));
     // With no key held the throttle rests at hover in the air and at zero on the ground.
-    const y = (k('KeyW') - k('KeyS')) * (full ? 1 : 0.32);
-    const want = sprungThrottle(y, c.hover, c.onGround);
+    const y = (k('KeyW') - k('KeyS')) * (full ? 1 : c.lift ? 0.5 : 0.32);
+    const want = sprungThrottle(y, c.hover, c.onGround, c.lift);
     s.throttle = want === 0 ? 0 : ease(s.throttle, want);
   }
 
@@ -139,6 +139,6 @@ export class Input {
     const y = m2 ? l[1] : r[1];
     // Thumbs on glass are less precise than a radio, so the middle of the travel is made gentler.
     const soft = (v: number) => v * (0.45 + 0.55 * v * v);
-    Object.assign(this.sticks, { yaw: soft(l[0]), roll: soft(r[0]), pitch: soft(m2 ? r[1] : l[1]), throttle: sprungThrottle(Math.abs(y) < 0.08 ? 0 : soft(y), c.hover, c.onGround) });
+    Object.assign(this.sticks, { yaw: soft(l[0]), roll: soft(r[0]), pitch: soft(m2 ? r[1] : l[1]), throttle: sprungThrottle(Math.abs(y) < 0.08 ? 0 : soft(y), c.hover, c.onGround, c.lift) });
   }
 }

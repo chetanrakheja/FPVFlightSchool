@@ -11,7 +11,8 @@ async function page(opts = {}, pad) {
   const ctx = await context({ viewport: { width: 1280, height: 720 }, ...opts });
   const p = await ctx.newPage(); p.setDefaultTimeout(12000);
   p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  if (pad) await p.addInitScript(...fakePad(...pad));
+  // A real radio plugged into this computer must not join in.
+  if (pad) await p.addInitScript(...fakePad(...pad)); else await p.addInitScript(() => { navigator.getGamepads = () => []; });
   await p.goto(`${url}&norender`); await p.waitForSelector('.panel');
   return p;
 }
@@ -255,7 +256,7 @@ const tests = {
   },
   async 'Friends: the host goes away, the friend is told and flies on alone'() {
     const a = await page(), b = await page(); await connect(a, b, `${url}&norender`); await b.getByRole('button', { name: 'Ready', exact: true }).click(); await a.getByRole('button', { name: 'Start', exact: true }).click(); await b.waitForFunction(() => window.__fpv.friends.room.seen.has(0)); await a.close({ runBeforeUnload: false });
-    await b.locator('.osd-warn', { hasText: 'You can fly on alone' }).waitFor({ timeout: 20000 }); await b.evaluate(() => { const d = window.__fpv.drone; d.armed = true; d.onGround = false; d.pos.y = 20; }); await b.waitForFunction(() => window.__fpv.drone.pos.y < 19.5); assert.equal((await state(b)).paused, false);
+    await b.locator('.osd-warn', { hasText: 'You can fly on alone' }).waitFor({ timeout: 20000 }); await b.evaluate(() => { const d = window.__fpv.drone; d.armed = true; d.onGround = false; d.pos.y = 20; d.vel.x = 4; window.was = d.pos.x; }); await b.waitForFunction(() => window.__fpv.drone.pos.x > window.was + 0.5); assert.equal((await state(b)).paused, false);
     await openMenuFrom(b); await b.locator('.warnbox', { hasText: /closed the room|is lost/ }).waitFor(); await b.getByRole('button', { name: 'Lessons', exact: true }).click(); await openLesson(b, 'Take off and land'); assert.equal((await state(b)).kind, 'lesson');
   },
   async 'Friends: three pilots through one host, and a shared course of their own'() {
@@ -326,6 +327,16 @@ const tests = {
     await p.evaluate(() => { const d = window.__fpv.drone; d.crashed = true; d.armed = false; window.__fpv.skip(2); });
     await p.getByText('From the start again').waitFor(); assert.equal((await state(p)).runner.gate, 0);
     await p.locator('.views .menu').click(); await p.getByRole('button', { name: 'Leave' }).click(); await p.locator('.lesson', { hasText: 'Race lap' }).click(); await p.getByText('after a crash it starts again').waitFor();
+  },
+  async 'Behind: the camera stays close at speed, and the guides can be switched off'() {
+    const p = await page(); await p.getByRole('button', { name: 'Free flight', exact: true }).click(); await p.locator('.launch .btn').click(); await p.getByRole('button', { name: 'Behind', exact: true }).click();
+    const look = () => p.evaluate(async () => { const f = window.__fpv, d = f.drone; d.armed = true; for (let i = 0; i < 25; i++) { d.onGround = false; d.pos.y = 20; d.vel.set(0, 0, -15); await new Promise(requestAnimationFrame); } return { far: f.view.camera.position.distanceTo(d.pos), ring: f.view.level.visible, line: f.view.drop.visible }; });
+    const a = await look(); assert.ok(a.far > 0.8 && a.far < 2.4, `camera ${a.far} m away`); assert.ok(a.ring && a.line);
+    // A quick turn: the camera goes round the drone, not over it.
+    const near = await p.evaluate(async () => { const f = window.__fpv, d = f.drone; let n = 9; for (let i = 0; i < 30; i++) { d.onGround = false; d.pos.y = 20; d.vel.set(0, 0, 0); d.pose(0, Math.PI, 0); await new Promise(requestAnimationFrame); const c = f.view.camera.position; n = Math.min(n, Math.hypot(c.x - d.pos.x, c.z - d.pos.z)); } return n; }); assert.ok(near > 0.8, `passed ${near} m from the drone`);
+    await p.getByRole('button', { name: 'FPV', exact: true }).click(); assert.equal((await look()).ring, false);
+    await openMenuFrom(p); await p.getByRole('button', { name: 'Settings', exact: true }).click(); await p.locator('.field', { hasText: 'Flight guides' }).getByRole('button', { name: 'Off' }).click();
+    await p.getByRole('button', { name: 'Free flight', exact: true }).click(); await p.locator('.launch .btn').click(); await p.getByRole('button', { name: 'Behind', exact: true }).click(); assert.equal((await look()).ring, false);
   },
   async 'Every map opens in free flight'() {
     const p = await page();

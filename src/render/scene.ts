@@ -69,10 +69,13 @@ export class View {
   private look: Look | null = null;
   private person: Group | null = null;
   private shown: Step | null = null;
-  private readonly v = new Vector3(); private readonly q = new Quaternion(); private readonly chase = new Vector3();
+  private readonly v = new Vector3(); private readonly q = new Quaternion(); private readonly chase = new Vector3(); /** Where the camera behind the drone is: its compass direction and distance. */ private swing = 0; private back = 1.5;
   private obstacles: Box3[] = [];
   private readonly sight = new Ray();
   private chaseReady = false;
+  /** Level ring with an arrow at the nose, and a line down to the ground. Only in the view from behind. */
+  guides = true;
+  private readonly level = new Group(); private readonly drop = new Group();
   /** Stands in for the real shadow in low quality. Without a shadow, height is very hard to judge. */
   private readonly blob = new Mesh(new CircleGeometry(0.2, 20).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: '#0c1411', transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
   /** Below 1 the picture is drawn smaller and stretched, for slow computers. */
@@ -116,7 +119,7 @@ export class View {
     this.arrow = new Group();
     const cone = new Mesh(new ConeGeometry(0.5, 1.1, 4).rotateX(Math.PI), new MeshBasicMaterial({ color: ORANGE }));
     this.arrow.add(cone); this.target.add(this.arrow);
-    this.lamp = this.buildDrone();
+    this.lamp = this.buildDrone(); this.buildGuides();
     this.resize();
   }
 
@@ -124,6 +127,15 @@ export class View {
     const m = new MeshBasicMaterial({ color, depthTest: false, transparent: true }), g = new Group();
     const bar = new Mesh(new BoxGeometry(0.05, 0.02, 1), m), tip = new Mesh(new ConeGeometry(0.16, 0.46, 20).rotateX(-Math.PI / 2), m);
     bar.position.z = -0.85; tip.position.z = -1.5; bar.renderOrder = tip.renderOrder = 5; g.add(bar, tip); return g;
+  }
+
+  private buildGuides() {
+    const mat = (color: string, opacity: number) => new MeshBasicMaterial({ color, transparent: true, opacity, side: DoubleSide, depthWrite: false }), flat = (g: BufferGeometry) => g.rotateX(-Math.PI / 2);
+    const ring = new Mesh(flat(new RingGeometry(0.262, 0.272, 64)), mat('#ffffff', 0.85)), tip = new Mesh(flat(new CircleGeometry(0.055, 3, Math.PI / 2)), mat('#ff5a1f', 1)); tip.position.z = -0.36; tip.scale.z = 2.4;
+    this.level.add(ring, tip);
+    for (const s of [-1, 1]) { const m = new Mesh(flat(new PlaneGeometry(0.06, 0.01)), mat('#ffffff', 0.85)); m.position.x = s * 0.3; this.level.add(m); }
+    const line = new Mesh(new CylinderGeometry(0.004, 0.004, 1, 6), mat('#ffffff', 0.55)), spot = new Mesh(flat(new RingGeometry(0.2, 0.235, 40)), mat('#ffffff', 0.8)), dot = new Mesh(flat(new CircleGeometry(0.035, 16)), mat('#ffffff', 0.8));
+    this.drop.add(line, spot, dot); this.scene.add(this.level, this.drop);
   }
 
   /** The pilot, standing where the ground view is. */
@@ -383,15 +395,23 @@ export class View {
     this.blob.scale.setScalar(1 + above * 0.05); this.blob.material.opacity = 0.45 / (1 + above * 0.12);
     this.drone.position.copy(d.pos); this.drone.quaternion.copy(d.q);
     // From the ground the drone is drawn larger than life: a screen shows far less detail than an eye.
-    this.drone.scale.setScalar((d.spec.id === 'whoop' ? 0.45 : 1) * (mode === 'los' ? 1.7 : 1));
+    this.drone.scale.setScalar((d.spec.id === 'whoop' ? 0.45 : 1) * (mode === 'los' ? 2.2 : 1));
     this.drone.visible = mode !== 'fpv';
     for (const p of this.discs) (p.material as MeshBasicMaterial).opacity = d.power > 0.01 ? 0.25 + d.power * 0.2 : 0.08;
     this.lamp.visible = d.armed;
+    const small = d.spec.id === 'whoop' ? 0.5 : 1, help = this.guides && mode === 'chase' && !d.crashed;
+    this.level.visible = help; this.drop.visible = help && above > 0.25 && above < 60;
+    if (help) {
+      this.level.position.copy(d.pos); this.level.rotation.y = -rad(d.heading); this.level.scale.setScalar(small);
+      const [line, spot, dot] = this.drop.children; this.drop.position.set(d.pos.x, floor, d.pos.z);
+      line.position.y = above / 2; line.scale.set(small, above, small); spot.position.y = dot.position.y = 0.04; spot.scale.setScalar(small * (1 + above * 0.05)); dot.scale.setScalar(small * (1 + above * 0.05));
+    }
     if (this.person) this.person.visible = mode !== 'los';
     const turning = !!this.look && mode !== 'fpv' && !d.onGround;
     this.nose.visible = this.aim.visible = turning;
     if (this.look && turning) {
       this.nose.position.copy(d.pos); this.aim.position.copy(d.pos);
+      this.nose.scale.setScalar(mode === 'chase' ? 0.6 : 1); this.aim.scale.setScalar(mode === 'chase' ? 0.6 : 1);
       this.nose.rotation.y = -rad(d.heading); this.aim.rotation.y = Math.atan2(d.pos.x - this.look.at[0], d.pos.z - this.look.at[2]);
       (this.aim.children[0] as Mesh<BoxGeometry, MeshBasicMaterial>).material.color.set(this.look.color);
     }
@@ -409,10 +429,10 @@ export class View {
       cam.up.set(0, 1, 0); cam.lookAt(this.v);
       this.chaseReady = false;
     } else {
-      const back = headingVec(d.heading, this.v).multiplyScalar(-2.6); back.y = 1;
-      const want = back.add(d.pos);
-      if (this.chaseReady) this.chase.lerp(want, Math.min(1, dt * 5)); else this.chase.copy(want);
-      this.chaseReady = true;
+      // Close enough to read the tilt. The camera swings round smoothly but never falls behind; with a load it stands back to show it.
+      const far = d.load ? 2.5 : (small < 1 ? 0.75 : 1.25) + Math.min(0.6, d.speed * 0.03), k = this.chaseReady ? Math.min(1, dt * 5) : 1;
+      this.swing += (((d.heading - this.swing + 540) % 360 + 360) % 360 - 180) * k; this.back += (far - this.back) * k; this.chaseReady = true;
+      headingVec(this.swing, this.chase).multiplyScalar(-this.back).setY(this.back * 0.5).add(d.pos);
       cam.position.copy(this.chase);
       if (this.obstacles.length) {
         this.sight.set(d.pos, this.v.subVectors(this.chase, d.pos).normalize());
@@ -427,7 +447,7 @@ export class View {
           this.sight.at(0.001, cam.position);
         }
       }
-      cam.up.set(0, 1, 0); cam.lookAt(d.pos); f = 70;
+      cam.up.set(0, 1, 0); cam.lookAt(this.v.copy(d.pos).setY(d.pos.y + (d.load ? -0.45 : 0.1 * far))); f = 66;
     }
     if (Math.abs(cam.fov - f) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); }
     this.sky.position.copy(cam.position);

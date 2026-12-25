@@ -135,6 +135,7 @@ details summary { cursor: pointer; font-weight: 600; padding: 8px 0; } .launch .
 .osd-warn { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); font: 700 20px var(--mono); color: #fffaf0; text-shadow: 0 0 5px #0c1411, 0 0 2px #0c1411; text-align: center; width: 90%; }
 .views { position: fixed; top: 76px; right: 24px; display: flex; border-radius: 6px; overflow: hidden; background: rgba(12, 20, 17, .62); }
 .views button { background: none; border: 0; color: #fffaf0; padding: 0 12px; min-height: 40px; font-weight: 600; font-size: 14.5px; }
+.keys { display: inline-block; margin: 0 14px 6px 0; }
 .views .menu { border-left: 1px solid rgba(255, 250, 240, .35); }
 .views button:hover { background: rgba(255, 250, 240, .18); } .views button[aria-pressed=true] { background: var(--paper); color: var(--ink); }
 .task { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 300px)); background: var(--paper); border-radius: 8px; padding: 12px 18px 14px; box-shadow: 0 6px 24px rgba(12, 20, 17, .35); }
@@ -205,7 +206,7 @@ details summary { cursor: pointer; font-weight: 600; padding: 8px 0; } .launch .
   .tools { border-left: 0; border-top: 1px solid var(--line); padding: 8px 10px 10px; grid-template-columns: 1fr 1fr; gap: 6px 12px; } .tools > p, .tools > .row, .tool.pick, .tools > .btn { grid-column: 1 / -1; } .tools .hint { font-size: 13.5px; }
   .tool { grid-template-columns: 44px 1fr 44px; } .tool > span { grid-column: 1 / -1; font-size: 13.5px; color: var(--muted); margin-bottom: -4px; } .tool b { font-size: 14px; }
 }
-@media (max-width: 430px) { .maps { grid-template-columns: 1fr; } }
+@media (max-width: 430px) { .tabs { gap: 14px; margin-right: -16px; padding-right: 16px; -webkit-mask-image: linear-gradient(to left, transparent, #000 44px); mask-image: linear-gradient(to left, transparent, #000 44px); } .tabs button { font-size: 16px; } .maps { grid-template-columns: 1fr; } }
 @media (max-height: 480px) {
   .panel { width: 100%; } .bar { padding: 8px calc(20px + env(safe-area-inset-right)) 0 calc(20px + env(safe-area-inset-left)); } .bar h1 { font-size: 21px; padding-bottom: 6px; width: auto; }
   .scroll { padding: 16px calc(20px + env(safe-area-inset-right)) 28px calc(20px + env(safe-area-inset-left)); } .next h2 { font-size: 34px; }

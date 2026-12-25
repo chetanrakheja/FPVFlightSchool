@@ -28,7 +28,7 @@ import { bestLap, countDay, countTrick, today, recordLap, recordTricks, seconds 
 import { GhostDrone } from './render/ghost';
 import { MissionView } from './render/mission';
 import { View, type ViewMode } from './render/scene';
-import { Drone, DRONES, holdThrottle, STEP, type FlightMode } from './sim/drone';
+import { Drone, DRONES, holdThrottle, liftThrottle, STEP, type FlightMode } from './sim/drone';
 import { getMap, MAP_IDS, type MapId } from './sim/maps';
 import { DemoPilot } from './sim/pilot';
 import { RATE_PRESETS } from './sim/rates';
@@ -83,6 +83,7 @@ function applySettings() { drone.rates = structuredClone(RATE_PRESETS[store.sett
 
 function openMenu(t: Tab = tab, draw = true) {
   if (session?.kind === 'free' && session.mates) { friends.landed(); endFriends(); }
+  if (tab !== t) ui.querySelector('.scroll')?.scrollTo(0, 0);
   tab = t; paused = false; document.body.classList.remove('flying', 'crashed', 'quiz', 'carry'); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); hud.clear();
   if (session?.kind !== 'menu') {
     // Behind the menu, the demo pilot flies a figure of eight.
@@ -151,6 +152,8 @@ function onFree(e: FreeEvent) {
 }
 
 function beginFlight() {
+  // The sticks still hold what the menu's flying drone needed.
+  Object.assign(input.sticks, { roll: 0, pitch: 0, yaw: 0, throttle: 0 });
   paused = false; message = ''; clock = 0; messageUntil = 0;
   mission.clear();
   document.body.classList.add('flying'); document.body.classList.remove('quiz', 'carry'); (document.activeElement as HTMLElement)?.blur();
@@ -216,7 +219,9 @@ function pause(why = 'Paused') {
       !(s.kind === 'free' && s.mates) && h('button', { class: 'btn', onclick: () => (s.kind === 'lesson' ? startLesson(s.lesson, !!s.demo) : s.again()) }, 'Start again'),
       h('button', { class: 'btn', onclick: () => (s.kind === 'lesson' ? openMenu(tabOf(s.lesson)) : s.back()) }, 'Leave')),
     s.kind === 'lesson' && !s.demo && !s.lesson.bench && h('p', { class: 'mt' }, 'Stuck? ', h('button', { class: 'link', onclick: () => startLesson(s.lesson, true) }, 'Watch the demo of this lesson')),
-    input.source !== 'touch' && h('p', { class: 'small muted mt' }, h('span', { class: 'key' }, 'R'), ' reset  ', h('span', { class: 'key' }, 'C'), ' camera  ', h('span', { class: 'key' }, 'E'), ' let go of a load  ', h('span', { class: 'key' }, 'M'), ' flight mode (free flight)'));
+    input.source !== 'touch' && h('p', { class: 'small muted mt' }, ([
+      ...(input.source === 'keyboard' ? [['Space', 'motors'], ['W', 'up'], ['S', 'down'], ['A', 'turn left'], ['D', 'turn right'], ['Arrows', 'move'], ['Shift', 'move faster']] : []), ['R', 'restart'], ['C', 'camera'],
+      ...(s.kind === 'lesson' ? (s.lesson.steps.some((x) => x.kind === 'drop') ? [['E', 'let go of the load']] : []) : [['M', 'flight mode']])] as string[][]).map(([k, what]) => h('span', { class: 'keys' }, h('span', { class: 'key' }, k), ` ${what}`))));
 }
 function resume() { paused = false; ui.querySelector('.modal')?.remove(); (document.activeElement as HTMLElement)?.blur(); }
 function showModal(...kids: (Node | string | false | null | undefined)[]) {
@@ -395,6 +400,7 @@ function lessonsPage() {
     h('section', { class: 'next' }, h('p', { class: 'muted' }, done ? `${done} of ${LESSONS.length} lessons done. Next:` : `${LESSONS.length} lessons, from first take-off to racing. Start with:`),
       h('h2', {}, next.title), h('p', {}, next.goal), h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => brief(next) }, 'Open lesson')),
       h('p', { class: 'more' }, 'Can you take off and hover already? Then try ', h('button', { class: 'link', onclick: () => openMenu('jobs') }, 'jobs and games'), ': deliveries, mapping, rescue, balloons.'),
+      !done && h('p', { class: 'more' }, 'FPV means first person view: you fly by the picture from the camera on the drone.'),
       done > 0 && h('p', { class: 'more' }, "Today's course: ", h('button', { class: 'link', onclick: () => { openMenu('race'); race.course(today()); } }, today().name), `, ${today().gates.length} gates against the clock.`)),
     ...modules(MODULES));
 }
@@ -467,6 +473,7 @@ function settingsPage() {
     field('Field of view', 'Wider feels faster.', range('fov', 70, 115, 5, (v) => `${v}°`)),
     field('Sound', '', range('volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`)),
     field('Ghost lap', 'In a race, your best lap flies with you as a see-through drone.', seg(s.ghost, onOff, (v) => (s.ghost = v))),
+    field('Flight guides', 'In the Behind view: a ring that stays level, an arrow at the nose, and a line to the ground. In Behind and Ground: a tilt gauge.', seg(s.guides, onOff, (v) => (s.guides = v))),
     field('Tips and stick hints', '', seg(s.hints, onOff, (v) => (s.hints = v))),
     field('Battery runs down', 'In free flight.', seg(s.battery, onOff, (v) => (s.battery = v))),
     field('India height reminder', 'Warns above 120 m in free flight.', seg(s.rules, onOff, (v) => (s.rules = v))),
@@ -492,7 +499,7 @@ function draw() { view.render(); const b = downBox(); if (b) mission.lookDown(vi
 function frame(now: number) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
-  input.poll(dt, { hover: holdThrottle(drone), onGround: drone.onGround, armed: drone.armed, playing: flying() });
+  input.poll(dt, { hover: holdThrottle(drone), onGround: drone.onGround, armed: drone.armed, playing: flying(), lift: drone.mode === 'angle' && !(session.kind === 'lesson' && session.lesson.bench) ? (y) => liftThrottle(drone, y) : undefined });
   document.body.classList.toggle('touch', input.source === 'touch');
   if (session.kind === 'lesson') {
     const r = session.runner, sprung = session.demo ? false : input.source !== 'controller' || !!input.map?.sprung;
@@ -517,6 +524,7 @@ function frame(now: number) {
   const tilt = session.kind === 'lesson' ? session.lesson.tilt : store.settings.tilt, mode = menu ? 'chase' : camera;
   const shift = menu && innerWidth > 900 ? 360 : 0;
   if (shift) view.camera.setViewOffset(innerWidth, innerHeight, -shift, 0, innerWidth, innerHeight); else if (view.camera.view) view.camera.clearViewOffset();
+  view.guides = store.settings.guides && !menu;
   view.update(drone, mode, (session.kind === 'lesson' && session.lesson.eye) || map.pilot, tilt, store.settings.fov, dt, world.heightAt(drone.pos.x, drone.pos.z));
   showGhost();
   if (session.kind === 'free' && session.mates) { const m = session.mates; m.send(now, drone.pos, drone.q, drone.crashed); m.draw(now, view.camera); m.text(now, drone.armed, input.source === 'keyboard' ? 'Press Space to start the motors now.' : input.source === 'touch' ? 'Tap Start motors now.' : speak('{Arm} now.', hands())); }
@@ -581,7 +589,7 @@ function drawHud(heightAt: (x: number, z: number) => number, tilt: number) {
   const quiz = session.kind === 'lesson' && session.runner.step.kind === 'quiz';
   if (input.source === 'touch') { showTouchHint(hint); if (session.kind === 'lesson' && session.demo) showDemoSticks(sticks); }
   if (quiz) return hud.clear();
-  hud.draw({ down: downBox(), plan, focus, map: goal && !drone.onGround ? { right: -gx * f.z + gz * f.x, ahead: gx * f.x + gz * f.z, r: goal.r, up: goal.at[1] - p.y, tall: goal.tall, ok: session.kind === 'lesson' && session.runner.ok } : null, touch: input.source === 'touch', drone, sticks, hint, stickMode: store.settings.stickMode, fpv: camera === 'fpv', tilt, fov: store.settings.fov, target: at && t ? { ...t, quiet, label: name ?? look?.name, color: look?.color, dist: Math.hypot(at[0] - p.x, at[1] - p.y, at[2] - p.z) } : null, agl, time, extra, warn, home: session.kind === 'free' ? Math.hypot(p.x - session.fly.map.start.at[0], p.z - session.fly.map.start.at[2]) : Math.hypot(p.x, p.z) });
+  hud.draw({ down: downBox(), plan, focus, map: goal && !drone.onGround ? { right: -gx * f.z + gz * f.x, ahead: gx * f.x + gz * f.z, r: goal.r, up: goal.at[1] - p.y, tall: goal.tall, ok: session.kind === 'lesson' && session.runner.ok } : null, touch: input.source === 'touch', drone, sticks, hint, stickMode: store.settings.stickMode, fpv: camera === 'fpv', gauge: camera !== 'fpv' && store.settings.guides, tilt, fov: store.settings.fov, target: at && t ? { ...t, quiet, label: name ?? look?.name, color: look?.color, dist: Math.hypot(at[0] - p.x, at[1] - p.y, at[2] - p.z) } : null, agl, time, extra, warn, home: session.kind === 'free' ? Math.hypot(p.x - session.fly.map.start.at[0], p.z - session.fly.map.start.at[2]) : Math.hypot(p.x, p.z) });
 }
 
 // Window for the browser tests. `skip` lets the demo pilot fly some seconds of the current lesson at once.

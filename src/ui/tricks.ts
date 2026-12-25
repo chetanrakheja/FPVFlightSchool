@@ -13,6 +13,7 @@ export function tricksPage(host: TrickHost) {
     h('p', {}, h('strong', {}, done ? `${done} of ${TRICKS.length} tricks done. ` : 'No tricks yet. '), best ? `Best score: ${best} (${of.map((id) => trick(id)?.name).filter(Boolean).join(' + ')}).` : ''),
     h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => host.fly(mode) }, `Fly in ${mode === 'acro' ? 'Acro' : 'Horizon'} mode`), h('button', { class: 'btn', onclick: () => host.back() }, 'Back')),
     h('p', { class: 'small muted mt' }, 'Self-level mode stops the drone from turning over. Horizon mode levels itself too, but flips when you push the stick all the way. Acro is best once you can fly it.'),
+    h('p', { class: 'small muted' }, 'Yaw turns the nose, roll tips sideways, pitch tips forward or back. Keyboard: yaw A and D, roll Left and Right arrow, pitch Up and Down arrow, throttle W and S. Hold Shift for the full stick.'),
     h('h3', {}, 'How points work'),
     h('ul', { class: 'watch' }, h('li', {}, `Start another trick within ${JOIN} seconds and they join together.`), h('li', {}, 'Joined tricks: add up the points, then multiply by the number of different tricks. Roll (100) and back flip (100) make 200 x 2 = 400.'), h('li', {}, `The score is safe after ${JOIN} seconds without a new trick. Crash before that and you lose it.`)),
     h('h3', {}, 'All tricks'),
