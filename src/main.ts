@@ -284,7 +284,9 @@ function renderFlight() {
   const s = session, r = s.runner;
   const step = h('span'), left = h('span'), text = h('div', { class: 'do' }), coach = h('div', { class: 'coach', 'aria-live': 'polite' }), tip = h('div', { class: 'tip small' }), data = h('div', { class: 'data' }), bar = h('i'), prog = h('div', { class: 'progress' }, bar), answers = h('div', { class: 'answers' });
   const help = h('button', { class: 'help', onclick: () => startLesson(s.lesson, true) }, 'Stuck? Watch the demo');
-  const task = h('div', { class: 'task' }, h('div', { class: 'step' }, step, left), text, coach, tip, data, prog, answers, help);
+  // On a phone the whole text shows for a moment, then only the coaching stays. A tap brings the text back.
+  let openUntil = 0, stepShown = -1;
+  const task = h('div', { class: 'task', onclick: (e: Event) => { if ((e.target as HTMLElement).tagName !== 'BUTTON') openUntil = task.classList.contains('mini') ? clock + 8 : 0; } }, h('div', { class: 'step' }, step, left), text, coach, tip, data, prog, answers, help);
   ui.append(task);
   if (s.demo) ui.append(h('div', { class: 'demo-tag' }, 'Demo', h('button', { class: 'btn', onclick: () => startLesson(s.lesson) }, 'Fly it myself'), h('button', { class: 'btn only-touch viewbtn', onclick: () => input.onAction('camera') }, 'View'), h('button', { class: 'btn only-touch', onclick: () => pause() }, 'Menu')));
   showView();
@@ -303,7 +305,9 @@ function renderFlight() {
     }
     set(coach, drone.freeze > 0 ? `Get ready${who.radio && who.source === 'controller' ? ': throttle a little below the middle' : ''}. ${Math.ceil(drone.freeze)}` : r.time < r.noticeUntil && r.notice ? r.notice : store.settings.hints || drone.onGround ? speak(r.coach, who) : '');
     // Green means carry on, orange means do something.
-    coach.classList.toggle('good', /^(Good|Hooked|Climbing\. Good)/.test(r.coach) || (r.ok && !/\{[tpyr][+-]\}/i.test(r.coach))); set(data, r.job?.status ?? ''); data.style.display = r.job?.status ? '' : 'none';
+    if (stepShown !== r.index) { stepShown = r.index; openUntil = clock + 6; }
+    const mini = who.source === 'touch' && st.kind !== 'quiz' && !st.alarm && clock > openUntil; task.classList.toggle('mini', mini); task.classList.toggle('silent', !coach.textContent);
+    coach.classList.toggle('good', /^(Good|Hooked|Climbing\. Good)/.test(r.coach) || (r.ok && !/\{[tpyr][+-]\}/i.test(r.coach))); set(data, mini ? (r.job?.status ?? '').split('   ').slice(0, 2).join('   ') : r.job?.status ?? ''); data.style.display = r.job?.status ? '' : 'none';
     // Offer a demonstration to somebody who has been trying the same thing for a while.
     help.style.display = !s.demo && !s.lesson.bench && st.kind !== 'quiz' && (r.crashes + r.retries >= 3 || r.stepTime > (r.job ? s.lesson.par : 45)) ? '' : 'none';
     set(left, st.alarm ? `${st.alarm}${r.timeLeft === null ? '' : `  ${Math.ceil(r.timeLeft)} s`}` : r.timeLeft === null ? '' : `${Math.ceil(r.timeLeft)} s`);
@@ -494,7 +498,7 @@ function keepUp(now: number, dt: number) {
   if (now - slowSince > 3000) { slowSince = now; average = 1 / 60; view.easeOff(); }
 }
 /** With a load, FPV pilots also need to see what is under the drone. */
-const downBox = () => (session.kind === 'lesson' && camera === 'fpv' && !drone.crashed && ['pickup', 'drop'].includes(session.runner.step.kind) ? sideBox(input.source === 'touch') : null);
+const downBox = () => (session.kind === 'lesson' && camera === 'fpv' && !drone.crashed && ['pickup', 'drop'].includes(session.runner.step.kind) && sideBox(input.source === 'touch').w >= 44 ? sideBox(input.source === 'touch') : null);
 function draw() { view.render(); const b = downBox(); if (b) mission.lookDown(view.renderer, view.scene, drone, b); }
 function frame(now: number) {
   requestAnimationFrame(frame);

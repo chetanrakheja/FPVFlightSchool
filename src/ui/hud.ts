@@ -140,7 +140,7 @@ export class Hud {
   private readonly cellsCanvas = document.createElement('canvas'); private drawn: { id: object | null; version: number } = { id: null, version: -1 };
   private plot(p: NonNullable<HudState['plan']>, d: Drone, touch: boolean, W: number, H: number) {
     const c = this.c, a = p.area, w = a.x1 - a.x0, h = a.z1 - a.z0, { x, y, w: size } = sideBox(touch, W, H), k = (size - 10) / Math.max(w, h);
-    if (k <= 0) return;
+    if (size < 44) return;
     const X = (v: number) => x + 5 + (v - a.x0) * k, Y = (v: number) => y + 5 + (v - a.z0) * k;
     c.fillStyle = INK; c.beginPath(); c.roundRect(x, y, w * k + 10, h * k + 10, 6); c.fill();
     if (p.good && p.some) {

@@ -344,6 +344,13 @@ const tests = {
     await fly(-15, -13); await p.locator('.osd-warn', { hasText: 'red side' }).waitFor(); assert.equal((await state(p)).race.gate, 0);
     await fly(-13, -15); assert.equal((await state(p)).race.gate, 1);
   },
+  async 'Small phone: the instructions shrink by themselves, and a tap brings them back'() {
+    for (const viewport of [{ width: 568, height: 320 }, { width: 360, height: 640 }]) {
+      const p = await page({ viewport, hasTouch: true, isMobile: true }); await openJob(p, 'Map a field'); await p.waitForTimeout(100); await p.evaluate(() => window.__fpv.skip(4)); const card = p.locator('.task'), part = async () => (await card.boundingBox()).height / viewport.height;
+      await card.locator('.do').waitFor(); assert.ok(await part() < 0.42, `full card ${await part()}`); await p.locator('.task.mini').waitFor(); assert.ok(await part() < 0.2, `small card ${await part()}`); assert.equal(await card.locator('.do').isVisible(), false);
+      await card.tap(); await card.locator('.do').waitFor(); assert.deepEqual(await overlaps(p), []);
+    }
+  },
   async 'Every map opens in free flight'() {
     const p = await page();
     for (const m of ['School ground', 'Race track', 'Unfinished building', 'Mountain valley', 'Farm', 'Village', 'Power station', 'Warehouse', 'House and garden', 'Earthquake zone', 'Fairground']) { await p.getByRole('button', { name: 'Free flight', exact: true }).click(); await p.locator('.map', { has: p.locator('b', { hasText: new RegExp(`^${m}$`) }) }).click(); await p.getByRole('button', { name: 'Fly', exact: true }).click(); await p.waitForTimeout(60); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave' }).click(); }
