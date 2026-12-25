@@ -364,7 +364,7 @@ function shell(...kids: (Node | string | false | null | undefined)[]) {
 function statusBar() {
   const p = input.pad, ok = p && input.sure;
   return h('div', { class: `status ${ok ? 'ok' : p ? 'ask' : ''}` }, h('span', { class: 'dot' }),
-    p ? (ok ? `${input.name} is ready.` : `${input.name} found. Run the setup once.`) : touchDevice ? 'Touch sticks are ready.' : 'No controller yet. Plug it in and move a stick, or use the keyboard.',
+    p ? (ok ? `${input.name} is ready.` : `${input.name} found. Run the setup once.`) : touchDevice ? 'Touch sticks are ready.' : 'No controller yet. Plug it in and push a stick all the way, or use the keyboard.',
     h('button', { onclick: () => openMenu('controller') }, ok ? 'Check sticks' : p ? 'Set up' : 'Connect'));
 }
 function renderMenu() {

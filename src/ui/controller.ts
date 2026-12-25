@@ -33,7 +33,7 @@ export class ControllerPage {
   private noPad() {
     return [
       h('h2', {}, 'Connect your controller'),
-      h('p', {}, 'Nothing found yet. Browsers hide a controller until you use it, so plug it in and ', h('strong', {}, 'move a stick'), '.'),
+      h('p', {}, 'Nothing found yet. Browsers hide a controller until you use it, so plug it in and ', h('strong', {}, 'push a stick all the way to one side'), '.'),
       h('h3', {}, 'RadioMaster and other EdgeTX radios'),
       h('ol', { class: 'how' },
         h('li', {}, 'Turn the radio on and choose any model. The internal RF module can stay off.'),
