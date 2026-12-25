@@ -135,6 +135,7 @@ details summary { cursor: pointer; font-weight: 600; padding: 8px 0; } .launch .
 .osd-warn { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); font: 700 20px var(--mono); color: #fffaf0; text-shadow: 0 0 5px #0c1411, 0 0 2px #0c1411; text-align: center; width: 90%; }
 .views { position: fixed; top: 76px; right: 24px; display: flex; border-radius: 6px; overflow: hidden; background: rgba(12, 20, 17, .62); }
 .views button { background: none; border: 0; color: #fffaf0; padding: 0 12px; min-height: 40px; font-weight: 600; font-size: 14.5px; }
+.views .menu { border-left: 1px solid rgba(255, 250, 240, .35); }
 .views button:hover { background: rgba(255, 250, 240, .18); } .views button[aria-pressed=true] { background: var(--paper); color: var(--ink); }
 .task { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 300px)); background: var(--paper); border-radius: 8px; padding: 12px 18px 14px; box-shadow: 0 6px 24px rgba(12, 20, 17, .35); }
 .task .step { font: 400 13px var(--mono); color: var(--muted); display: flex; justify-content: space-between; gap: 12px; }

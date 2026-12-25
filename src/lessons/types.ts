@@ -89,6 +89,8 @@ export interface Lesson {
   wind?: { x: number; z: number; gust: number };
   zones?: Zone[];
   ceiling?: number;
+  /** One flight from start to end: after a crash it begins again, with a new clock. Other lessons go on from the last safe place. */
+  whole?: boolean;
   /** Matching exercise in the DGCA rotorcraft syllabus, when there is one. */
   dgca?: string;
   steps: Step[];

@@ -31,7 +31,8 @@ function phrase(token: string, h: Hands): string {
 }
 
 /** Replace {t+} {y-} {arm} ... with words for these hands. A capital first letter, {T+}, starts a sentence. */
-export const speak = (text: string, h: Hands) => text.replace(/\{([a-zA-Z]+[+-]?)\}/g, (_, t: string) => {
-  const s = phrase(t[0].toLowerCase() + t.slice(1), h);
+export const speak = (text: string, h: Hands) => text.replace(/\{([a-zA-Z]+[+-]?)\}( slowly| gently)?/g, (_, t: string, how = '') => {
+  // A key is down or up. Several short taps are the gentle way.
+  const w = phrase(t[0].toLowerCase() + t.slice(1), h), s = how && h.source === 'keyboard' ? `${w.replace(/^hold/, 'tap')} a few times` : w + how;
   return t[0] === t[0].toUpperCase() ? s[0].toUpperCase() + s.slice(1) : s;
 });

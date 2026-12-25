@@ -193,11 +193,11 @@ function finishLesson() {
   if (demo) return showModal(h('h2', {}, 'Your turn'), h('p', {}, 'That is one way to fly it. It does not need to look the same when you do it.'), h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => startLesson(lesson) }, 'Fly it myself'), h('button', { class: 'btn', onclick: () => startLesson(lesson, true) }, 'Show me again')));
   store.stars[lesson.id] = Math.max(store.stars[lesson.id] ?? 0, r.stars);
   store.best[lesson.id] = Math.min(store.best[lesson.id] ?? Infinity, r.time); save();
-  const clean = r.crashes + r.retries === 0, all = listOf(lesson), next = all[all.indexOf(lesson) + 1];
+  const clean = r.slips === 0, all = listOf(lesson), next = all[all.indexOf(lesson) + 1];
   const line = (ok: boolean, a: string, b: string) => h('li', { class: ok ? '' : 'no' }, h('span', {}, `${ok ? '★' : '☆'} ${a}`), h('span', {}, b));
   showModal(
     h('h2', {}, lesson.title), starRow(r.stars),
-    h('ul', { class: 'checks' }, line(true, 'Finished', ''), line(clean, 'No crash or restart', clean ? '' : `${r.crashes + r.retries}`), line(r.time <= lesson.par, `Under ${lesson.par} seconds`, `${r.time.toFixed(0)} s`)),
+    h('ul', { class: 'checks' }, line(true, 'Finished', ''), line(clean, 'No crash or restart', clean ? '' : `${r.slips}`), line(r.time <= lesson.par, `Under ${lesson.par} seconds`, `${r.time.toFixed(0)} s`)),
     h('div', { class: 'row' },
       next && h('button', { class: 'btn go', onclick: () => brief(next) }, `Next: ${next.title}`),
       h('button', { class: 'btn', onclick: () => startLesson(lesson) }, 'Fly it again'), h('button', { class: 'btn', onclick: () => openMenu(tabOf(lesson)) }, isJob(lesson) ? 'All jobs and games' : 'All lessons')));
@@ -231,7 +231,7 @@ input.onAction = (a: Action) => {
   if (!flying()) return;
   if (a === 'camera') return setCamera(camera === 'fpv' ? 'chase' : camera === 'chase' ? 'los' : 'fpv');
   if (session.kind === 'lesson' && session.demo) return;
-  if (a === 'reset') { if (session.kind === 'lesson') session.runner.respawn(); else if (session.kind === 'free') session.fly.reset(); }
+  if (a === 'reset') { if (session.kind === 'lesson') session.runner.again(); else if (session.kind === 'free') session.fly.reset(); }
   if (a === 'release' && session.kind === 'lesson') {
     if (session.runner.step.kind === 'drop') session.runner.release(); else if (session.runner.carrying) say('The hook is locked until you reach the target', 1.8);
   }
@@ -252,7 +252,7 @@ function setCamera(v: ViewMode) {
   if (session.kind !== 'lesson' || session.lesson.view !== 'los') { store.settings.view = v; save(); }
   showView();
 }
-const showView = () => { ui.querySelectorAll('.viewbtn').forEach((t) => { t.textContent = `View: ${VIEWS.find(([v]) => v === camera)![1]}`; }); ui.querySelectorAll('.views button').forEach((b, i) => b.setAttribute('aria-pressed', String(VIEWS[i][0] === camera))); };
+const showView = () => { ui.querySelectorAll('.viewbtn').forEach((t) => { t.textContent = `View: ${VIEWS.find(([v]) => v === camera)![1]}`; }); ui.querySelectorAll('.views button:not(.menu)').forEach((b, i) => b.setAttribute('aria-pressed', String(VIEWS[i][0] === camera))); };
 function setMode(m: FlightMode) { if (drone.mode === m) return; drone.mode = m; store.free.mode = m; save(); say(`${m[0].toUpperCase()}${m.slice(1)} mode`, 1.4); }
 input.onLost = () => { if (flying()) pause('Controller lost'); };
 input.onFound = () => { document.body.classList.remove('touch'); if (session?.kind === 'menu') renderMenu(); };
@@ -271,7 +271,7 @@ let live: (() => void) | null = null, flyBar: FlyBar | null = null;
 function renderFlight() {
   document.body.classList.toggle('demo', session.kind === 'lesson' && !!session.demo); document.body.classList.toggle('bench', session.kind === 'lesson' && !!session.lesson.bench);
   ui.replaceChildren(h('div', { class: 'static' }), touchPads(), h('div', { class: 'views', role: 'group', 'aria-label': 'Camera view' },
-    VIEWS.map(([v, name]) => h('button', { title: 'C changes the view', onclick: (e: Event) => { setCamera(v); (e.currentTarget as HTMLElement).blur(); } }, name))));
+    VIEWS.map(([v, name]) => h('button', { title: 'C changes the view', onclick: (e: Event) => { setCamera(v); (e.currentTarget as HTMLElement).blur(); } }, name)), h('button', { class: 'menu', title: 'Esc opens the menu', onclick: () => pause() }, 'Menu')));
   showView();
   live = flyBar = null;
   if (session.kind === 'free') { const m = session.mates, l = session.fly.laps, b = (flyBar = new FlyBar(session.fly, m && l ? () => ({ lap: Math.max(1, Math.ceil(m.room.passes / l.gates.length)), laps: m.room.plan.laps, done: m.done }) : undefined)); ui.append(b.root); if (m) ui.append(m.list, m.count); live = () => b.update(clock); }
@@ -421,7 +421,7 @@ function brief(l: Lesson) {
     touchDevice && !input.pad && h('p', { class: 'small muted turn-phone' }, 'Turn your phone sideways for a wider view.'),
     h('div', { class: 'row mt' }, h('button', { class: 'btn go', onclick: () => startLesson(l) }, 'Start'), !['sticks', 'preflight'].includes(l.id) && h('button', { class: 'btn', onclick: () => startLesson(l, true) }, 'Show me first'), h('button', { class: 'btn', onclick: () => openMenu(tabOf(l)) }, 'Back')),
     before && !store.stars[before.id] && h('p', { class: 'small mt' }, 'It helps to do this first: ', h('button', { class: 'link', onclick: () => brief(before) }, before.title)),
-    h('p', { class: 'small muted mt' }, `Three stars: finish, no crash or restart, under ${l.par} seconds.${best ? ` Your best: ${best.toFixed(0)} s.` : ''}`),
+    h('p', { class: 'small muted mt' }, `Three stars: finish, no crash or restart, under ${l.par} seconds.${l.whole ? ' This is one flight: after a crash it starts again from the beginning.' : ''}${best ? ` Your best: ${best.toFixed(0)} s.` : ''}`),
     l.dgca && h('p', { class: 'small muted' }, `Similar to DGCA syllabus exercise ${l.dgca}.`));
 }
 

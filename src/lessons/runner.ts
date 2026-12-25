@@ -91,6 +91,8 @@ export class LessonRunner {
   private readonly benchPose = { x: 0, y: 0, z: 0 };
   private crashAt = 0;
   private touched = false;
+  /** Crashes and restarts before this try began. */
+  private before = 0;
   private lastStart: Spawn;
 
   constructor(readonly lesson: Lesson, readonly drone: Drone, private emit: (e: RunnerEvent) => void = () => {}) {
@@ -108,7 +110,9 @@ export class LessonRunner {
   }
 
   get step(): Step { return this.lesson.steps[Math.min(this.index, this.lesson.steps.length - 1)]; }
-  get stars() { return !this.done ? 0 : 1 + (this.crashes + this.retries === 0 ? 1 : 0) + (this.time <= this.lesson.par ? 1 : 0); }
+  /** Crashes and restarts in this try. */
+  get slips() { return this.crashes + this.retries - this.before; }
+  get stars() { return !this.done ? 0 : 1 + (this.slips === 0 ? 1 : 0) + (this.time <= this.lesson.par ? 1 : 0); }
   get timeLeft() { return this.step.limit ? Math.max(0, this.step.limit - this.stepTime) : null; }
 
   private enter() {
@@ -136,6 +140,16 @@ export class LessonRunner {
     if (this.index >= this.lesson.steps.length) { this.done = true; this.emit('done'); return; }
     this.enter();
     this.emit('step');
+  }
+
+  /** After a crash, or when the pilot asks: from the beginning if the lesson is one flight, otherwise from the last safe place. */
+  again() {
+    if (!this.lesson.whole) return this.respawn();
+    const map = this.world.map.start;
+    this.index = 0; this.time = 0; this.crashAt = 0; this.before = this.crashes + this.retries;
+    this.carrying = this.load = this.drone.load = null; this.placed.length = 0;
+    this.lastStart = this.lesson.steps[0].start ?? { at: map.at, heading: map.heading };
+    this.drone.spawn(this.lastStart, this.world); this.enter(); this.say('From the start again. The clock is back to zero.');
   }
 
   /** Put the drone back at the last safe place. */
@@ -213,7 +227,7 @@ export class LessonRunner {
 
     if (d.crashed) {
       if (!this.crashAt) { this.crashAt = this.time; this.crashes++; this.emit('crash'); }
-      if (this.time - this.crashAt > 1.6) this.respawn();
+      if (this.time - this.crashAt > 1.6) this.again();
       return;
     }
     if (s.limit && this.stepTime > s.limit) return this.retry('Out of time. Try again.');

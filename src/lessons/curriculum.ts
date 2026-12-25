@@ -15,7 +15,7 @@ function circle(cx: number, cz: number, r: number, n: number, dir: 1 | -1, from:
 const HOME: [number, number] = [0, 0];
 export const arm: Step = { kind: 'arm', text: '{Arm}.', tip: 'Pilots call this arming. The propellers spin, but the drone stays down.', hint: { throttle: 0 }, start: { at: [0, 0, 0], heading: 0 } };
 const land = (at = HOME, r = 2.5): Step => ({ kind: 'land', at, r, text: 'Land on the orange pad. When you are down, {disarm}.', tip: 'Sink slowly. Keep a little power until it touches the ground.' });
-export const takeoff = (y = 2.5): Step => ({ kind: 'hover', at: [0, y, 0], r: 3, tall: 1.2, hold: 2, text: `{T+} to take off. Stay inside the orange box, about ${y} m up, for 2 seconds.`, tip: 'Push gently until it lifts, then ease back to stop climbing.', hint: { throttle: 0.42 } });
+export const takeoff = (y = 2.5): Step => ({ kind: 'hover', at: [0, y, 0], r: 3, tall: 1.2, hold: 2, text: `{T+} to take off. Stay inside the orange box, about ${y} m up, for 2 seconds.`, tip: 'Go gently until it lifts. Then a little less, to stop climbing.', hint: { throttle: 0.42 } });
 const air = (y = 3, x = 0, z = 0, heading = 0) => ({ at: [x, y, z] as [number, number, number], heading, air: true });
 
 const RIGHT_BOX = [ring(-14, 4, -16, 0), ring(0, 4, -32, 90), ring(14, 4, -16, 180), ring(0, 4, -4, 270)];
@@ -173,7 +173,7 @@ export const MODULES: Module[] = [
           { kind: 'gates', start: air(4), gates: [ring(0, 4, -12, 0), ring(-8, 4, -25, 300), ring(-22, 4, -28, 250), ring(-30, 4, -16, 180)], text: 'Now to the left: {y-} and {r-} together, a little.', hint: { roll: -0.35, yaw: -0.35, pitch: 0.25, throttle: 0.48 }, pace: 5 }],
       }),
       L({
-        id: 'square', title: 'Square circuit', goal: 'One square to the right, one to the left.',
+        id: 'square', whole: true, title: 'Square circuit', goal: 'One square to the right, one to the left.',
         map: 'field', mode: 'angle', view: 'fpv', tilt: 10, par: 110, dgca: 'R1.S.8, R1.F.12',
         brief: ['Four straight legs with a tidy corner between each. Keep the same height and speed all the way round.', 'Most people have a favourite turning side. Practise the other one.'],
         steps: [
@@ -181,7 +181,7 @@ export const MODULES: Module[] = [
           { kind: 'gates', start: air(4, 14, -2), gates: LEFT_BOX, text: 'Now with left-hand turns.', pace: 5 }],
       }),
       L({
-        id: 'circle', title: 'Circles', goal: 'One steady circle each way.',
+        id: 'circle', whole: true, title: 'Circles', goal: 'One steady circle each way.',
         map: 'field', mode: 'angle', view: 'fpv', tilt: 10, par: 80, dgca: 'R1.F.13',
         brief: ['A circle is one turn that never ends. Find a stick position that works and make tiny changes to it.', 'If the circle grows, add yaw and roll. If it shrinks, relax them.'],
         steps: [
@@ -189,13 +189,13 @@ export const MODULES: Module[] = [
           { kind: 'gates', start: air(4, -4, -8, 90), gates: circle(0, -22, 13, 10, -1, 180, 4), text: 'Circle to the left.', hint: { roll: -0.3, yaw: -0.35, pitch: 0.25, throttle: 0.47 }, pace: 5 }],
       }),
       L({
-        id: 'eight', title: 'Figure of eight', goal: 'Join a right and a left circle.',
+        id: 'eight', whole: true, title: 'Figure of eight', goal: 'Join a right and a left circle.',
         map: 'field', mode: 'angle', view: 'fpv', tilt: 10, par: 70, dgca: 'R1.F.14',
         brief: ['The hard part is the middle, where one turn becomes the other. Level out for a moment at the crossing, look for the next ring, then roll the other way.'],
         steps: [{ kind: 'gates', start: air(4, 0, -10), gates: EIGHT, text: 'Fly the full figure of eight.', pace: 5 }],
       }),
       L({
-        id: 'spiral', title: 'Climbing and descending turns', goal: 'Spiral up to 14 m and back down.',
+        id: 'spiral', whole: true, title: 'Climbing and descending turns', goal: 'Spiral up to 14 m and back down.',
         map: 'field', mode: 'angle', view: 'fpv', tilt: 10, par: 90, dgca: 'R1.F.11',
         brief: ['Now throttle works at the same time as the turn. Set the turn first, then change height with throttle alone.', 'On the way down, keep moving forward. That keeps you out of your own dirty air.'],
         steps: [
@@ -228,13 +228,13 @@ export const MODULES: Module[] = [
           { kind: 'hover', at: [0, 5, -66], r: 6, tall: 3, hold: 2, text: 'Slow down and hold inside the box.', tip: 'Pull back to level, then a bit more to brake.' }],
       }),
       L({
-        id: 'acroturns', title: 'Acro: banked turns', goal: 'A figure of eight with no help.',
+        id: 'acroturns', whole: true, title: 'Acro: banked turns', goal: 'A figure of eight with no help.',
         map: 'field', mode: 'acro', view: 'fpv', tilt: 20, par: 80, dgca: 'R1.F.14',
         brief: ['Roll into the bank and centre the stick: the bank stays. Then yaw and a little pull bring the nose round. Roll back out the same amount.', 'Bank, turn, un-bank. Say it out loud.'],
         steps: [{ kind: 'gates', start: air(5, 0, -8), gates: EIGHT.map((g) => ({ ...g, w: 6.5, h: 5, at: [g.at[0], 5, g.at[2]] as [number, number, number] })), text: 'Fly the figure of eight in acro.', pace: 6 }],
       }),
       L({
-        id: 'gates', title: 'Real gates', goal: 'Six solid gates you can hit.',
+        id: 'gates', whole: true, title: 'Real gates', goal: 'Six solid gates you can hit.',
         map: 'field', mode: 'acro', view: 'fpv', tilt: 20, par: 60,
         brief: ['Line up early. A gate is easy when you arrive straight, and hard when you arrive turning.', 'Aim for the middle and look through the gate, not at the post. You fly where you look.'],
         steps: [{ kind: 'gates', start: air(2.5), gates: [gate(0, 1.8, -14, 0), gate(5, 1.8, -34, 25), gate(22, 2.5, -48, 80), gate(40, 1.8, -36, 160), gate(38, 1.8, -14, 200), gate(20, 1.8, 0, 270)], text: 'Fly all six gates in order.', pace: 6 }],
@@ -297,7 +297,7 @@ export const MODULES: Module[] = [
           { kind: 'trick', trick: 'powerloop', text: 'Pull back and loop up over the gate.', hint: { pitch: -0.7, throttle: 0.7 } }],
       }),
       L({
-        id: 'gaps', title: 'Building gaps', goal: 'Through three floors and down the shaft.',
+        id: 'gaps', whole: true, title: 'Building gaps', goal: 'Through three floors and down the shaft.',
         map: 'bando', mode: 'acro', view: 'fpv', tilt: 20, par: 75,
         brief: ['A new place and tight spaces. Slow is smooth: go in slowly, level and in the middle.', 'Indoors, small throttle movements matter most. Look at the exit, not the walls.'],
         steps: [{
@@ -307,7 +307,7 @@ export const MODULES: Module[] = [
         { kind: 'hover', start: { ...air(17, 0, BANDO.z) }, at: [0, 2, BANDO.z], r: 2.6, tall: 1.2, hold: 2, text: 'Now go down the shaft and stop near the ground floor.', tip: 'Straight down, slowly. Add power before you reach the bottom.' }],
       }),
       L({
-        id: 'racelap', title: 'Race lap', goal: 'One full lap of the ten-gate track.',
+        id: 'racelap', whole: true, title: 'Race lap', goal: 'One full lap of the ten-gate track.',
         map: 'race', mode: 'acro', view: 'fpv', tilt: 25, par: 60, time: 'dusk',
         brief: ['Fast laps come from smooth lines, not full throttle. Slow a little before a corner and leave it fast.', 'Then fly the same track in Free flight, where every lap is timed.'],
         steps: [{ kind: 'gates', start: air(2, 0, -4), gates: RACE_CIRCUIT, text: 'Ten gates. Go.', pace: 7 }],
@@ -326,7 +326,7 @@ export const MODULES: Module[] = [
           { kind: 'gates', start: air(4, -14, -2), gates: RIGHT_BOX, text: 'Fly the square. The lean changes on every leg.', pace: 5 }],
       }),
       L({
-        id: 'night', title: 'Night circuit', goal: 'Fly the square by lights alone.',
+        id: 'night', whole: true, title: 'Night circuit', goal: 'Fly the square by lights alone.',
         map: 'field', mode: 'angle', view: 'fpv', tilt: 10, par: 70, time: 'night', dgca: 'R1.S.10',
         brief: ['At night you lose the horizon and the feeling of speed. Trust the artificial horizon and the height reading on the screen.', 'Fly slower than you think you need to.'],
         steps: [{ kind: 'gates', start: air(4, -14, -2), gates: RIGHT_BOX, text: 'Fly the lit square.', pace: 4.5 }, { kind: 'hover', at: [0, 3, -4], r: 3.5, tall: 1.6, hold: 2, text: 'Stop inside the lit box.' }],
@@ -357,7 +357,7 @@ export const MODULES: Module[] = [
         steps: [arm, takeoff(3), { kind: 'land', at: [0, -66], r: 4, text: 'Fly round the coloured zones, land on the far pad, then {disarm}.', pace: 5 }],
       }),
       L({
-        id: 'check', title: 'Practice skill check', goal: 'One clean flight with everything in it.',
+        id: 'check', whole: true, title: 'Practice skill check', goal: 'One clean flight with everything in it.',
         map: 'field', mode: 'angle', view: 'fpv', tilt: 10, par: 170, dgca: 'R1.S.T (practice only)',
         brief: ['Take off, hover, a square, a figure of eight, and a landing. Try to finish with no crash.', 'We built this from the exercise list in the DGCA syllabus. It is practice, not an official test. Hours here do not count: only a DGCA-authorised training organisation can certify you.'],
         steps: [arm, takeoff(3),

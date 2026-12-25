@@ -13,7 +13,7 @@ export function flyLesson(lesson: Lesson, rates: keyof typeof RATE_PRESETS = 'ge
   const run: LessonRunner = new LessonRunner(lesson, drone, (e) =>
     log.push(`${run?.time.toFixed(1)}s ${e} step=${run?.index} gate=${run?.gateIndex} at=${drone.pos.toArray().map((v) => v.toFixed(1))} v=${drone.speed.toFixed(1)}`));
   const pilot = new DemoPilot();
-  while (!run.done && run.time < maxSeconds) {
+  while (!run.done && run.time < maxSeconds && run.crashes < 9) {
     const s = pilot.fly(run, STEP);
     if (pilot.wantArm === true && !drone.armed) drone.arm(s.throttle);
     if (pilot.wantArm === false) drone.disarm();
@@ -42,7 +42,7 @@ export function novice(lesson: Lesson, seed: number, seconds = 150) {
   const d = new Drone(), run = new LessonRunner(lesson, d); run.restThrottle = 0.4; run.reach = 0.6;
   const s: Sticks = { roll: 0, pitch: 0, yaw: 0, throttle: 0 }, said = new Set<string>();
   let push = 0, wait = 0;
-  while (!run.done && run.time < seconds) {
+  while (!run.done && run.time < seconds && run.crashes < 9) {
     if ((wait -= STEP) <= 0) {
       wait = 0.25;
       const st = run.step, line = st.kind === 'stick' || st.kind === 'arm' ? st.text : run.coach;

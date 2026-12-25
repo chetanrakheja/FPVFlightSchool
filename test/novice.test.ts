@@ -29,7 +29,7 @@ describe('words match what the pilot is holding', () => {
     expect(speak('{T+}.', hands({}))).toBe('Push the left stick up.'); expect(speak('{T+}.', hands({ mode: 1 }))).toBe('Push the right stick up.');
     expect(speak('{p+}', hands({}))).toBe('push the right stick up'); expect(speak('{p+}', hands({ mode: 1 }))).toBe('push the left stick up');
     for (const mode of [1, 2] as const) { expect(speak('{y-}', hands({ mode }))).toBe('push the left stick left'); expect(speak('{r+}', hands({ mode }))).toBe('push the right stick right'); }
-    expect(speak('{T+}', hands({ source: 'keyboard' }))).toBe('Hold W'); expect(speak('{Arm}', hands({ source: 'touch' }))).toBe('Tap Start motors');
+    expect(speak('{T+}', hands({ source: 'keyboard' }))).toBe('Hold W'); expect(speak('{T-} slowly.', hands({ source: 'keyboard' }))).toBe('Tap S a few times.'); expect(speak('{T-} slowly.', hands({}))).toBe('Push the left stick down slowly.'); expect(speak('{Arm}', hands({ source: 'touch' }))).toBe('Tap Start motors');
     expect(speak('{release}', hands({ source: 'keyboard' }))).toBe('press E to let go'); expect(speak('{release}', hands({ source: 'touch' }))).toBe('tap Let go');
     expect(speak('{release}', hands({}))).toMatch(/by itself/); expect(speak('{release}', hands({ releaseSwitch: true }))).toMatch(/release switch/); expect(speak('{release}', hands({ radio: false, releaseSwitch: true }))).toMatch(/B or Circle/);
   });

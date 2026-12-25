@@ -5,6 +5,7 @@ import { Drone, DRONES, holdThrottle, hoverThrottle, STEP, type Sticks } from '.
 import { World, type Gate, type MapDef, type Prop } from '../src/sim/world';
 import { getMap, MAP_IDS } from '../src/sim/maps';
 import { GateWatch, LessonRunner } from '../src/lessons/runner';
+import { DemoPilot } from '../src/sim/pilot';
 import { ACTIVITIES } from '../src/lessons/activities';
 import { LESSONS as BASIC } from '../src/lessons/curriculum';
 
@@ -97,4 +98,16 @@ describe('lesson rules', () => {
   it('a crash is counted once and respawns', () => { const d = new Drone(), r = new LessonRunner(by('acrohover'), d); for (let i = 0; i < 6 / STEP; i++) { d.step(STEP, S(), r.world); r.update(STEP, S()); } expect(r.crashes).toBe(1); expect(d.crashed).toBe(false); });
   it('a wrong quiz answer does not move on', () => { const r = new LessonRunner(by('preflight'), new Drone()); r.answer(0); r.continueQuiz(); expect(r.index).toBe(0); r.answer(1); r.continueQuiz(); expect(r.index).toBe(1); });
   it('ids are unique', () => expect(new Set(LESSONS.map((l) => l.id)).size).toBe(LESSONS.length));
+  it('a crash starts a whole flight again, and a step lesson keeps its place', () => {
+    const until = (id: string, crash: (r: LessonRunner) => boolean) => {
+      const d = new Drone(), r = new LessonRunner(LESSONS.find((l) => l.id === id)!, d), p = new DemoPilot(); let hit = false;
+      const go = (s: number) => { for (let i = 0; i < s / STEP; i++) { const st = p.fly(r, STEP); if (p.wantArm === true && !d.armed) d.arm(st.throttle); if (p.wantArm === false) d.disarm(); if (p.wantRelease) r.release(); d.step(STEP, st, r.world); r.update(STEP, st); if (!hit && crash(r)) { hit = true; d.crashed = true; d.armed = false; return; } if (r.done) return; } };
+      go(200); expect(hit).toBe(true); const at = r.index; for (let i = 0; i < 1.7 / STEP; i++) { d.step(STEP, { roll: 0, pitch: 0, yaw: 0, throttle: 0 }, r.world); r.update(STEP, { roll: 0, pitch: 0, yaw: 0, throttle: 0 }); }
+      return { r, d, at, go };
+    };
+    const lap = until('racelap', (r) => r.gateIndex === 5); expect([lap.r.gateIndex, lap.r.crashes, lap.r.slips]).toEqual([0, 1, 0]); expect(lap.r.time).toBeLessThan(0.2); lap.go(200); expect(lap.r.done).toBe(true); expect(lap.r.stars).toBe(3);
+    const box = until('pickup', (r) => r.index === 3 && r.stepTime > 1); expect(box.r.index).toBe(0); expect(box.r.carrying).toBeNull(); expect(box.d.load).toBeNull(); expect(box.d.onGround).toBe(true); box.go(200); expect(box.r.done).toBe(true); expect(box.r.placed.length).toBe(1);
+    const coins = until('coins', (r) => r.job!.progress > 0.4); expect(coins.r.job!.progress).toBe(0);
+    const slide = until('slide', (r) => r.index === 4); expect(slide.r.index).toBe(slide.at); expect(slide.r.slips).toBe(1);
+  }, 30000);
 });

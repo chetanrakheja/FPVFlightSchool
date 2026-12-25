@@ -17,7 +17,7 @@ npm run dev        # open the printed http://localhost address
 
 1. Turn the radio on and plug in a USB data cable.
 2. Choose **USB Joystick (HID)** on the radio.
-3. Open the page in Chrome or Edge and move a stick.
+3. Open the page in Chrome or Edge and push a stick all the way to one side.
 
 The standard channel order (aileron, elevator, throttle, rudder) works at once. CH5 arms, CH6 picks the mode in free flight. For anything else use **Controller > Set up my controller**.
 

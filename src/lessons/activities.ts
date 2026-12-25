@@ -55,7 +55,7 @@ export const ACTIVITY_MODULES: Module[] = [
     id: 'deliver', title: 'Deliveries', about: 'Pick something up, carry it, and put it down gently.',
     lessons: [
       L({
-        id: 'pickup', title: 'Your first pick-up', goal: 'Hook a crate, carry it, and set it down on the target.', map: 'field', tilt: -10, par: 75, after: 'takeoff',
+        id: 'pickup', whole: true, title: 'Your first pick-up', goal: 'Hook a crate, carry it, and set it down on the target.', map: 'field', tilt: -10, par: 75, after: 'takeoff',
         brief: ['Drones carry medicine, tools and food to places that are hard to reach. The load hangs on a short line under the drone.', 'Fly over the crate, come down to about **1 metre** above it, and stay still. It hooks on by itself.', 'A load makes the drone **heavier**, so it needs more throttle. It also **swings**. Start slowly, stop slowly, and the swing stays small.', 'When you are over the target, {release}.'],
         watch: ['Rushing. A swinging load pulls the drone with it.', PERMIT],
         steps: [arm, takeoff(3),
@@ -63,7 +63,7 @@ export const ACTIVITY_MODULES: Module[] = [
           { kind: 'drop', at: [9, 0, -16], r: 2.6, soft: 1, pace: 3, text: 'Carry it to the orange ring. Lower it, then {release}.', tip: 'If you hold steady over the ring, it lets go by itself.' }],
       }),
       L({
-        id: 'medicine', title: 'Medicine to the health post', goal: 'Take a medicine box across the village.', map: 'village', tilt: -10, par: 110, after: 'forward',
+        id: 'medicine', whole: true, title: 'Medicine to the health post', goal: 'Take a medicine box across the village.', map: 'village', tilt: -10, par: 110, after: 'forward',
         brief: ['When a road is flooded or very slow, a drone can bring medicine or a blood sample in minutes.', 'Climb above the roofs **before** you leave. Find the health post with the marker on the screen, and slow down early: a load needs more room to stop.', PLANNED],
         watch: ['Leaving too low. Trees and water tanks are higher than they look.', PERMIT],
         steps: [
@@ -182,7 +182,7 @@ export const ACTIVITY_MODULES: Module[] = [
         steps: [{ kind: 'collect', what: 'balloon', r: 1.3, pace: 5, start: air(0, 4, -6), text: 'Pop all ten balloons.', tip: 'Stop, turn to the next one, match its height, then go.', items: [[0, 4, -16], [6, 5, -24], [-6, 3.5, -26], [-15, 6, -20], [-20, 5, -36], [-9, 8, -44], [2, 5, -50], [13, 7, -46], [21, 4.5, -34], [15, 6, -18]] }],
       }),
       L({
-        id: 'coins', title: 'Coin rush', goal: 'Collect sixteen coins in 100 seconds.', map: 'arena', tilt: 15, par: 60, after: 'square', time: 'dusk',
+        id: 'coins', whole: true, title: 'Coin rush', goal: 'Collect sixteen coins in 100 seconds.', map: 'arena', tilt: 15, par: 60, after: 'square', time: 'dusk',
         brief: ['The coins hang along a winding line. Look at the **next** coin before you have this one.', 'If time runs out, all the coins come back.'],
         watch: ['Stopping at every coin. Keep moving and make a smooth line.'],
         steps: [{ kind: 'collect', what: 'coin', r: 1.4, limit: 100, pace: 7, start: air(0, 4, 0), text: 'Collect every coin before the time runs out.', items: round(16, (a) => [20 * Math.sin(a), 5 + 2 * Math.sin(2 * a), -34 + 20 * Math.cos(a)]) }],
@@ -202,7 +202,7 @@ export const ACTIVITY_MODULES: Module[] = [
         steps: [{ kind: 'follow', what: 'firefly', start: air(0, 4, -8), path: round(24, (a) => [16 * Math.sin(a), 5 + 1.8 * Math.sin(2 * a), -34 + 20 * Math.cos(a) * (1 - 0.25 * Math.cos(2 * a))]), speed: 3, near: 0, far: 5, hold: 25, film: false, y: 5, pace: 5, text: 'Stay within 5 m of the firefly.', tip: 'Gently. Match its speed, then make small changes.' }],
       }),
       L({
-        id: 'river', title: 'River gold', goal: 'Follow the river, under the bridge, and collect the gold.', map: 'valley', tilt: 10, par: 70, after: 'turns',
+        id: 'river', whole: true, title: 'River gold', goal: 'Follow the river, under the bridge, and collect the gold.', map: 'valley', tilt: 10, par: 70, after: 'turns',
         brief: ['Fourteen coins float above the river in the mountain valley. One lies on the far side of the rope bridge: fly **under** it.', 'Stay low, but not too low. Water looks flat and tells you nothing about your height. Trust the height reading.'],
         watch: ['Pulling up when you see the bridge. There is plenty of room below it.'],
         steps: [{ kind: 'collect', what: 'coin', r: 1.6, pace: 7, start: { at: [riverX(-10), -2, -10], heading: 330, air: true }, text: 'Follow the river and collect all fourteen coins.', items: Array.from({ length: 14 }, (_, i) => { const z = -24 - i * 11; return [riverX(z), -2.5 + 0.7 * Math.sin(i), z] as V3; }) }],

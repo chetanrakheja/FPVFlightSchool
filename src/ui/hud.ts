@@ -71,8 +71,8 @@ export class Hud {
     if (s.fpv && s.focus) this.circle(s.focus, s.fov, W, H);
     if (s.down) { const b = s.down; c.strokeStyle = PAPER; c.lineWidth = 2; c.strokeRect(b.x, b.y, b.w, b.h); c.font = '500 12px Barlow, sans-serif'; c.textAlign = 'left'; c.lineWidth = 3; c.strokeStyle = 'rgba(12,20,17,.8)'; c.strokeText('looking down', b.x + 6, b.y + 15); c.fillStyle = PAPER; c.fillText('looking down', b.x + 6, b.y + 15); }
     if (s.plan) this.plot(s.plan, d, s.touch, W, H);
-    if (s.target) this.marker(s.target, W, H);
     const size = Math.min(104, W * 0.2, H * 0.2);
+    if (s.target) this.marker(s.target, W, H, s.touch ? H : H - size - 70);
     if (!s.touch) {
       drawSticks(c, W / 2, H - size / 2 - 30, size, 14, s.sticks, s.stickMode, s.hint);
       const words = s.stickMode === 2 ? ['climb and turn', 'move'] : ['move and turn', 'climb'];
@@ -141,13 +141,13 @@ export class Hud {
     c.fillStyle = PAPER; c.fillRect(x + R + 3, y - 1.5, 18, 3);
   }
 
-  private marker(t: NonNullable<HudState['target']>, W: number, H: number) {
+  private marker(t: NonNullable<HudState['target']>, W: number, H: number, floor: number) {
     const c = this.c, m = 64;
     c.font = '600 13px "B612 Mono", monospace'; c.textAlign = 'center';
     const text = (s: string, x: number, y: number) => { c.lineWidth = 4; c.strokeStyle = 'rgba(12,20,17,.7)'; c.strokeText(s, x, y); c.fillStyle = PAPER; c.fillText(s, x, y); };
     if (t.front && t.x > m && t.x < W - m && t.y > m && t.y < H - m) { if (t.label) text(t.label, t.x, t.y - 34); else if (t.dist > 5 && !t.quiet) text(`${t.dist.toFixed(0)} m`, t.x, t.y); return; }
     // Off screen: an arrow on an ellipse round the centre, pointing the shortest way there.
-    const a = Math.atan2(-t.dy, t.dx), rx = Math.min(W / 2 - m, H * 0.62), ry = H / 2 - m - 20, x = W / 2 + Math.cos(a) * rx, y = H / 2 + Math.sin(a) * ry;
+    const a = Math.atan2(-t.dy, t.dx), rx = Math.min(W / 2 - m, H * 0.62), ry = H / 2 - m - 20, x = W / 2 + Math.cos(a) * rx, y = Math.min(floor, H / 2 + Math.sin(a) * ry);
     c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = t.color ?? ORANGE; c.strokeStyle = 'rgba(12,20,17,.7)'; c.lineWidth = 3; c.beginPath(); c.moveTo(20, 0); c.lineTo(-10, -14); c.lineTo(-4, 0); c.lineTo(-10, 14); c.closePath(); c.stroke(); c.fill(); c.restore();
     text(t.quiet ? '' : t.label ?? `${t.dist.toFixed(0)} m`, x - Math.cos(a) * 34, y - Math.sin(a) * 30 + 5);
   }

@@ -321,6 +321,12 @@ const tests = {
     await p.getByRole('button', { name: 'Free flight', exact: true }).click(); assert.equal(await on(), '5-inch trainer'); await map('House and garden'); assert.equal(await on(), 'Tiny whoop'); await p.getByText('tiny whoop suits this place').waitFor();
     await map('Farm'); assert.equal(await on(), '5-inch trainer'); await map('House and garden'); await p.getByRole('button', { name: '5-inch racer' }).click(); assert.equal(await on(), '5-inch racer'); await map('Farm'); assert.equal(await on(), '5-inch racer');
   },
+  async 'Crash: a race lap starts again from the beginning, and Menu can be clicked'() {
+    const p = await page(); await openLesson(p, 'Race lap'); await until(p, 's.gate >= 3');
+    await p.evaluate(() => { const d = window.__fpv.drone; d.crashed = true; d.armed = false; window.__fpv.skip(2); });
+    await p.getByText('From the start again').waitFor(); assert.equal((await state(p)).runner.gate, 0);
+    await p.locator('.views .menu').click(); await p.getByRole('button', { name: 'Leave' }).click(); await p.locator('.lesson', { hasText: 'Race lap' }).click(); await p.getByText('after a crash it starts again').waitFor();
+  },
   async 'Every map opens in free flight'() {
     const p = await page();
     for (const m of ['School ground', 'Race track', 'Unfinished building', 'Mountain valley', 'Farm', 'Village', 'Power station', 'Warehouse', 'House and garden', 'Earthquake zone', 'Fairground']) { await p.getByRole('button', { name: 'Free flight', exact: true }).click(); await p.locator('.map', { has: p.locator('b', { hasText: new RegExp(`^${m}$`) }) }).click(); await p.getByRole('button', { name: 'Fly', exact: true }).click(); await p.waitForTimeout(60); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave' }).click(); }
