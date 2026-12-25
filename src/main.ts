@@ -413,15 +413,15 @@ function trickList() {
 function freePage() {
   const f = store.free, tip = suits(getMap((MAP_IDS.includes(f.map as MapId) ? f.map : 'field') as MapId));
   const top = ui.querySelector('.scroll')?.scrollTop ?? 0;
-  shell(h('h2', {}, 'Free flight'), h('p', {}, 'No tasks. Pick a place and fly. Rolls, flips and loops are named and scored: ', h('button', { class: 'link', onclick: trickList }, 'see the tricks'), '.'),
+  shell(h('h2', {}, 'Free flight'), h('p', {}, 'No tasks. Pick a place and fly. Rolls, flips and loops are named and scored: ', h('button', { class: 'link', onclick: trickList }, 'see the tricks'), '.', store.tricks.best > 0 && ` Best trick score: ${store.tricks.best}.`),
     h('div', { class: 'maps' }, MAP_IDS.map((id) => { const m = getMap(id); return h('button', { class: 'map', 'aria-pressed': String(f.map === id), onclick: () => { pickMap(id); save(); renderMenu(); } }, h('img', { src: `./maps/${id}.jpg`, alt: '', loading: 'lazy' }), h('div', {}, h('b', {}, m.name), m.blurb, lapOf(id))); })),
-    h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: startFree }, 'Fly'), h('button', { class: 'btn', onclick: trickList }, 'Tricks')),
-    h('p', { class: 'small muted', style: 'margin-top:10px' }, store.tricks.best > 0 && `Best trick score: ${store.tricks.best}. `, f.mode === 'angle' && 'Rolls and flips need Horizon or Acro mode.'),
     h('div', { class: 'mt' },
       field('Drone', tip ? `The ${DRONES[tip].name.toLowerCase()} suits this place best. ${f.drone === tip ? '' : 'You chose another one.'}` : DRONES[f.drone]?.note ?? '', seg(f.drone, Object.values(DRONES).map((d) => [d.id, d.name]), (v) => { f.drone = v; delete f.before; })),
-      field('Mode', { angle: 'Levels itself. Up to 45° of tilt.', horizon: 'Levels itself, but full stick flips.', acro: 'No levelling at all.' }[f.mode], seg<FlightMode>(f.mode, [['angle', 'Self-level'], ['horizon', 'Horizon'], ['acro', 'Acro']], (v) => (f.mode = v))),
+      field('Mode', { angle: 'Levels itself. No rolls or flips.', horizon: 'Levels itself, but full stick flips.', acro: 'No levelling at all.' }[f.mode], seg<FlightMode>(f.mode, [['angle', 'Self-level'], ['horizon', 'Horizon'], ['acro', 'Acro']], (v) => (f.mode = v))),
       field('Time', '', seg(f.time, [['day', 'Day'], ['dusk', 'Dusk'], ['night', 'Night']], (v) => (f.time = v))),
       field('Wind', '', seg(f.wind, [[0, 'None'], [3, 'Breeze'], [6, 'Strong']], (v) => (f.wind = v)))));
+  // Below the list, not in it: the way to start is always on the screen.
+  ui.querySelector('.panel')!.append(h('div', { class: 'launch' }, h('div', {}, h('b', {}, getMap((MAP_IDS.includes(f.map as MapId) ? f.map : 'field') as MapId).name), h('span', {}, `${(DRONES[f.drone] ?? DRONES.trainer).name}, ${{ angle: 'self-level', horizon: 'horizon', acro: 'acro' }[f.mode]} mode`)), h('button', { class: 'btn go', onclick: startFree }, 'Fly')));
   ui.querySelector('.scroll')!.scrollTop = top;
 }
 

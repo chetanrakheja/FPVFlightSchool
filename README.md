@@ -38,6 +38,14 @@ Open the same address on the phone. Put a thumb down anywhere on the left or rig
 
 Lesson text uses tokens such as `{y+}` (`src/lessons/words.ts`), which become "push the left stick right", "hold D" and so on for whatever the pilot is holding.
 
+## Race, build and do tricks
+
+- **Race** has a new course every day (the same for everybody, made from the date), the built-in tracks, and your own courses. The best lap of each course is saved and flies with you as a see-through ghost, with the time ahead or behind at every gate.
+- **Race > Build a course**: put gates on any map from above, by mouse, touch or keyboard (arrows move a gate, `[` and `]` turn it, Delete removes it, Ctrl+Z undoes). A course can be saved, flown at once, and shared as a link that holds the whole course.
+- **Free flight** names tricks and joins them into a score. The trick list there shows how to do each one and what to try next.
+
+There is no server: lap times, ghosts and courses stay on the device.
+
 ## How it is built
 
 - `src/sim`: physics at 500 Hz (Betaflight "Actual" rates, motor lag, drag, prop wash, wind, battery), maps, collisions, and the demo pilot. No browser code.
@@ -45,6 +53,8 @@ Lesson text uses tokens such as `{y+}` (`src/lessons/words.ts`), which become "p
 - `src/lessons/activities.ts`: the jobs and games, also as data. `jobs.ts` holds the rules of each kind of job: what counts, what to say, and where to fly next. The demo pilot, the small map and the coaching all use the same `guide`.
 - `src/sim/load.ts`: a load on a line. Nothing else in the physics changes when no load is carried.
 - `src/sim/sites.ts`: fixed places on the work maps. Jobs read their positions from it.
+- `src/race`: courses, lap timing, ghosts, tricks, the course of the day, and the rules of the course builder and its links. No drawing here. Everything that flies gates uses the same small `Course` (`course.ts`). A daily course depends on the maps, so changing a map can change the course of a day.
+- `src/render/ghost.ts`: a see-through drone with a colour and a name.
 - `src/input`: controller detection, mapping and the setup wizard.
 - `src/render`, `src/ui`: three.js scene, HUD and menus.
 
@@ -54,6 +64,7 @@ Lesson text uses tokens such as `{y+}` (`src/lessons/words.ts`), which become "p
 npm test           # physics, controllers, every lesson flown by the demo pilot, and a simulated beginner who only follows the coaching
 npm run e2e        # the real interface with pretend controllers, in Chromium
 npm run e2e -- Phone   # only the tests with this word in their name
+node e2e/race.mjs      # after a build: pictures of the Race tab, ghost, tricks and builder, in .screenshots/race/
 node e2e/missions.mjs  # after a build: pictures of every job, desktop and phone, in .screenshots/missions/
 npm run shots      # screenshots into .screenshots/
 npm run thumbs     # rebuild the map pictures

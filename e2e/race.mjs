@@ -21,8 +21,8 @@ const S = {
   share: async (p) => { await S.build(p); await tab(p, 'Share'); },
   mine: async (p) => { await S.build(p); await tab(p, 'Save'); await tab(p, 'Back'); await p.locator('.paste').scrollIntoViewIfNeeded(); },
   own: async (p) => { await S.mine(p); await p.locator('.course', { hasText: 'My course' }).click(); },
-  tricks: async (p) => { await tab(p, 'Free flight'); await tab(p, 'Tricks'); },
-  combo: async (p) => { await tab(p, 'Free flight'); await tab(p, 'Tricks'); await tab(p, 'Fly in Horizon mode'); await p.evaluate(() => { const { drone: d, input, fly } = window.__fpv; d.armed = true; d.onGround = false; d.pos.y = 45; const hold = (s, n) => { for (let i = 0; i < n; i++) { Object.assign(input.sticks, { roll: 0, pitch: 0, yaw: 0, throttle: 0.42 }, s); fly(); } }; hold({}, 100); for (const o of [{ roll: 1 }, { pitch: -1 }]) { hold({ ...o, throttle: 0.05 }, 450); hold({}, 200); } }); await p.waitForTimeout(60); },
+  tricks: async (p) => { await tab(p, 'Free flight'); await tab(p, 'see the tricks'); },
+  combo: async (p) => { await tab(p, 'Free flight'); await tab(p, 'see the tricks'); await tab(p, 'Fly in Horizon mode'); await p.evaluate(() => { const { drone: d, input, fly } = window.__fpv; d.armed = true; d.onGround = false; d.pos.y = 45; const hold = (s, n) => { for (let i = 0; i < n; i++) { Object.assign(input.sticks, { roll: 0, pitch: 0, yaw: 0, throttle: 0.42 }, s); fly(); } }; hold({}, 100); for (const o of [{ roll: 1 }, { pitch: -1 }]) { hold({ ...o, throttle: 0.05 }, 450); hold({}, 200); } }); await p.waitForTimeout(60); },
   free: (p) => tab(p, 'Free flight'),
 };
 for (const [name, go] of Object.entries(S)) for (const [size, opts] of Object.entries(SCREENS)) {

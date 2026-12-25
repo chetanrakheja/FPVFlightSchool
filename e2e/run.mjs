@@ -220,11 +220,11 @@ const tests = {
     await openCourse(p, 'Race track'); await race(p, 's.last > 0'); await p.locator('.osd-warn', { hasText: 'Best lap' }).waitFor(); await p.evaluate(() => localStorage.removeItem('fill0')); await race(p, 's.gate === 5'); assert.ok((await state(p)).race.ghost > 0);
   },
   async 'Tricks: a roll is named, counted and scored, a crash loses the score, and the list shows what is next'() {
-    const p = await page(); await p.getByRole('button', { name: 'Free flight', exact: true }).click(); await p.getByRole('button', { name: 'Tricks', exact: true }).click(); await p.locator('.trick.try', { hasText: 'Spin' }).waitFor(); assert.equal(await p.locator('.trick').count(), 13);
+    const p = await page(); await p.getByRole('button', { name: 'Free flight', exact: true }).click(); await p.getByRole('button', { name: 'see the tricks' }).click(); await p.locator('.trick.try', { hasText: 'Spin' }).waitFor(); assert.equal(await p.locator('.trick').count(), 13);
     await p.getByRole('button', { name: 'Fly in Horizon mode' }).click(); await stunt(p, { roll: 1 }); await p.locator('.flybar .combo.on', { hasText: 'Roll' }).getByText('100 points').waitFor(); await p.locator('.combo.on', { hasText: 'Best score!' }).waitFor();
     let t = (await saved(p)).tricks; assert.deepEqual([t.count, t.best, t.of], [{ roll: 1 }, 100, ['roll']]);
     await stunt(p, { pitch: -1 }); await p.evaluate(() => { const d = window.__fpv.drone; d.pos.y = 0.4; d.vel.y = -12; }); await p.locator('.combo.on', { hasText: 'Score lost' }).waitFor(); t = (await saved(p)).tricks; assert.deepEqual([t.count, t.best], [{ roll: 1, flipb: 1 }, 100]);
-    await openMenuFrom(p); await p.getByText('Best trick score: 100').waitFor(); await p.getByRole('button', { name: 'Tricks', exact: true }).click(); await p.locator('.trick.done', { hasText: 'Back flip' }).getByText('Done 1 time').waitFor();
+    await openMenuFrom(p); await p.getByText('Best trick score: 100').waitFor(); await p.getByRole('button', { name: 'see the tricks' }).click(); await p.locator('.trick.done', { hasText: 'Back flip' }).getByText('Done 1 time').waitFor();
     await p.getByRole('button', { name: 'Lesson: The roll' }).first().click(); await p.getByRole('heading', { name: 'The roll' }).waitFor();
   },
   async 'Daily course: the same for two people, a new one tomorrow, and days in a row are counted'() {
@@ -263,6 +263,12 @@ const tests = {
     await q.getByRole('button', { name: 'Back' }).click(); await q.getByLabel('Link to a course').fill('https://example.org/#course=AAAA'); await q.getByRole('button', { name: 'Open', exact: true }).click(); await q.getByText('No course in this link').waitFor(); await q.getByRole('button', { name: 'OK' }).click();
     const r = await page(); await r.goto('about:blank'); await r.goto(`${url}&norender#${link.split('#')[1]}`); await r.getByText('A course from a link').waitFor(); await r.getByRole('button', { name: 'Fly', exact: true }).click(); await race(r, 's.last > 0');
     await p.evaluate(() => { localStorage.setItem('fpv-school-v1', JSON.stringify({ stars: { hover: 2 }, courses: [{ id: 'x', map: 'nowhere', gates: 5 }, null, 7], draft: { map: 'field', gates: 'no' } })); }); await p.reload(); await p.getByRole('button', { name: 'Race', exact: true }).click(); await p.getByRole('button', { name: 'Build a course' }).waitFor(); assert.equal(await p.locator('.course').count(), 2);
+  },
+  async 'Free flight: Fly is on the screen at once and names the map and the drone'() {
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 780 }, { width: 667, height: 375 }]) {
+      const p = await page({ viewport }); await p.getByRole('button', { name: 'Free flight', exact: true }).click(); await p.locator('.map', { hasText: 'House and garden' }).click(); await p.locator('.launch', { hasText: 'House and garden' }).getByText('Tiny whoop').waitFor();
+      const b = await p.locator('.launch .btn').boundingBox(); assert.ok(b.y + b.height <= viewport.height && b.x + b.width <= viewport.width); await p.locator('.launch .btn').click(); assert.equal((await state(p)).race.map, 'house');
+    }
   },
   async 'A map can suggest a drone, and the pilot can change it'() {
     const p = await page(), map = (n) => p.locator('.map', { has: p.locator('b', { hasText: new RegExp(`^${n}$`) }) }).click(), on = () => p.locator('.field', { hasText: 'Drone' }).locator('button[aria-pressed=true]').textContent();
