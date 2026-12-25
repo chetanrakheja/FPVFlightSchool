@@ -1,5 +1,6 @@
 import { builtIns, type Course } from '../race/course';
-import { bestLap, seconds } from '../race/records';
+import { isDaily } from '../race/daily';
+import { bestLap, seconds, streak, tidy, today } from '../race/records';
 import { DRONES, type FlightMode } from '../sim/drone';
 import { getMap } from '../sim/maps';
 import { save, store } from '../store';
@@ -15,6 +16,8 @@ export interface Host {
   lesson(id: string): void;
 }
 
+const dateWords = (c: Course) => new Date(`${c.id.slice(4)}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' });
+
 /** The Race tab: courses to fly against the clock. */
 export class RacePages {
   /** The drone picked for a course during this visit. */
@@ -22,8 +25,13 @@ export class RacePages {
   constructor(private readonly host: Host) {}
 
   home() {
-    this.host.shell(h('h2', {}, 'Race'), h('p', {}, 'Fly through the gates in order, as fast as you can. Your best lap on every course is saved.'),
-      h('section', { class: 'module' }, h('h3', {}, 'Race tracks'), h('div', { class: 'courses' }, builtIns().map((c) => this.card(c)))));
+    tidy(); const c = today(), best = bestLap(c), n = streak();
+    this.host.shell(
+      h('section', { class: 'next today' }, h('div', {}, h('p', { class: 'muted' }, `Today's course, ${dateWords(c)}`), h('h2', {}, c.name),
+        h('p', {}, `${c.gates.length} gates, ${getMap(c.map).name}. A new course every day, the same for everybody.`),
+        h('p', {}, h('strong', {}, best ? `Your best today: ${seconds(best)}. ` : 'Not flown yet today. '), n > 0 && `${n} ${n === 1 ? 'day' : 'days'} in a row${best ? '' : '. Fly a lap to keep it going'}.`),
+        h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => this.course(c) }, 'Open course'))), coursePicture(c, 240, 180, 'plan side')),
+      h('section', { class: 'module' }, h('h3', {}, 'Race tracks'), h('p', { class: 'muted' }, 'Fly the gates in order, as fast as you can. Your best lap on every course is saved.'), h('div', { class: 'courses' }, builtIns().map((c) => this.card(c)))));
   }
   private card(c: Course) {
     const best = bestLap(c);
@@ -33,10 +41,11 @@ export class RacePages {
   course(c: Course) {
     const best = bestLap(c), own = this.picked.get(c.id) ?? c.drone ?? store.free.drone, drone = DRONES[own] ? own : 'trainer', mode = store.free.mode, again = () => this.course(c);
     const pick = <T extends string>(now: T, list: [T, string][], set: (v: T) => void) => h('div', { class: 'seg' }, list.map(([v, t]) => h('button', { 'aria-pressed': String(v === now), onclick: () => { set(v); save(); again(); } }, t)));
-    this.host.shell(h('p', { class: 'muted' }, `Course, ${getMap(c.map).name}, ${c.gates.length} gates`), h('h2', {}, c.name),
-      coursePicture(c, 560, 300, 'plan big'),
+    this.host.shell(h('p', { class: 'muted' }, `${isDaily(c.id) ? `Today's course, ${dateWords(c)}` : 'Course'}, ${getMap(c.map).name}, ${c.gates.length} gates`), h('h2', {}, c.name),
+      coursePicture(c, 560, 260, 'plan big'),
       h('p', {}, 'The clock starts when you fly through gate 1. Fly the gates in order. The next gate is orange. Go through gate 1 again to finish the lap.'),
       h('p', {}, best ? h('strong', {}, `Your best lap: ${seconds(best)}`) : 'No lap yet. The first time, just try to get round.'),
+      isDaily(c.id) && h('p', { class: 'small muted' }, 'Everybody gets this course today, but your times stay on this device. To race a friend, compare your times yourselves. Tomorrow there is a new one.'),
       h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => this.host.fly(c, { drone, mode }, again) }, 'Fly'), h('button', { class: 'btn', onclick: () => this.home() }, 'Back')),
       h('div', { class: 'mt' },
         this.host.field('Drone', c.drone && drone === c.drone ? `Best for this course. ${DRONES[drone].note}` : DRONES[drone].note, pick(drone, Object.values(DRONES).map((d) => [d.id, d.name]), (v) => this.picked.set(c.id, v))),

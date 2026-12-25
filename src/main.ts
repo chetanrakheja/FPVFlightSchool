@@ -19,7 +19,7 @@ import { LapPilot } from './race/autopilot';
 import { builtIn, courseMap, suits, type Course } from './race/course';
 import { FreeFlight, type FreeEvent } from './race/free';
 import { dropGhosts, ghostAt, loadGhost } from './race/ghost';
-import { bestLap, countTrick, recordLap, recordTricks, seconds } from './race/records';
+import { bestLap, countDay, countTrick, today, recordLap, recordTricks, seconds } from './race/records';
 import { GhostDrone } from './render/ghost';
 import { MissionView } from './render/mission';
 import { View, type ViewMode } from './render/scene';
@@ -121,7 +121,7 @@ function onFree(e: FreeEvent) {
   if (e.t === 'far') say('Out of radio range. Back to the start.', 4);
   if (e.t === 'miss') { sound.beep([330, 220], 0.12); say('Missed that gate. Turn round and fly through it.', 2.5); }
   if (e.t === 'gate' || e.t === 'start') { sound.beep([880]); buzz(15); }
-  if (e.t === 'lap') { const f = session.fly, { best, ghost } = recordLap(f.course!, e.time, e.ghost, f.ghost); f.ghost = ghost; if (best) sound.beep([660, 990, 1320], 0.1); say(`${best ? 'Best lap' : 'Lap'}: ${seconds(e.time)}`, 4); }
+  if (e.t === 'lap') { const f = session.fly, { best, ghost } = recordLap(f.course!, e.time, e.ghost, f.ghost); f.ghost = ghost; if (best) sound.beep([660, 990, 1320], 0.1); const n = countDay(f.course!); say(`${best ? 'Best lap' : 'Lap'}: ${seconds(e.time)}${n ? `. ${n === 1 ? 'Course of the day done' : `${n} days in a row`}!` : ''}`, 4); }
 }
 
 function beginFlight() {
@@ -358,7 +358,8 @@ function lessonsPage() {
   shell(statusBar(),
     h('section', { class: 'next' }, h('p', { class: 'muted' }, done ? `${done} of ${LESSONS.length} lessons done. Next:` : `${LESSONS.length} lessons, from first take-off to racing. Start with:`),
       h('h2', {}, next.title), h('p', {}, next.goal), h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => brief(next) }, 'Open lesson')),
-      h('p', { class: 'more' }, 'Can you take off and hover already? Then try ', h('button', { class: 'link', onclick: () => openMenu('jobs') }, 'jobs and games'), ': deliveries, mapping, rescue, balloons.')),
+      h('p', { class: 'more' }, 'Can you take off and hover already? Then try ', h('button', { class: 'link', onclick: () => openMenu('jobs') }, 'jobs and games'), ': deliveries, mapping, rescue, balloons.'),
+      done > 0 && h('p', { class: 'more' }, "Today's course: ", h('button', { class: 'link', onclick: () => { openMenu('race'); race.course(today()); } }, today().name), `, ${today().gates.length} gates against the clock.`)),
     ...modules(MODULES));
 }
 function modules(list: typeof MODULES) {
@@ -435,7 +436,7 @@ function settingsPage() {
     field('India height reminder', 'Warns above 120 m in free flight.', seg(s.rules, onOff, (v) => (s.rules = v))),
     field('Graphics', 'Choose Low on a slow computer.', seg(s.quality, [['high', 'High'], ['low', 'Low']], (v) => { s.quality = v; view.setWorld(getMap('field'), 'day', v); view.setLesson(null, lessonGates(LESSONS.find((l) => l.id === 'eight')!)); })),
     h('h3', {}, 'Progress'), h('p', { class: 'small muted' }, 'Stars, lap times and controller setups are saved in this browser only.'),
-    h('button', { class: 'btn', onclick: () => { if (confirm('Delete all stars, best times, ghosts and tricks?')) { store.stars = {}; store.best = {}; store.laps = {}; store.tricks = { count: {}, best: 0, of: [] }; dropGhosts(); save(); renderMenu(); } } }, 'Delete my stars and times'));
+    h('button', { class: 'btn', onclick: () => { if (confirm('Delete all stars, best times, ghosts and tricks?')) { store.stars = {}; store.best = {}; store.laps = {}; store.streak = { last: '', run: 0, best: 0 }; store.tricks = { count: {}, best: 0, of: [] }; dropGhosts(); save(); renderMenu(); } } }, 'Delete my stars and times'));
   ui.querySelector('.scroll')!.scrollTop = top;
 }
 

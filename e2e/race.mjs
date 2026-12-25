@@ -10,6 +10,8 @@ const fly = async (p, name) => { await course(p, name); await tab(p, 'Fly'); awa
 const skipTo = (p, test, pace) => p.evaluate(([t, pace]) => { const ok = new Function('s', `return ${t}`); for (let i = 0; i < 3000 && !ok(window.__fpv.state().race); i++) window.__fpv.skip(0.1, pace); }, [test, pace]);
 const S = {
   home: (p) => tab(p, 'Race'),
+  daily: async (p) => { await tab(p, 'Race'); await tab(p, 'Open course'); },
+  dailyfly: async (p) => { await tab(p, 'Race'); await tab(p, 'Open course'); await tab(p, 'Fly'); await skipTo(p, 's.gate === 2'); },
   course: (p) => course(p, 'Race track'),
   start: (p) => fly(p, 'Race track'),
   lap: async (p) => { await fly(p, 'Race track'); await skipTo(p, 's.gate === 3'); },

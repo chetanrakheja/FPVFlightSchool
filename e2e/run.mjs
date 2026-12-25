@@ -223,6 +223,13 @@ const tests = {
     await openMenuFrom(p); await p.getByText('Best trick score: 100').waitFor(); await p.getByRole('button', { name: 'Tricks', exact: true }).click(); await p.locator('.trick.done', { hasText: 'Back flip' }).getByText('Done 1 time').waitFor();
     await p.getByRole('button', { name: 'Lesson: The roll' }).first().click(); await p.getByRole('heading', { name: 'The roll' }).waitFor();
   },
+  async 'Daily course: the same for two people, a new one tomorrow, and days in a row are counted'() {
+    const at = async (when, store) => { const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } }), p = await ctx.newPage(); p.setDefaultTimeout(12000); p.on('pageerror', (e) => errors.push(e.message)); await p.clock.setFixedTime(new Date(when)); if (store) await p.addInitScript((s) => { if (!localStorage.getItem('fpv-school-v1')) localStorage.setItem('fpv-school-v1', JSON.stringify(s)); }, store); await p.goto(`${url}&norender`); await p.getByRole('button', { name: 'Race', exact: true }).click(); return p; };
+    const name = (p) => p.locator('.today h2').textContent(), a = await at('2027-01-05T09:00:00', { streak: { last: '2027-01-04', run: 2, best: 2 }, laps: { race: 40, 'day-2027-01-04': 33 } }), b = await at('2027-01-05T21:00:00'), c = await at('2027-01-06T09:00:00');
+    assert.equal(await name(a), await name(b)); assert.notEqual(await name(a), await name(c));
+    await a.getByText('2 days in a row').waitFor(); await a.getByRole('button', { name: 'Open course' }).click(); await a.getByText('your times stay on this device').waitFor(); await a.getByRole('button', { name: 'Fly', exact: true }).click();
+    await race(a, 's.last > 0'); const s = await saved(a); assert.equal(s.streak.run, 3); assert.deepEqual(Object.keys(s.laps).sort(), ['day-2027-01-05', 'race']);
+  },
   async 'A map can suggest a drone, and the pilot can change it'() {
     const p = await page(), map = (n) => p.locator('.map', { has: p.locator('b', { hasText: new RegExp(`^${n}$`) }) }).click(), on = () => p.locator('.field', { hasText: 'Drone' }).locator('button[aria-pressed=true]').textContent();
     await p.getByRole('button', { name: 'Free flight', exact: true }).click(); assert.equal(await on(), '5-inch trainer'); await map('House and garden'); assert.equal(await on(), 'Tiny whoop'); await p.getByText('tiny whoop suits this place').waitFor();
