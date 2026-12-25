@@ -239,7 +239,8 @@ function renderFlight() {
       prog.style.display = r.job || ['hover', 'recover', 'stick', 'gates'].includes(st.kind) ? '' : 'none';
     }
     set(coach, drone.freeze > 0 ? `Get ready${who.radio && who.source === 'controller' ? ': throttle a little below the middle' : ''}. ${Math.ceil(drone.freeze)}` : r.time < r.noticeUntil && r.notice ? r.notice : store.settings.hints || drone.onGround ? speak(r.coach, who) : '');
-    coach.classList.toggle('good', r.ok); set(data, r.job?.status ?? ''); data.style.display = r.job?.status ? '' : 'none';
+    // Green means carry on, orange means do something.
+    coach.classList.toggle('good', /^(Good|Hooked|Climbing\. Good)/.test(r.coach) || (r.ok && !/\{[tpyr][+-]\}/i.test(r.coach))); set(data, r.job?.status ?? ''); data.style.display = r.job?.status ? '' : 'none';
     // Offer a demonstration to somebody who has been trying the same thing for a while.
     help.style.display = !s.demo && !s.lesson.bench && st.kind !== 'quiz' && (r.crashes + r.retries >= 3 || r.stepTime > (r.job ? s.lesson.par : 45)) ? '' : 'none';
     set(left, st.alarm ? `${st.alarm}${r.timeLeft === null ? '' : `  ${Math.ceil(r.timeLeft)} s`}` : r.timeLeft === null ? '' : `${Math.ceil(r.timeLeft)} s`);
