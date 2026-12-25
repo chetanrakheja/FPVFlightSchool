@@ -262,3 +262,28 @@ details summary { cursor: pointer; font-weight: 600; padding: 8px 0; } .launch .
 @media (orientation: portrait) {
   .touch .osd-warn { top: 25%; font-size: 15px; }
 }
+
+.cup-places .you { font-weight: 600; background: var(--paper-2); }
+.cup-places li { grid-template-columns: 34px 14px 1fr auto; gap: 6px; padding: 7px 4px; }
+.cup-places em { font-size: 14px; }
+.cup-count span:not(:empty) { background: rgba(12,20,17,.68); border-radius: 6px; padding: 4px 9px; max-width: 92%; }
+@media (max-width: 640px) {
+  .cup-bar .lap { gap: 8px; padding: 6px; font-size: 13px; }
+  .cup-bar .lap b { font-size: 14px; }
+  .cup-count span { font-size: 15px; }
+  .touch .cup-count b { font-size: 66px; }
+}
+@media (max-height: 380px) {
+  .modal:has(.cup-places) { padding: 6px; }
+  .card:has(.cup-places) { padding: 10px 16px; }
+  .cup-places li { padding-block: 3px; }
+  .cup-places, .card:has(.cup-places) :is(p, h2) { margin-bottom: 5px; }
+}
+.cup-intro { padding-bottom: 12px; }
+@media (max-width: 560px), (max-height: 380px) {
+  .cup-intro { display: block; padding: 0; }
+  .cup-intro .plan { display: none; }
+  .cup-intro p { line-height: 1.3; margin-bottom: 8px; }
+  .cup-intro ~ .field { padding-block: 6px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .cup-intro ~ .mt { margin-top: 8px; }
+}
