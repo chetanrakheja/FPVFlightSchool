@@ -5,6 +5,7 @@ import { ghostAt } from '../race/ghost';
 import { courses, seconds, today } from '../race/records';
 import { GhostDrone } from '../render/ghost';
 import { save, store } from '../store';
+import { badgeNotice } from './log';
 import { h } from './dom';
 import { coursePicture } from './plan';
 import type { Host } from './race';
@@ -58,7 +59,7 @@ export class CupPages {
       `No crashes. ${f.passes} of ${c.course.gates.length * laps(c) + 1} gates passed. Aim for the middle of the green side.`;
     this.host.modal(h('h2', {}, won ? 'You won the cup!' : next ? 'You are through!' : 'Good try. You are out.'),
       h('p', {}, `${roundName(c)}, ${c.level}. ${out ? pilots[out].name + ' is out.' : tip}`),
-      h('ol', { class: 'places cup-places' }, rows.map(({ id, time }, i) => h('li', { class: id === 0 ? 'you' : '' },
+      badgeNotice(), h('ol', { class: 'places cup-places' }, rows.map(({ id, time }, i) => h('li', { class: id === 0 ? 'you' : '' },
         h('b', {}, place[i + 1]), h('i', { style: 'background:' + pilots[id].color }), h('span', {}, pilots[id].name, id === out && ' (out)'), h('em', {}, time === null ? 'Unfinished' : seconds(time))))),
       h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => this.start(next ?? firstRound(c.course, c.level)) }, next ? 'Next round' : won ? 'Race again' : 'Try again'),
         h('button', { class: 'btn', onclick: () => { this.host.land(); this.open(c.course); } }, 'Back')));

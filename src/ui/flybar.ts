@@ -2,6 +2,7 @@ import type { FreeFlight } from '../race/free';
 import { bestLap, seconds, versus } from '../race/records';
 import { JOIN, trick } from '../race/tricks';
 import { store } from '../store';
+import { badgeNotice } from './log';
 import { h } from './dom';
 
 /** The line at the top of the screen in free flight and races. */
@@ -15,6 +16,10 @@ export class FlyBar {
   readonly root = h('div', { class: 'flybar' }, this.lap, this.how, this.combo);
   /** `race` is for a race with friends: which lap this is, and whether it is over. */
   constructor(private readonly fly: FreeFlight, private readonly friends?: () => { lap: number; laps: number; done: boolean }) { if (!fly.laps) this.lap.style.display = this.how.style.display = 'none'; }
+  badges() {
+    const note = badgeNotice(); if (!note) return;
+    this.root.append(note); window.setTimeout(() => note.remove(), 4000);
+  }
   result(text: string, now: number) { this.lasting = text; this.end = now + 3; }
   update(now: number) { this.race(); this.trick(now); }
   private trick(now: number) {

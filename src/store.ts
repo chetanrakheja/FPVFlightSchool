@@ -28,7 +28,7 @@ export interface Free { map: string; drone: string; mode: 'angle' | 'horizon' | 
 /** How often each trick was done, and the best score with the tricks in it. */
 export interface Tricks { count: Record<string, number>; best: number; of: string[] }
 interface Saved {
-  medals: Record<string, string>;
+  deliveries: number; medals: Record<string, string>;
   cup: Record<string, number>; badges: string[]; jobDays: string[];
   tricks: Tricks; streak: Streak;
   /** Courses people built or were sent, and the one being built now. */
@@ -42,7 +42,7 @@ const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)'
 const defaults: Saved = {
   settings: { rates: 'gentle', tilt: 20, fov: 95, volume: 0.5, stickMode: 2, ghost: true, hints: true, guides: true, cross: 'white', rules: true, battery: true, quality: phone ? 'low' : 'high', view: 'fpv' },
   free: { map: 'field', drone: 'trainer', mode: 'angle', time: 'day', wind: 0 },
-  medals: {}, cup: {}, badges: [], jobDays: [], stars: {}, best: {}, laps: {}, devices: {}, tricks: { count: {}, best: 0, of: [] }, streak: { last: '', run: 0, best: 0 }, courses: [], draft: null,
+  deliveries: 0, medals: {}, cup: {}, badges: [], jobDays: [], stars: {}, best: {}, laps: {}, devices: {}, tricks: { count: {}, best: 0, of: [] }, streak: { last: '', run: 0, best: 0 }, courses: [], draft: null,
 };
 function load(): Saved {
   try {

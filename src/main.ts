@@ -42,6 +42,8 @@ import { FriendsPages } from './ui/friends';
 import { Mates } from './ui/mates';
 import { FlyBar } from './ui/flybar';
 import { Hud, sideBox, type HudState } from './ui/hud';
+import { deliveries, drops } from './progress/log';
+import { badgeNotice, logCard, logLink, logPage, restoreLog } from './ui/log';
 import { lapMessage } from './ui/medals';
 import { RacePages } from './ui/race';
 import { tricksPage } from './ui/tricks';
@@ -157,11 +159,12 @@ function onFree(e: FreeEvent) {
   if (e.t === 'crash') { sound.crash(); buzz(120); }
   if (e.t === 'trick') { const first = countTrick(e.id); sound.beep(first ? [660, 880, 1320] : [880, 1180], 0.07); buzz(25); if (first) say(`First ${trick(e.id)!.name.toLowerCase()}!`, 2); }
   if (e.t === 'bank') { const best = recordTricks(e.tricks, e.score); flyBar?.result(`${e.score} points${best ? '. Best score!' : ''}`, clock); if (best && e.tricks.length > 1) sound.beep([660, 990, 1320], 0.1); }
+  if (e.t === 'trick') flyBar?.badges();
   if (e.t === 'lost') flyBar?.result('Score lost', clock);
   if (e.t === 'far') say('Out of radio range. Back to the start.', 4);
   if (e.t === 'miss') { sound.beep([330, 220], 0.12); say(e.back ? 'That was the red side. Turn round and use the green side.' : 'Missed that gate. Go round and enter from the green side.', 3); }
   if (e.t === 'gate' || e.t === 'start') { sound.beep([880]); buzz(15); }
-  if (e.t === 'lap') { const f = session.fly, { best, before, ghost } = recordLap(f.course!, e.time, e.ghost, f.ghost); f.ghost = ghost; if (best) sound.beep([660, 990, 1320], 0.1); const n = countDay(f.course!); say(lapMessage(f.course!, e.time, before, n), 5); }
+  if (e.t === 'lap') { const f = session.fly, { best, before, ghost } = recordLap(f.course!, e.time, e.ghost, f.ghost); f.ghost = ghost; if (best) sound.beep([660, 990, 1320], 0.1); const n = countDay(f.course!); say(lapMessage(f.course!, e.time, before, n), 5); flyBar?.badges(); }
 }
 
 function beginFlight() {
@@ -207,12 +210,13 @@ function finishLesson() {
   const { lesson, runner: r, demo } = session;
   paused = true;
   if (demo) return showModal(h('h2', {}, 'Your turn'), h('p', {}, 'That is one way to fly it. It does not need to look the same when you do it.'), h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => startLesson(lesson) }, 'Fly it myself'), h('button', { class: 'btn', onclick: () => startLesson(lesson, true) }, 'Show me again')));
+  store.deliveries = deliveries(store) + drops(lesson);
   store.stars[lesson.id] = Math.max(store.stars[lesson.id] ?? 0, r.stars);
   store.best[lesson.id] = Math.min(store.best[lesson.id] ?? Infinity, r.time); save();
   const clean = r.slips === 0, all = listOf(lesson), next = all[all.indexOf(lesson) + 1];
   const line = (ok: boolean, a: string, b: string) => h('li', { class: ok ? '' : 'no' }, h('span', {}, `${ok ? '★' : '☆'} ${a}`), h('span', {}, b));
   showModal(
-    h('h2', {}, lesson.title), starRow(r.stars),
+    h('h2', {}, lesson.title), starRow(r.stars), badgeNotice(),
     h('ul', { class: 'checks' }, line(true, 'Finished', ''), line(clean, 'No crash or restart', clean ? '' : `${r.slips}`), line(r.time <= lesson.par, `Under ${lesson.par} seconds`, `${r.time.toFixed(0)} s`)),
     h('div', { class: 'row' },
       next && h('button', { class: 'btn go', onclick: () => brief(next) }, `Next: ${next.title}`),
@@ -409,7 +413,7 @@ function renderMenu() {
 }
 
 const friends: FriendsPages = new FriendsPages({ shell, field: (...a) => field(...a), modal: (...k) => { if (session.kind !== 'menu') paused = true; showModal(...k); }, close: () => ui.querySelector('.modal')?.remove(), home: () => openMenu('race'), fly: flyFriends, flying: () => session.kind === 'free' && !!session.mates, land: () => openMenu('race', false), say, beep: (n) => sound.beep(n) });
-const race = new RacePages({ home: () => openMenu('race'), land: () => openMenu('race', false), cup: startCup, friends: () => friends.card(), shell, field: (...a) => field(...a), fly: startCourse, lesson: (id) => brief(LESSONS.find((l) => l.id === id)!), screen: (e) => ui.replaceChildren(e), modal: showModal, close: () => ui.querySelector('.modal')?.remove() });
+const race = new RacePages({ log: openLog, home: () => openMenu('race'), land: () => openMenu('race', false), cup: startCup, friends: () => friends.card(), shell, field: (...a) => field(...a), fly: startCourse, lesson: (id) => brief(LESSONS.find((l) => l.id === id)!), screen: (e) => ui.replaceChildren(e), modal: showModal, close: () => ui.querySelector('.modal')?.remove() });
 /** Opened from a link with a course in it. The link is taken out of the address, so a reload does not ask again. */
 function fromLink() {
   const join = location.hash.startsWith(JOIN); if (!join && !location.hash.startsWith(MARK)) return;
@@ -419,6 +423,7 @@ function fromLink() {
 }
 addEventListener('hashchange', fromLink);
 
+function openLog() { shell(logPage(renderMenu)); }
 function lessonsPage() {
   const next = nextOf(LESSONS), done = LESSONS.filter((l) => store.stars[l.id]).length;
   shell(statusBar(),
@@ -427,7 +432,7 @@ function lessonsPage() {
       h('p', { class: 'more' }, 'Can you take off and hover already? Then try ', h('button', { class: 'link', onclick: () => openMenu('jobs') }, 'jobs and games'), ': deliveries, mapping, rescue, balloons.'),
       !done && h('p', { class: 'more' }, 'FPV means first person view: you fly by the picture from the camera on the drone.'),
       done > 0 && h('p', { class: 'more' }, "Today's course: ", h('button', { class: 'link', onclick: () => { openMenu('race'); race.course(today()); } }, today().name), `, ${today().gates.length} gates against the clock.`)),
-    ...modules(MODULES));
+    logCard(openLog), ...modules(MODULES));
 }
 function modules(list: typeof MODULES) {
   let n = 0;
@@ -438,7 +443,7 @@ function jobsPage() {
   const next = nextOf(ACTIVITIES), done = ACTIVITIES.filter((l) => store.stars[l.id]).length, fresh = !LESSONS.some((l) => store.stars[l.id]) && !done;
   shell(statusBar(),
     h('section', { class: 'next' }, h('p', { class: 'muted' }, done ? `${done} of ${ACTIVITIES.length} done. Next:` : `${ACTIVITIES.length} real jobs and games. The drone levels itself in all of them. Start with:`),
-      h('h2', {}, next.title), h('p', {}, next.goal), h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => brief(next) }, 'Open')),
+      h('h2', {}, next.title), h('p', {}, next.goal), h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => brief(next) }, 'Open'), logLink(openLog)),
       h('p', { class: 'more' }, 'The numbers are a good order, but nothing is locked. For quick fun, go to the games at the end.', fresh && ' If you have never flown, do ', fresh && h('button', { class: 'link', onclick: () => brief(LESSONS.find((l) => l.id === 'takeoff')!) }, 'Take off and land'), fresh && ' first.')),
     ...modules(ACTIVITY_MODULES));
 }
@@ -512,7 +517,7 @@ function settingsPage() {
     field('India height reminder', 'Warns above 120 m in free flight.', seg(s.rules, onOff, (v) => (s.rules = v))),
     field('Graphics', 'Choose Low on a slow computer.', seg(s.quality, [['high', 'High'], ['low', 'Low']], (v) => { s.quality = v; view.setWorld(getMap('field'), 'day', v); view.setLesson(null, lessonGates(LESSONS.find((l) => l.id === 'eight')!)); })),
     h('h3', {}, 'Progress'), h('p', { class: 'small muted' }, 'Stars, lap times and controller setups are saved in this browser only.'),
-    h('button', { class: 'btn', onclick: () => { if (confirm('Delete all stars, best times, ghosts, tricks, medals, cup results, pilot log and job days?')) { store.medals = {}; store.cup = {}; store.badges = []; store.jobDays = []; store.stars = {}; store.best = {}; store.laps = {}; store.streak = { last: '', run: 0, best: 0 }; store.tricks = { count: {}, best: 0, of: [] }; dropGhosts(); save(); renderMenu(); } } }, 'Delete my stars and times'));
+    h('button', { class: 'btn', onclick: () => { if (confirm('Delete all stars, best times, ghosts, tricks, medals, cup results, pilot log and job days?')) { store.deliveries = 0; store.medals = {}; store.cup = {}; store.badges = []; store.jobDays = []; store.stars = {}; store.best = {}; store.laps = {}; store.streak = { last: '', run: 0, best: 0 }; store.tricks = { count: {}, best: 0, of: [] }; dropGhosts(); save(); renderMenu(); } } }, 'Delete my stars and times'));
   ui.querySelector('.scroll')!.scrollTop = top;
 }
 
@@ -650,5 +655,5 @@ if (params.has('test')) Object.assign(window, { __fpv: { jobs: ACTIVITIES.map((l
 
 // The browser tests never ask a public server. They can name one of their own.
 if (params.has('test')) friends.stun = params.has('stun') ? [`stun:${params.get('stun')}`] : [];
-openMenu('lessons'); fromLink();
+restoreLog(); openMenu('lessons'); fromLink();
 requestAnimationFrame(frame);

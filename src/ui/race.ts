@@ -8,6 +8,7 @@ import { courseFrom, courseLink } from '../race/share';
 import { DRONES, type FlightMode } from '../sim/drone';
 import { getMap, MAP_IDS, type MapId } from '../sim/maps';
 import { save, store } from '../store';
+import { logLink } from './log';
 import { medalMark, medalTimes } from './medals';
 import { Builder } from './builder';
 import { passOn } from './copy';
@@ -26,7 +27,7 @@ export interface Host {
   modal(...kids: Kid[]): void; close(): void;
   /** The part of the page about flying with friends. */
   friends(): HTMLElement;
-  home(): void; land(): void; cup(c: Cup, rivals: Rival[]): void;
+  log(): void; home(): void; land(): void; cup(c: Cup, rivals: Rival[]): void;
 }
 
 const dateWords = (c: Course) => new Date(`${c.id.slice(4)}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' });
@@ -45,7 +46,7 @@ export class RacePages {
       h('section', { class: 'next today' }, h('div', {}, h('p', { class: 'muted' }, `Today's course, ${dateWords(c)}`), h('h2', {}, c.name),
         h('p', {}, `${c.gates.length} gates, ${getMap(c.map).name}. A new course every day, the same for everybody.`),
         h('p', {}, medalMark(c, best), h('strong', {}, best ? `Your best today: ${seconds(best)}. ` : 'Not flown yet today. '), n > 0 && `${n} ${n === 1 ? 'day' : 'days'} in a row${best ? '' : '. Fly a lap to keep it going'}.`),
-        h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => this.course(c) }, 'Open course'))), coursePicture(c, 240, 180, 'plan side')), this.cup.card(), this.host.friends(),
+        h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => this.course(c) }, 'Open course'), logLink(this.host.log))), coursePicture(c, 240, 180, 'plan side')), this.cup.card(), this.host.friends(),
       h('section', { class: 'module' }, h('h3', {}, 'Race tracks'), h('p', { class: 'muted' }, 'Fly the gates in order, as fast as you can. Your best lap on every course is saved.'), h('div', { class: 'courses' }, builtIns().map((c) => this.card(c)))), this.mine());
   }
   private mine() {

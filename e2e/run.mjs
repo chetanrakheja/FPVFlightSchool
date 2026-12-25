@@ -117,6 +117,17 @@ const tests = {
       await p.getByText('Continue', { exact: true }).click(); await p.waitForFunction((t) => window.__fpv.drone.time > t, t); await openMenuFrom(p);
     }
   },
+  async 'Pilot log: badges on finish, old laps, all three links and delete progress'() {
+    const p = await page();
+    await p.evaluate(() => localStorage.setItem('fpv-school-v1', JSON.stringify({ laps: { race: 24 }, cup: { Easy: 1 }, jobDays: ['2026-10-12'] })));
+    await p.reload(); await openLesson(p, 'Take off and land'); await until(p, 's.done'); await p.locator('.award', { hasText: 'Lift off' }).waitFor();
+    await button(p, 'All lessons'); await p.locator('.log-card').click(); assert.equal(await p.locator('.badge.earned').count(), 4);
+    await button(p, 'Back');
+    for (const tab of ['Jobs and games', 'Race']) { await button(p, tab); await button(p, 'Pilot log'); await p.locator('.rank').waitFor(); await button(p, 'Back'); }
+    await button(p, 'Settings'); p.once('dialog', (d) => { assert.match(d.message(), /medals, cup results, pilot log and job days/); return d.accept(); });
+    await button(p, 'Delete my stars and times'); await p.reload(); await p.locator('.log-card').click();
+    const s = await saved(p); assert.deepEqual([s.badges, s.medals, s.cup, s.jobDays, s.deliveries], [[], {}, {}, [], 0]); assert.equal(await p.locator('.badge.earned').count(), 0);
+  },
   async 'Old progress is kept, and jobs add to it'() {
     const p = await page(); await p.evaluate(() => localStorage.setItem('fpv-school-v1', JSON.stringify({ settings: { stickMode: 1 }, stars: { takeoff: 3, hover: 2 }, best: { takeoff: 20 } }))); await p.reload();
     await p.getByText('2 of 30 lessons done').waitFor(); await openJob(p, 'Bullseye'); await until(p, 's.done');
