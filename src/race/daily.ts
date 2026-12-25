@@ -56,17 +56,35 @@ function attempt(r: () => number, w: World, [, cx, cz, wide, deep, low, high]: (
   return problems(w, gates).length ? null : gates.map((g) => stand(w, g));
 }
 
+/** Courses from this day on also need a level start and more room round every gate. Earlier days keep the course they always had. */
+export const STRICT = '2027-01-15';
+/** Level ground under the start, and nothing solid just beside, before or behind a gate. */
+export function roomy(c: Course, w: World): boolean {
+  const [x, y, z] = courseStart(c, w).at;
+  for (let a = 0; a < 8; a++) if (Math.abs(w.heightAt(x + Math.cos((a * Math.PI) / 4), z + Math.sin((a * Math.PI) / 4)) - y) > 0.15) return false;
+  for (const g of c.gates) {
+    const f = headingVec(g.heading), r = headingVec(g.heading + 90);
+    for (let on = -5; on <= 5; on++) for (let side = -4; side <= 4; side++) for (const up of [-1, 0, 1, 2.2]) {
+      const px = g.at[0] + f.x * on + r.x * side, pz = g.at[2] + f.z * on + r.z * side;
+      // Rising ground is fine here: only walls, trees and the like are in the way.
+      if (blocked(w, px, Math.max(g.at[1] + up, w.heightAt(px, pz) + 0.5), pz, 0.4)) return false;
+    }
+  }
+  return true;
+}
+
 /** The course of a day. It depends on the date and nothing else, so everybody gets the same one without a server. */
 export function dailyCourse(day: string): Course {
   const n = dayNumber(day), r = seeded(Math.imul(n, 2654435761) ^ 0x5f0d), id = `day-${day}`;
   const name = `${FIRST[Math.floor(r() * FIRST.length)]} ${SECOND[Math.floor(r() * SECOND.length)]}`;
   // Every place comes once in nine days, and never twice running.
+  const strict = day >= STRICT;
   for (let k = 0; k < PLACES.length; k++) {
     const place = PLACES[(n * 4 + k) % PLACES.length], w = bareWorld(place[0]);
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < (strict ? 400 : 60); i++) {
       const gates = attempt(r, w, place); if (!gates) continue;
       const c: Course = { id, name, map: place[0], gates, drone: 'trainer' };
-      if (courseStart(c, w) !== getMap(c.map).start) return c;
+      if (courseStart(c, w) !== getMap(c.map).start && (!strict || roomy(c, w))) return c;
     }
   }
   throw new Error(`no course for ${day}`);
