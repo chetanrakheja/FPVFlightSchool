@@ -37,7 +37,12 @@ export class Builder {
     const b = this.canvas.parentElement!.getBoundingClientRect(); if (b.width < 2 || b.height < 2) return;
     this.W = b.width; this.H = b.height; sharp(this.canvas, this.W, this.H); if (!this.ready) { this.ready = true; this.frame(); } this.draw();
   }
-  private frame() { const g = this.draft.gates; this.sight = fit(g.length ? g.map((x) => [x.at[0], x.at[2]]) : [[-20, -20], [20, 20]], this.W, this.H, 80, 40); this.sight.k = Math.max(0.8, Math.min(this.sight.k, g.length < 3 ? 40 / (g[0]?.w ?? 3.2) : 40)); }
+  private frame() {
+    const g = this.draft.gates;
+    if (g.length < 2 && this.draft.map === 'field' && Math.abs(g[0]?.at[0] ?? 0) < 70 && Math.abs(g[0]?.at[2] ?? 0) < 60) {
+      this.sight = fit([[-90, -106], [90, 78]], this.W, this.H, 13); return;
+    }
+    this.sight = fit(g.length ? g.map((x) => [x.at[0], x.at[2]]) : [[-20, -20], [20, 20]], this.W, this.H, 80, 40); this.sight.k = Math.max(0.8, Math.min(this.sight.k, g.length < 3 ? 40 / (g[0]?.w ?? 3.2) : 40)); }
   private zoom(f: number, x = this.W / 2, y = this.H / 2) {
     const s = this.sight, k = Math.max(0.8, Math.min(60, s.k * f)); s.x += (x - this.W / 2) * (1 / s.k - 1 / k); s.z += (y - this.H / 2) * (1 / s.k - 1 / k); s.k = k; this.draw();
   }
@@ -96,11 +101,12 @@ export class Builder {
     this.host.keep(this.draft); this.bad = this.edit.problems(); this.undo.disabled = !this.edit.canUndo;
     const p = this.bad.find((q) => q.gate === this.edit.chosen || q.other === this.edit.chosen) ?? this.bad[0], more = this.bad.length - 1;
     this.note.className = `note ${this.said ? '' : p ? 'bad' : ''}`; this.note.textContent = this.said || (p ? `${words(p)}${more > 0 ? ` ${more} more to fix.` : ''}` : '');
+    if (!this.note.textContent && this.edit.gates.length === 1) this.note.textContent = 'Drag gate 1, then add a gate.';
     this.panel(); this.draw();
   }
   private panel() {
     const ed = this.edit, g = ed.gate, n = ed.gates.length, i = ed.chosen ?? 0, held = document.activeElement?.closest('.tools') ? (document.activeElement as HTMLElement).dataset.k : null;
-    const b = (k: string, t: string, label: string, go: () => void, off = false) => h('button', { 'data-k': k, 'aria-label': label, disabled: off, onclick: go }, t);
+    const b = (k: string, t: string, label: string, go: () => void, off = false) => h('button', { 'data-k': k, title: label, 'aria-label': label, disabled: off, onclick: go }, t);
     const add = h('button', { 'data-k': 'add', class: 'btn go', disabled: n >= LIMITS.gates, onclick: () => ed.add() }, 'Add a gate');
     if (!g) this.tools.replaceChildren(h('p', {}, n ? 'Tap a gate to change it. Drag it to move it. Drag the ground to look round.' : 'Tap Add a gate to begin.'), add);
     else {
@@ -110,20 +116,41 @@ export class Builder {
         two('Height', b('low', '−', 'Lower', () => ed.raise(-up)), `${ed.height(g).toFixed(1)} m`, b('high', '+', 'Higher', () => ed.raise(up))),
         two('Turn', b('left', '↺', 'Turn left', () => ed.turn(-15)), `${g.heading}°`, b('right', '↻', 'Turn right', () => ed.turn(15))),
         two('Size', b('small', '−', 'Smaller', () => ed.resize(-1), size === 0), `${g.w.toFixed(1)} m`, b('big', '+', 'Bigger', () => ed.resize(1), size === SIZES.length - 1)),
-        two('Order', b('early', '−', 'Fly this gate earlier', () => ed.reorder(-1), i === 0), `${i + 1}`, b('late', '+', 'Fly this gate later', () => ed.reorder(1), i === n - 1)),
+        two('Order', b('early', 'Earlier', 'Fly this gate earlier in the order', () => ed.reorder(-1), i === 0), `${i + 1}`, b('late', 'Later', 'Fly this gate later in the order', () => ed.reorder(1), i === n - 1)),
         h('div', { class: 'row' }, add, h('button', { 'data-k': 'del', class: 'btn', onclick: () => ed.remove() }, 'Delete')),
         h('p', { class: 'small hint' }, `Dark things on the map are as high as this gate.${g.ghost ? ' No room for posts here, so this gate floats.' : ''}`));
     }
     if (held) this.tools.querySelector<HTMLElement>(`[data-k=${held}]`)?.focus();
+  }
+  private grid(c: CanvasRenderingContext2D) {
+    const { W, H, sight: s } = this, metres = [1, 2, 5, 10, 20, 50, 100].find((v) => v * s.k >= 27)!, gap = metres * s.k;
+    const [x, y] = this.screen(0, 0);
+    c.save(); c.strokeStyle = 'rgba(27,39,35,.15)'; c.lineWidth = 1; c.beginPath();
+    for (let i = x % gap; i < W; i += gap) { c.moveTo(i, 0); c.lineTo(i, H); }
+    for (let j = y % gap; j < H; j += gap) { c.moveTo(0, j); c.lineTo(W, j); }
+    c.stroke();
+    if (this.draft.map === 'field' && this.edit.gates.length <= 1) {
+      c.font = '600 13px Barlow, sans-serif'; c.textAlign = 'center'; c.fillStyle = '#fffaf0';
+      for (const [name, a, b, w] of [['School', 0, 62, 70], ['Shed', -48, 36, 12]] as const) {
+        if (s.k * w > c.measureText(name).width + 4 && s.k > 1.3) c.fillText(name, ...this.screen(a, b + 4 / s.k));
+      }
+    }
+    c.translate(10, H - 10); c.fillStyle = '#fffaf0'; c.beginPath(); c.roundRect(0, -34, gap + 54, 34, 5); c.fill();
+    c.fillStyle = c.strokeStyle = '#1b2723'; c.font = '600 14px Barlow, sans-serif'; c.textAlign = 'center';
+    c.fillText('↑ N', 18, -12); c.fillText(metres + ' m', 42 + gap / 2, -15);
+    c.lineWidth = 2; c.beginPath(); c.moveTo(42, -12); c.lineTo(42, -7); c.lineTo(42 + gap, -7); c.lineTo(42 + gap, -12); c.stroke(); c.restore();
   }
   private draw() {
     if (this.drawing || !this.ready) return;
     this.drawing = requestAnimationFrame(() => {
       this.drawing = 0; const c = this.canvas.getContext('2d')!, { W, H, sight: s } = this, g = this.edit.gate, all = this.draft.gates, base = g ?? all[0];
       drawMap(c, W, H, s, this.draft.map, base ? [base.at[1] - base.h / 2 - 0.2, base.at[1] + base.h / 2 + 0.2] : [0.5, 3]);
+      this.grid(c);
       if (all.length) {
         const [x, y] = this.screen(...((p) => [p[0], p[2]] as [number, number])(courseStart({ id: '', name: '', map: this.draft.map, gates: all }, this.edit.world).at));
-        c.strokeStyle = '#21784a'; c.lineWidth = 2.5; c.beginPath(); c.arc(x, y, 7, 0, 7); c.stroke(); c.font = '600 13px Barlow, sans-serif'; c.textAlign = 'left'; c.fillStyle = '#1b5c3a'; c.fillText('start', x + 12, y + 4);
+        c.strokeStyle = '#1b5c3a'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 25, y); c.stroke();
+        c.fillStyle = '#1b5c3a'; c.beginPath(); c.roundRect(x + 23, y - 11, 44, 22, 5); c.fill();
+        c.font = '600 14px Barlow, sans-serif'; c.textAlign = 'left'; c.fillStyle = '#fffaf0'; c.fillText('Start', x + 30, y + 5);
       }
       drawGates(c, W, H, s, all, { chosen: this.edit.chosen ?? undefined, bad: new Set(this.bad.flatMap((p) => (p.other === undefined ? [p.gate] : [p.gate, p.other]))) });
       const k = this.knob(); if (k && g) { const [x, y] = this.screen(g.at[0], g.at[2]); c.strokeStyle = '#c9410f'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y); c.lineTo(...k); c.stroke(); c.beginPath(); c.arc(k[0], k[1], 11, 0, 7); c.fillStyle = '#fffaf0'; c.fill(); c.stroke(); c.fillStyle = '#c9410f'; c.font = '600 15px Barlow, sans-serif'; c.textAlign = 'center'; c.fillText('↻', k[0], k[1] + 5); }

@@ -16,7 +16,7 @@ export interface HudState {
   down: Box | null;
   /** Small map: where the goal is, seen from above with the nose up. Metres, plus the size of the goal. */
   map: { right: number; ahead: number; r: number; up: number; tall: number; ok: boolean } | null;
-  touch: boolean;
+  touch: boolean; keyboard: boolean;
   agl: number; time: number; extra: string; warn: string; home: number;
 }
 export interface Box { x: number; y: number; w: number; h: number }
@@ -28,15 +28,22 @@ export function sideBox(touch: boolean, W = innerWidth, H = innerHeight): Box {
 const INK = 'rgba(12,20,17,.62)', PAPER = '#fffaf0', ORANGE = '#ff5a1f';
 
 /** Draws two stick boxes. Also used on the controller page. */
-export function drawSticks(c: CanvasRenderingContext2D, cx: number, y: number, size: number, gap: number, s: Sticks, mode: 1 | 2, hint?: StickHint) {
+export function drawSticks(c: CanvasRenderingContext2D, cx: number, y: number, size: number, gap: number, s: Sticks, mode: 1 | 2, hint?: StickHint, keys = false) {
   const t = s.throttle * 2 - 1;
   const L = mode === 2 ? [s.yaw, t] : [s.yaw, s.pitch], R = mode === 2 ? [s.roll, s.pitch] : [s.roll, t];
   const ht = hint?.throttle === undefined ? undefined : hint.throttle * 2 - 1;
   const show = { l: [hint?.yaw, mode === 2 ? ht : hint?.pitch], r: [hint?.roll, mode === 2 ? hint?.pitch : ht] };
   const one = (x: number, v: number[], g: (number | undefined)[]) => {
-    const r = size / 2, k = r * 0.78;
+    const r = size / 2, k = keys ? r - 22 : r * 0.78;
     c.fillStyle = INK; c.beginPath(); c.roundRect(x - r, y - r, size, size, size * 0.14); c.fill();
     c.strokeStyle = 'rgba(255,250,240,.28)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x - k, y); c.lineTo(x + k, y); c.moveTo(x, y - k); c.lineTo(x, y + k); c.stroke();
+    if (keys) {
+      const [up, down] = (v === L) === (mode === 2) ? ['W', 'S'] : ['↑', '↓'], [left, right] = v === L ? ['A', 'D'] : ['←', '→'];
+      c.save(); c.font = 'bold 15px sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'center'; c.fillStyle = PAPER;
+      const edge = r - 9;
+      c.fillText(left, x - edge, y); c.fillText(right, x + edge, y);
+      c.fillText(up, x, y - edge); c.fillText(down, x, y + edge); c.restore();
+    }
     if (g[0] !== undefined || g[1] !== undefined) {
       c.strokeStyle = ORANGE; c.lineWidth = 2; c.setLineDash([4, 3]); c.beginPath(); c.arc(x + (g[0] ?? 0) * k, y - (g[1] ?? v[1]) * k, size * 0.13, 0, 7); c.stroke(); c.setLineDash([]);
     }
@@ -74,7 +81,7 @@ export class Hud {
     const size = Math.min(104, W * 0.2, H * 0.2);
     if (s.target) this.marker(s.target, W, H, s.touch ? H - (H > W ? 290 : 176) : H - size - 70);
     if (!s.touch) {
-      drawSticks(c, W / 2, H - size / 2 - 30, size, 14, s.sticks, s.stickMode, s.hint);
+      drawSticks(c, W / 2, H - size / 2 - 30, size, 14, s.sticks, s.stickMode, s.hint, s.keyboard);
       const words = s.stickMode === 2 ? ['climb and turn', 'move'] : ['move and turn', 'climb'];
       c.font = '500 13px Barlow, sans-serif'; c.textAlign = 'center';
       words.forEach((w, i) => { const x = W / 2 + (i ? 1 : -1) * (size / 2 + 7); c.lineWidth = 3; c.strokeStyle = 'rgba(12,20,17,.7)'; c.strokeText(w, x, H - 12); c.fillStyle = PAPER; c.fillText(w, x, H - 12); });

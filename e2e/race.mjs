@@ -3,12 +3,15 @@ import { mkdirSync } from 'node:fs';
 import { open } from './lib.mjs';
 const only = process.argv.slice(2), dir = new URL('../.screenshots/race/', import.meta.url).pathname; mkdirSync(dir, { recursive: true });
 const { url, browser, close } = await open();
-const SCREENS = { desktop: { viewport: { width: 1280, height: 720 } }, land: { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true }, port: { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true } };
+const SCREENS = { desktop: { viewport: { width: 1280, height: 720 } }, land: { viewport: { width: 568, height: 320 }, isMobile: true, hasTouch: true }, port: { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true } };
 const tab = (p, name) => p.getByRole('button', { name, exact: true }).click();
 const course = async (p, name) => { await tab(p, 'Race'); await p.locator('.course', { hasText: name }).click(); };
 const fly = async (p, name) => { await course(p, name); await tab(p, 'Fly'); await p.waitForTimeout(150); };
 const skipTo = (p, test, pace) => p.evaluate(([t, pace]) => { const ok = new Function('s', `return ${t}`); for (let i = 0; i < 3000 && !ok(window.__fpv.state().race); i++) window.__fpv.skip(0.1, pace); }, [test, pace]);
 const S = {
+  empty: async (p) => { await tab(p, 'Race'); await tab(p, 'Build a course'); await p.locator('.map', { hasText: 'School ground' }).click(); },
+  paused: async (p) => { await tab(p, 'Free flight'); await tab(p, 'Fly'); await p.keyboard.press('Escape'); },
+  guide: async (p) => { await S.paused(p); await tab(p, 'See the tricks'); },
   home: (p) => tab(p, 'Race'),
   daily: async (p) => { await tab(p, 'Race'); await tab(p, 'Open course'); },
   dailyfly: async (p) => { await tab(p, 'Race'); await tab(p, 'Open course'); await tab(p, 'Fly'); await skipTo(p, 's.gate === 2'); },
@@ -30,6 +33,7 @@ for (const [name, go] of Object.entries(S)) for (const [size, opts] of Object.en
   const ctx = await browser.newContext(opts), p = await ctx.newPage(); p.setDefaultTimeout(10000);
   try {
     // Nothing is drawn until the moment we want: software rendering is slow.
+    await p.addInitScript(() => { navigator.getGamepads = () => []; });
     await p.goto(`${url}&norender`); await go(p); await p.waitForTimeout(120);
     await p.evaluate(() => { window.requestAnimationFrame = () => 0; }); await p.waitForTimeout(40); await p.evaluate(() => window.__fpv.draw());
     await p.screenshot({ path: `${dir}${name}-${size}.jpg`, type: 'jpeg', quality: 80 }); console.log('saved', name, size);

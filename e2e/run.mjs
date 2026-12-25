@@ -37,9 +37,10 @@ const sweep = async (from, to) => {
   const p = await page(); assert.equal(await p.locator('.lesson').count(), 30);
   for (let i = from; i < to; i++) { await p.locator('.lesson').nth(i).click(); await p.getByRole('button', { name: 'Start', exact: true }).click(); await p.waitForTimeout(40); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave' }).click(); }
 };
-const jobs = async (from, to) => {
-  const p = await page(); await p.getByRole('button', { name: 'Jobs and games', exact: true }).click(); assert.equal(await p.locator('.lesson').count(), 21);
-  for (let i = from; i < to; i++) {
+const jobs = async () => {
+  const p = await page(); await p.getByRole('button', { name: 'Jobs and games', exact: true }).click(); const names = await p.locator('.lesson b').allTextContents();
+  assert.deepEqual(names, await p.evaluate(() => window.__fpv.jobs));
+  for (let i = 0; i < names.length; i++) {
     const name = await p.locator('.lesson b').nth(i).textContent();
     await p.locator('.lesson').nth(i).click(); await p.getByRole('button', { name: 'Start', exact: true }).click(); await p.waitForTimeout(60);
     await p.evaluate(() => { for (let k = 0; k < 40 && !window.__fpv.state().runner.done; k++) { window.__fpv.skip(5); window.__fpv.draw(); } });
@@ -87,9 +88,27 @@ const tests = {
   'Phone 844x390: every page fits and nothing overlaps': () => fits({ width: 844, height: 390 }),
   'Lessons 1 to 15 open without an error': () => sweep(0, 15),
   'Lessons 16 to 30 open without an error': () => sweep(15, 30),
-  'Jobs 1 to 7 can be finished, and save their stars': () => jobs(0, 7),
-  'Jobs 8 to 14 can be finished, and save their stars': () => jobs(7, 14),
-  'Jobs 15 to 21 can be finished, and save their stars': () => jobs(14, 21),
+  'Jobs all finish and save their stars': jobs,
+  'Phone 320x568: every page fits and nothing overlaps': () => fits({ width: 320, height: 568 }),
+  'Phone 568x320: every page fits and nothing overlaps': () => fits({ width: 568, height: 320 }),
+  async 'Keyboard stick labels follow the vertical axes and the tricks list keeps the flight paused'() {
+    const p = await page();
+    for (const mode of [2, 1]) {
+      await p.getByText('Settings', { exact: true }).click(); await p.getByText('Mode ' + mode, { exact: true }).click();
+      await p.getByText('Free flight', { exact: true }).first().click(); await p.locator('.launch button').click();
+      const keys = await p.evaluate(async () => {
+        const c = document.querySelector('#hud').getContext('2d'), draw = c.fillText, points = {};
+        c.fillText = function (t, x, y) { points[t] = [x, y]; draw.call(this, t, x, y); };
+        await new Promise(requestAnimationFrame); c.fillText = draw; return points;
+      });
+      assert.ok(keys.A[0] < keys.D[0] && keys.D[0] < keys['←'][0] && keys['←'][0] < keys['→'][0]);
+      assert.equal(keys.W[0] < keys['↑'][0], mode === 2); assert.ok(keys.W[1] < keys.S[1] && keys['↑'][1] < keys['↓'][1]);
+      await p.keyboard.press('Escape'); const t = await p.evaluate(() => window.__fpv.drone.time);
+      await p.getByText('See the tricks').click(); await p.locator('.card .trick').first().waitFor(); await p.getByText('Back', { exact: true }).click();
+      assert.ok((await state(p)).paused); assert.equal(await p.evaluate(() => window.__fpv.drone.time), t);
+      await p.getByText('Continue', { exact: true }).click(); await p.waitForFunction((t) => window.__fpv.drone.time > t, t); await openMenuFrom(p);
+    }
+  },
   async 'Old progress is kept, and jobs add to it'() {
     const p = await page(); await p.evaluate(() => localStorage.setItem('fpv-school-v1', JSON.stringify({ settings: { stickMode: 1 }, stars: { takeoff: 3, hover: 2 }, best: { takeoff: 20 } }))); await p.reload();
     await p.getByText('2 of 30 lessons done').waitFor(); await openJob(p, 'Bullseye'); await until(p, 's.done');
@@ -282,7 +301,9 @@ const tests = {
     await b.goto('about:blank'); await b.goto(`${url}&norender#join=AAAA`); await b.getByText('invite link is not complete').waitFor();
   },
   async 'Builder: build with the mouse, undo, get a warning, save, reload, fly and change'() {
-    const p = await page(); await build(p); await p.getByText('Gate 1 of 1').waitFor(); for (let i = 0; i < 5; i++) await p.getByRole('button', { name: 'Add a gate' }).click(); await p.getByText('Gate 6 of 6').waitFor();
+    const p = await page(); await build(p); await p.getByText('Drag gate 1').waitFor();
+    for (const k of ['Earlier', 'Later']) assert.equal(await p.getByText(k, { exact: true }).getAttribute('title'), 'Fly this gate ' + k.toLowerCase() + ' in the order');
+    await p.getByText('Gate 1 of 1').waitFor(); for (let i = 0; i < 5; i++) await p.getByRole('button', { name: 'Add a gate' }).click(); await p.getByText('Gate 6 of 6').waitFor();
     const before = (await gates(p))[5], b = await gateAt(p, 5); await p.mouse.move(...b); await p.mouse.down(); await p.mouse.move(b[0] + 30, b[1] + 25, { steps: 4 }); await p.mouse.up(); const moved = (await gates(p))[5]; assert.ok(moved.at[0] > before.at[0] && moved.at[2] > before.at[2]);
     await p.getByRole('button', { name: 'Undo' }).click(); assert.deepEqual((await gates(p))[5], before);
     await p.getByRole('button', { name: 'Turn right' }).click(); assert.equal((await gates(p))[5].heading, (before.heading + 15) % 360); await p.getByRole('button', { name: 'Higher' }).click(); await p.getByRole('button', { name: 'Bigger' }).click(); await p.getByRole('button', { name: 'Fly this gate earlier' }).click(); await p.getByText('Gate 5 of 6').waitFor(); for (let i = 0; i < 4; i++) await p.getByRole('button', { name: 'Undo' }).click();
@@ -360,7 +381,8 @@ const tests = {
   },
   async 'Every map opens in free flight'() {
     const p = await page();
-    for (const m of ['School ground', 'Race track', 'Unfinished building', 'Mountain valley', 'Farm', 'Village', 'Power station', 'Warehouse', 'House and garden', 'Earthquake zone', 'Fairground']) { await p.getByRole('button', { name: 'Free flight', exact: true }).click(); await p.locator('.map', { has: p.locator('b', { hasText: new RegExp(`^${m}$`) }) }).click(); await p.getByRole('button', { name: 'Fly', exact: true }).click(); await p.waitForTimeout(60); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave' }).click(); }
+    await p.getByRole('button', { name: 'Free flight', exact: true }).click();
+    for (const m of await p.locator('.map b').allTextContents()) { await p.getByRole('button', { name: 'Free flight', exact: true }).click(); await p.locator('.map', { has: p.locator('b', { hasText: new RegExp(`^${m}$`) }) }).click(); await p.getByRole('button', { name: 'Fly', exact: true }).click(); await p.waitForTimeout(60); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave' }).click(); }
   },
 };
 // Three at a time keeps a small laptop responsive.
