@@ -17,16 +17,17 @@ export function house(): MapDef {
       if (side) add(line, c, depth, h, b - a, m, y);
       else add(c, line, b - a, h, depth, m, y);
     };
-    let last = start;
+    // Walls end just inside the trim, so the two never share a face and flicker.
+    const tuck = 0.01; let last = start;
     for (const { at, w, h } of [...doors, ...windows].sort((a, b) => a.at[along] - b.at[along])) {
       if (at[across] !== line || at[along] <= start || at[along] >= end) continue;
       const a = at[along] - w / 2, b = a + w, y = at[1] - h / 2, top = y + h;
-      part(last, a, 0, 3);
-      if (y) { part(a, b, 0, y); part(a - 0.1, b + 0.1, y - 0.06, 0.06, 'teak', 0.32); }
-      part(a, b, top, 3 - top);
+      part(last, a - tuck, 0, 3);
+      if (y) { part(a - tuck, b + tuck, 0, y - tuck); part(a - 0.1, b + 0.1, y - 0.06, 0.06, 'teak', 0.32); }
+      part(a - tuck, b + tuck, top + tuck, 3 - top - tuck);
       part(a - 0.07, b + 0.07, top, 0.08, 'teak', 0.22);
       for (const v of [a - 0.035, b + 0.035]) part(v - 0.035, v + 0.035, y, h, 'teak', 0.22);
-      last = b;
+      last = b + tuck;
     }
     part(last, end, 0, 3);
   }
