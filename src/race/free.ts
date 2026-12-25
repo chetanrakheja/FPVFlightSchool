@@ -18,7 +18,7 @@ export class FreeFlight {
   /** The lap to fly against, and how far ahead of it the last gate was. */
   ghost: Ghost | null = null; ahead: number | null = null;
   private readonly record = new Recorder();
-  private crashAt = 0;
+  protected crashAt = 0;
 
   /** `tricks` counts tricks. Races leave it out to keep the screen simple. */
   constructor(readonly map: MapDef, readonly course: Course | null, readonly drone: Drone, private readonly emit: (e: FreeEvent) => void = () => {}, readonly tricks: TrickCounter | null = null) {

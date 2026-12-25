@@ -12,6 +12,8 @@ export class LapTimer {
   private readonly watch = new GateWatch();
   constructor(readonly gates: Gate[]) {}
   reset() { this.gate = 0; this.start = null; this.splits = []; this.watch.reset(); }
+  /** Forget which side of the gate the drone was on, after it was moved. The lap goes on. */
+  moved() { this.watch.reset(); }
   time(now: number) { return this.start === null ? 0 : now - this.start; }
   update(d: Drone): LapEvent[] {
     const r = this.watch.update(this.gates[this.gate], d);

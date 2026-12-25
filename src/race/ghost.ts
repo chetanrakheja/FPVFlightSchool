@@ -11,7 +11,8 @@ export const MAX_POINTS = 3600;
 export const MAX_GHOSTS = 12;
 
 const HALF = Math.SQRT1_2;
-function pack(v: DataView, o: number, p: Vector3, q: Quaternion) {
+/** Position and attitude in ten bytes. Also used to send a drone to friends. */
+export function pack(v: DataView, o: number, p: Vector3, q: Quaternion) {
   [p.x, p.y, p.z].forEach((n, i) => v.setInt16(o + i * 2, Math.max(-32768, Math.min(32767, Math.round(n / UNIT)))));
   // The largest of the four parts can be worked out from the other three, so only its place is stored.
   const a = [q.x, q.y, q.z, q.w]; let big = 0;
@@ -20,7 +21,7 @@ function pack(v: DataView, o: number, p: Vector3, q: Quaternion) {
   for (let i = 0; i < 4; i++) if (i !== big) bits = bits * 1024 + Math.max(0, Math.min(1023, Math.round((((a[i] * sign) / HALF + 1) / 2) * 1023)));
   v.setUint32(o + 6, bits);
 }
-function unpack(v: DataView, o: number, p: Vector3, q: Quaternion) {
+export function unpack(v: DataView, o: number, p: Vector3, q: Quaternion) {
   p.set(v.getInt16(o) * UNIT, v.getInt16(o + 2) * UNIT, v.getInt16(o + 4) * UNIT);
   let bits = v.getUint32(o + 6), sum = 0; const a = [0, 0, 0, 0], big = Math.floor(bits / 2 ** 30); bits %= 2 ** 30;
   for (let i = 3; i >= 0; i--) if (i !== big) { a[i] = (((bits % 1024) / 1023) * 2 - 1) * HALF; bits = Math.floor(bits / 1024); sum += a[i] ** 2; }

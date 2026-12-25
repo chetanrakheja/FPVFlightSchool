@@ -108,9 +108,9 @@ export function problems(w: World, gates: Gate[]): Problem[] {
 }
 
 /** Hidden characters go, except the two joiners that Indian scripts need. */
-const text = (v: unknown) => (typeof v === 'string' ? v.normalize('NFC').replace(/(?![\u200c\u200d])[\p{C}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim() : '');
+export const plainText = (v: unknown) => (typeof v === 'string' ? v.normalize('NFC').replace(/(?![\u200c\u200d])[\p{C}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim() : '');
 /** A course name from anywhere, made safe to show and to store. */
-export const cleanName = (v: unknown) => [...text(v)].slice(0, LIMITS.name).join('').trim() || 'My course';
+export const cleanName = (v: unknown) => [...plainText(v)].slice(0, LIMITS.name).join('').trim() || 'My course';
 
 /** Check and round gates that came from outside. Null if any part of any gate is not right. */
 export function cleanGates(map: MapId, list: unknown): Gate[] | null {
