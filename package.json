@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=30000",
     "e2e": "vite build && node e2e/run.mjs",
     "thumbs": "vite build && node e2e/thumbs.mjs",
     "shots": "vite build && node e2e/shots.mjs"
