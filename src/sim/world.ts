@@ -5,7 +5,7 @@ export type Material =
   | 'concrete' | 'plaster' | 'brick' | 'metal' | 'wood' | 'white' | 'orange' | 'dark'
   | 'glass' | 'roof' | 'containerA' | 'containerB' | 'stone' | 'led'
   | 'mint' | 'rose' | 'gold' | 'blue' | 'lake' | 'road' | 'solar' | 'wheat' | 'leaf' | 'carton' | 'ceiling'
-  | 'sandstone' | 'score' | 'tile' | 'rug' | 'teak' | 'pinkLight' | 'blueLight' | 'amberLight';
+  | 'board' | 'sandstone' | 'score' | 'tile' | 'rug' | 'teak' | 'pinkLight' | 'blueLight' | 'amberLight';
 
 /** Everything in a map is one of these. Colliders and meshes are both built from this list, so they can never disagree. */
 export type Prop =
@@ -31,6 +31,8 @@ export interface MapDef {
   size: number;
   ground: 'grass' | 'dust' | 'mountain' | 'asphalt';
   props: Prop[];
+  /** A hole in the flat ground. Solid props form its sides and floor. */
+  cutout?: { x0: number; x1: number; z0: number; z1: number };
   /** Laps are timed in free flight when a map has a circuit. */
   circuit?: Gate[];
   start: { at: V3; heading: number };
@@ -83,7 +85,7 @@ export class World {
   heightAt(x: number, z: number) { return this.map.heightAt(x, z); }
 
   normalAt(x: number, z: number, out = new Vector3()) {
-    if (this.map.id === 'fort') return out.set(0, 1, 0);
+    if (this.map.cutout) return out.set(0, 1, 0);
     const e = 0.4;
     return out.set(
       this.heightAt(x - e, z) - this.heightAt(x + e, z), 2 * e,

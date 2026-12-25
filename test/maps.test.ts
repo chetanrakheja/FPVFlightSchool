@@ -7,7 +7,7 @@ import { GateWatch } from '../src/lessons/runner';
 import { beam } from '../src/sim/build';
 import { Drone, STEP } from '../src/sim/drone';
 import { getMap } from '../src/sim/maps';
-import { ARENA, ENERGY, FARM, FORT, HOUSE, QUAKE, STADIUM, VILLAGE, WAREHOUSE, type Rect } from '../src/sim/sites';
+import { ARENA, ENERGY, FARM, FORT, HOUSE, QUAKE, RAILWAY, STADIUM, VILLAGE, WAREHOUSE, type Rect } from '../src/sim/sites';
 import { headingVec, World, type V3 } from '../src/sim/world';
 
 function clear(w: World, area: Rect, bottom: number, top: number) {
@@ -35,7 +35,7 @@ it('tilts a thin beam across grid cells and rotates its contact normal back', ()
 });
 
 it('keeps the first six metres clear', () => {
-  for (const id of ['farm', 'village', 'energy', 'warehouse', 'quake', 'arena', 'stadium', 'fort'] as const) {
+  for (const id of ['farm', 'village', 'energy', 'warehouse', 'quake', 'arena', 'stadium', 'fort', 'railway'] as const) {
     const map = getMap(id);
     expect(map.start.at).toEqual([0, 0, 0]);
     clear(new World(map), square(map.start.at, 6), 0, 6);
@@ -174,4 +174,17 @@ it.each([5, 7])('flies a clean lap of the fort at pace %i', (pace) => {
   while (d.time < 60 && !flight.laps!.last && !d.crashed) flight.tick(pilot.fly(flight.laps!.gate));
   expect(events.filter(e => !['gate', 'start'].includes(e))).toEqual(['lap']);
   expect(flight.laps!.last).toBeGreaterThan(25); expect(flight.laps!.last).toBeLessThan(40);
+});
+
+it('keeps the trolley track, parcel climbs and crossing clear', () => {
+  const w = new World(getMap('railway'));
+  for (const at of RAILWAY.parcels) {
+    expect(w.heightAt(at[0], at[2])).toBe(at[1]);
+    clear(w, square(at, 1.6), 1.5, 16);
+  }
+  for (const x of RAILWAY.tracks) solid(w, x, RAILWAY.wire, -44);
+  clear(w, { x0: 0, x1: 24, z0: -57, z1: -26 }, 12, 17);
+  clear(w, { x0: 8, x1: 10, z0: -65, z1: 10 }, 0.7, 4.5);
+  fly(w, [[-14.5, 0.22, -83], [-15.5, 4.4, -91.8], [-16, 3, -106], [-15.2, -0.75, -104.7],
+    [-15.7, 1.9, -112], [-16, 12, -112], [-2.5, 12, -112], [-2.3, 1.9, -112], [-2.5, 12, -112], [1, 10.55, -48.9]]);
 });

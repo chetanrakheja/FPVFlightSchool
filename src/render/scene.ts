@@ -21,7 +21,7 @@ const SKY = {
   night: { top: '#060b18', low: '#17233a', sun: '#9db8e6', light: 0.55, sky: '#4a628e', ground: '#1c2622', amb: 0.75, dir: [0.4, 0.7, -0.5], fog: 0.0035, stars: 1, expo: 1.1 },
 } as const;
 const TINT: Record<Material, string> = {
-  sandstone: '#ffffff', score: '#ffffff', tile: '#ffffff', rug: '#ffffff', teak: '#683d2b',
+  board: '#ffffff', sandstone: '#ffffff', score: '#ffffff', tile: '#ffffff', rug: '#ffffff', teak: '#683d2b',
   mint: '#70c6ac', rose: '#e88279', gold: '#ffbf3a', blue: '#3272af', lake: '#388c94', road: '#777372', solar: '#ffffff',
   wheat: '#ffd15c', leaf: '#7cba3e', carton: '#ffffff', ceiling: '#dce4e8', pinkLight: '#ff397d', blueLight: '#36efff', amberLight: '#ffb323',
   concrete: '#c9c6be', plaster: '#efe6d2', brick: '#ffffff', metal: '#a9b2b6', wood: '#8a6238', white: '#f3f1ea', orange: '#e4521b', dark: '#2a2f31',
@@ -40,7 +40,7 @@ function boxGeometry(p: Extract<Prop, { t: 'box' }>) {
   const [w, h, d] = p.s, g = new BoxGeometry(w, h, d), uv = g.attributes.uv as BufferAttribute;
   // Scale the texture to real size (2 m per tile) so walls give a true sense of distance.
   const f: [number, number][] = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
-  if (p.m !== 'carton' && p.m !== 'score') for (let i = 0; i < 24; i++) { const [a, b] = f[(i / 4) | 0]; uv.setXY(i, (uv.getX(i) * a) / 2, (uv.getY(i) * b) / 2); }
+  if (p.m !== 'carton' && p.m !== 'score' && p.m !== 'board') for (let i = 0; i < 24; i++) { const [a, b] = f[(i / 4) | 0]; uv.setXY(i, (uv.getX(i) * a) / 2, (uv.getY(i) * b) / 2); }
   if (p.roll) g.rotateZ(rad(p.roll));
   if (p.yaw) g.rotateY(-rad(p.yaw));
   return g.translate(...p.p);
@@ -201,7 +201,7 @@ export class View {
     this.well = map.id === 'fort';
     this.obstacles = [];
     this.chaseReady = false;
-    if (map.id === 'house' || map.id === 'warehouse' || map.id === 'fort') {
+    if (map.id === 'house' || map.id === 'warehouse' || map.cutout) {
       for (const p of map.props) if (p.t === 'box' && !p.ghost && !p.yaw && !p.roll) {
         this.obstacles.push(new Box3().setFromCenterAndSize(new Vector3(...p.p), new Vector3(...p.s)).expandByScalar(0.045));
       }
@@ -247,13 +247,13 @@ export class View {
       // Large soft patches of lighter and darker ground hide the repeating texture.
       const n = high ? 200 : 80;
       let g: BufferGeometry = new PlaneGeometry(1600, 1600, n, n).rotateX(-Math.PI / 2);
-      if (this.well) {
-        const { x, z, half, tread } = FORT.well, r = half + tread;
+      if (map.cutout) {
+        const { x0, x1, z0, z1 } = map.cutout;
         const strip = (x0: number, z0: number, x1: number, z1: number) =>
           new PlaneGeometry(x1 - x0, z1 - z0, Math.ceil(n * (x1 - x0) / 1600), Math.ceil(n * (z1 - z0) / 1600))
             .rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
-        g = mergeGeometries([strip(-800, -800, 800, z - r), strip(-800, z + r, 800, 800),
-          strip(-800, z - r, x - r, z + r), strip(x + r, z - r, 800, z + r)])!;
+        g = mergeGeometries([strip(-800, -800, 800, z0), strip(-800, z1, 800, 800),
+          strip(-800, z0, x0, z1), strip(x1, z0, 800, z1)])!;
       }
       const p = g.attributes.position, col = new Float32Array(p.count * 3), uv = g.attributes.uv as BufferAttribute;
       for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), v = 0.9 + 0.09 * Math.sin(x * 0.05 + 2 * Math.sin(z * 0.031)) + 0.07 * Math.sin(z * 0.083 + x * 0.02) + r() * 0.05;
@@ -274,7 +274,9 @@ export class View {
     let used = 0;
     for (let i = 0; i < count; i++) {
       const x = r() * 170 - 85, z = r() * 170 - 115, y = map.heightAt(x, z);
-      if ((this.well && Math.max(Math.abs(x - FORT.well.x), Math.abs(z - FORT.well.z)) <= FORT.well.half + FORT.well.tread + 0.1) || (map.id === 'village' && y > 0) || paths.some((p) => p.t === 'box' && Math.abs(x - p.p[0]) <= p.s[0] / 2 && Math.abs(z - p.p[2]) <= p.s[2] / 2)) continue;
+      const cut = map.cutout;
+      if (cut && (y !== 0 || (x > cut.x0 - 0.1 && x < cut.x1 + 0.1 && z > cut.z0 - 0.1 && z < cut.z1 + 0.1))) continue;
+      if ((map.id === 'village' && y > 0) || paths.some((p) => p.t === 'box' && Math.abs(x - p.p[0]) <= p.s[0] / 2 && Math.abs(z - p.p[2]) <= p.s[2] / 2)) continue;
       o.position.set(x, y <= RIVER_Y ? -99 : y, z); o.rotation.y = r() * 6.3; o.scale.setScalar(0.5 + r() * 1.1); o.updateMatrix(); tufts.setMatrixAt(used, o.matrix);
       tufts.setColorAt(used++, c.set(map.ground === 'dust' ? '#98905a' : r() < 0.12 ? '#c5b873' : '#86a855').multiplyScalar(0.8 + r() * 0.4));
     }
@@ -304,7 +306,7 @@ export class View {
   }
 
   private material(m: Material, night: boolean): ThreeMaterial {
-    if (m === 'score') return new MeshBasicMaterial({ map: this.texture(m), toneMapped: false });
+    if (m === 'score' || m === 'board') return new MeshBasicMaterial({ map: this.texture(m), toneMapped: false });
     if (m === 'led' || m.endsWith('Light')) return new MeshBasicMaterial({ color: TINT[m], toneMapped: false, polygonOffset: m === 'led', polygonOffsetUnits: -2, polygonOffsetFactor: -1 });
     const map = m === 'sandstone' || m === 'tile' || m === 'rug' ? m : m === 'wheat' || m === 'leaf' ? 'crop' : m === 'carton' || m === 'solar' || m === 'brick' ? m : m === 'concrete' || m === 'plaster' || m === 'stone' || m === 'roof' ? 'concrete' : m === 'metal' || m === 'containerA' || m === 'containerB' ? 'metal' : null;
     return new MeshStandardMaterial({ color: TINT[m], map: map && this.texture(map), roughness: m === 'glass' ? 0.2 : 0.85, metalness: m === 'metal' ? 0.3 : 0, ...(m === 'glass' && night ? { emissive: new Color('#c98f3f'), emissiveIntensity: 0.5 } : {}) });

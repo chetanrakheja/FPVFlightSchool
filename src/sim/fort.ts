@@ -81,5 +81,6 @@ export function fort(): MapDef {
   const circuit = [gate(0, 3, -10, 0), gate(0, 3, -25, 0), gate(0, 10, -53, 10), gate(15, 9, -64, 90),
     gate(30, 10, -53, 170), gate(x, -1.6, z, 180), gate(30, 3, -10, 180), gate(24, 4, 6, 235), gate(5, 3, 6, 305)];
   return { id: 'fort', name: 'Hill fort', blurb: 'Fly through stone arches and dive into a deep stepwell.',
-    size: 500, ground: 'dust', props: p, start: { at: [0, 0, 0], heading: 0 }, pilot: [-3, 1.7, 6], heightAt, circuit };
+    size: 500, ground: 'dust', props: p, start: { at: [0, 0, 0], heading: 0 }, pilot: [-3, 1.7, 6], heightAt, circuit,
+    cutout: { x0: x - half - tread, x1: x + half + tread, z0: z - half - tread, z1: z + half + tread } };
 }

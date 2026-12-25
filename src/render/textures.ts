@@ -25,6 +25,11 @@ export const textures = {
     }
     speckle(c, n, r, 2300, ['#6a3427', '#ffe3ae'], 1, 4, 0.16);
   }),
+  board: () => make(512, 27, (c, n) => {
+    c.fillStyle = '#ffc839'; c.fillRect(0, 0, n, n);
+    c.scale(1, 4); c.strokeStyle = c.fillStyle = '#18222c'; c.lineWidth = 6; c.strokeRect(5, 5, 502, 118);
+    c.textAlign = 'center'; c.font = 'bold 58px sans-serif'; c.fillText('SKY JUNCTION', 256, 84);
+  }, false),
   score: () => make(512, 19, (c, n) => {
     c.fillStyle = '#0b2340'; c.fillRect(0, 0, n, n);
     c.fillStyle = '#15817e'; c.fillRect(0, 0, n, 118);

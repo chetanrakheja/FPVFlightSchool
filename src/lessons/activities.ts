@@ -1,4 +1,4 @@
-import { ENERGY, FARM, FORT, QUAKE, STADIUM, VILLAGE, WAREHOUSE } from '../sim/sites';
+import { ENERGY, FARM, FORT, QUAKE, RAILWAY, STADIUM, VILLAGE, WAREHOUSE } from '../sim/sites';
 import { marks } from '../sim/fort';
 import { riverX } from '../sim/maps';
 import type { Cargo } from '../sim/load';
@@ -83,6 +83,19 @@ export const ACTIVITY_MODULES: Module[] = [
           { kind: 'drop', start: air(-14, 15, -34, 315), cargo: cargo('parcel', 'parcel', 160), at: [rx, ry, rz], r: 2.8, soft: 0.9, high: ry + 6, name: 'school roof', pace: 4, text: 'Lower the parcel onto the ring on the school roof, then {release}.', tip: 'Stop above the roof first.' },
           { kind: 'drop', start: air(-14, 15, -90, 225), cargo: cargo('parcel', 'parcel', 220), at: [rx + 6, ry, rz], r: 1.8, soft: 0.7, high: ry + 6, name: 'school roof', pace: 4, text: 'A heavier parcel and a smaller ring. Gently.' }],
       }),
+      L({
+        id: 'relay', title: 'Parcel relay', goal: 'Carry three parcels between the platforms in one flight.', whole: true, map: 'railway', tilt: -18, par: 135, after: 'medicine',
+        eye: [12, 14, -19],
+        brief: ['The trains are stopped. The railway has agreed to this flight. Never fly near a real railway without its permission.', 'The overhead wires are live and hard to see on video. Climb above the footbridge before you cross.', 'Lower each parcel into its ring. Pick up the next one on the same platform. A crash starts the relay again.'],
+        steps: [0, 2, 4].flatMap((i): Step[] => {
+          const at = RAILWAY.parcels[i];
+          return [
+            { kind: 'pickup', at, ...(i === 0 ? { start: air(1, 4, -25) } : {}), cargo: cargo('parcel', 'parcel', 145), pace: 2.5, text: `Pick up parcel ${1 + i / 2}. Hold still above it.` },
+            { kind: 'hover', at: [at[0], 15, at[2]], r: 2.5, tall: 1, hold: 1, text: 'Climb straight up to clear the bridge and wires.' },
+            { kind: 'drop', at: RAILWAY.parcels[i + 1], r: 2.3, soft: 1, high: 15, pace: 4, name: 'ring', text: 'Cross above the bridge. Lower the parcel, then {release}.' },
+          ];
+        }),
+      }),
     ],
   },
   {
@@ -157,6 +170,25 @@ export const ACTIVITY_MODULES: Module[] = [
           { kind: 'inspect', start: air(30, 3, -33), near: 4, far: 7, hold: 1.5, pace: 2, parts: marks, text: 'Sink slowly. Take three photos from 4 to 7 m away.' },
           { kind: 'hover', at: [30, 3, -33], r: 3, tall: 1, hold: 1, text: 'Climb straight up above the rim.' },
           { kind: 'gates', gates: [ring(30, 3, -22, 180, 6, 4)], pace: 3, text: 'Fly out through the ring.' }],
+      }),
+      L({
+        id: 'tracks', title: 'Railway inspection', goal: 'Take six photos along the railway.', map: 'railway', tilt: 0, par: 95, after: 'turbine',
+        eye: [-22, 8, -100],
+        brief: ['The trains are stopped and the railway has agreed to this flight. Never fly near a real railway without its permission.', 'The overhead wires are **live**. They are hard to see on video. Climb first and cross high above them.', 'Look at the joint where two rails meet. Check the signal, the support under the bridge and both sides of its steel beam. Finish at the footbridge roof.'],
+        steps: [
+          { kind: 'inspect', start: air(-15, 2, -80, 90), near: 3, far: 6, hold: 1.4, pace: 3, text: 'Photograph the joint and signal from 3 to 6 m away.',
+            parts: [{ at: [-10, 0.22, -83], side: 270, name: 'Rail joint' }, { at: [-11.6, 4.4, -94], side: 240, name: 'Signal' }] },
+          { kind: 'hover', at: [-16, 3, -106], r: 2, tall: 1, hold: 1, text: 'Fly out over the water before you go lower.' },
+          { kind: 'inspect', near: 3, far: 6, hold: 1.4, pace: 3, text: 'Look under the beam, then at its side.',
+            parts: [{ at: [-11.3, -0.75, -102.5], side: 300, name: 'Bridge bearing' }, { at: [-11.2, 1.9, -112], side: 270, name: 'Steel beam' }] },
+          { kind: 'hover', at: [-16, 12, -112], r: 2.5, tall: 1, hold: 1, text: 'Climb straight up above the wires.' },
+          { kind: 'gates', gates: [ring(-9, 12, -112, 90, 6, 4)], pace: 3, text: 'Cross high through the ring.' },
+          { kind: 'hover', at: [-2.5, 12, -112], r: 2, tall: 1, hold: 1, text: 'Move clear of the wires before you sink.' },
+          { kind: 'inspect', near: 3, far: 6, hold: 1.4, pace: 3, text: 'Now photograph the other side of the beam.',
+            parts: [{ at: [-6.8, 1.9, -112], side: 90, name: 'Other side' }] },
+          { kind: 'hover', at: [-2.5, 12, -112], r: 2, tall: 1, hold: 1, text: 'Climb above the station roofs.' },
+          { kind: 'inspect', near: 3, far: 6, hold: 1.4, pace: 5, text: 'Photograph the edge of the footbridge roof.',
+            parts: [{ at: [1, 10.55, RAILWAY.footbridge - 2.4], side: 0, name: 'Footbridge roof' }] }],
       }),
     ],
   },
