@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CircleGeometry, Color, ConeGeometry,
+  ACESFilmicToneMapping, AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CircleGeometry, Color, ConeGeometry,
   CylinderGeometry, DirectionalLight, DodecahedronGeometry, DoubleSide, EdgesGeometry, FogExp2, GridHelper, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh,
   LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PCFShadowMap, PerspectiveCamera,
   PlaneGeometry, Quaternion, RingGeometry, Scene, ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer, type Material as ThreeMaterial, type Texture,
@@ -20,6 +20,8 @@ const SKY = {
   night: { top: '#060b18', low: '#17233a', sun: '#9db8e6', light: 0.55, sky: '#4a628e', ground: '#1c2622', amb: 0.75, dir: [0.4, 0.7, -0.5], fog: 0.0035, stars: 1, expo: 1.1 },
 } as const;
 const TINT: Record<Material, string> = {
+  mint: '#70c6ac', rose: '#e88279', gold: '#ffbf3a', blue: '#3272af', lake: '#388c94', road: '#777372', solar: '#ffffff',
+  wheat: '#ffd15c', leaf: '#7cba3e', carton: '#ffffff', ceiling: '#dce4e8', pinkLight: '#ff397d', blueLight: '#36efff', amberLight: '#ffb323',
   concrete: '#c9c6be', plaster: '#efe6d2', brick: '#ffffff', metal: '#a9b2b6', wood: '#8a6238', white: '#f3f1ea', orange: '#e4521b', dark: '#2a2f31',
   glass: '#4c6a78', roof: '#a5553a', containerA: '#c2502f', containerB: '#2f6f73', stone: '#a29c90', led: '#fff6da',
 };
@@ -36,7 +38,8 @@ function boxGeometry(p: Extract<Prop, { t: 'box' }>) {
   const [w, h, d] = p.s, g = new BoxGeometry(w, h, d), uv = g.attributes.uv as BufferAttribute;
   // Scale the texture to real size (2 m per tile) so walls give a true sense of distance.
   const f: [number, number][] = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
-  for (let i = 0; i < 24; i++) { const [a, b] = f[(i / 4) | 0]; uv.setXY(i, (uv.getX(i) * a) / 2, (uv.getY(i) * b) / 2); }
+  if (p.m !== 'carton') for (let i = 0; i < 24; i++) { const [a, b] = f[(i / 4) | 0]; uv.setXY(i, (uv.getX(i) * a) / 2, (uv.getY(i) * b) / 2); }
+  if (p.roll) g.rotateZ(rad(p.roll));
   if (p.yaw) g.rotateY(-rad(p.yaw));
   return g.translate(...p.p);
 }
@@ -170,8 +173,11 @@ export class View {
     this.scene.fog = new FogExp2(env.low, env.fog * (map.id === 'valley' ? 0.75 : 1));
     this.sun.color.set(env.sun); this.sun.intensity = env.light;
     this.hemi.color.set(env.sky); this.hemi.groundColor.set(env.ground); this.hemi.intensity = env.amb;
+    if (map.id === 'warehouse') { this.hemi.color.set(0xffffff); this.hemi.groundColor.set(0xddddee); this.hemi.intensity = 2.2; }
+    if (map.id === 'arena' && time === 'night') { this.hemi.color.set(0xc5cbff); this.hemi.intensity = 1.2; }
 
     this.ground(map, high);
+    if (map.id === 'arena' && time !== 'day') this.fairLights(map.props);
     this.solids(map.props, time);
     this.trees(map.props.filter((p) => p.t === 'tree'), high);
     this.person = this.buildPerson(map.pilot, map.heightAt(map.pilot[0], map.pilot[2]));
@@ -200,7 +206,7 @@ export class View {
       water.position.set(0, RIVER_Y, -100); water.receiveShadow = true; this.world.add(water);
     } else {
       // Large soft patches of lighter and darker ground hide the repeating texture.
-      const g = new PlaneGeometry(1600, 1600, 200, 200).rotateX(-Math.PI / 2), p = g.attributes.position, col = new Float32Array(p.count * 3), uv = g.attributes.uv as BufferAttribute;
+      const g = new PlaneGeometry(1600, 1600, high ? 200 : 80, high ? 200 : 80).rotateX(-Math.PI / 2), p = g.attributes.position, col = new Float32Array(p.count * 3), uv = g.attributes.uv as BufferAttribute;
       for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), v = 0.9 + 0.09 * Math.sin(x * 0.05 + 2 * Math.sin(z * 0.031)) + 0.07 * Math.sin(z * 0.083 + x * 0.02) + r() * 0.05; col.set([v, v, v * 0.97], i * 3); uv.setXY(i, x / 5, z / 5); }
       g.setAttribute('color', new BufferAttribute(col, 3));
       const m = new Mesh(g, new MeshStandardMaterial({ map: this.texture(map.ground), vertexColors: true, roughness: 1 })); m.receiveShadow = true; this.world.add(m);
@@ -212,13 +218,27 @@ export class View {
     const tri = [[-0.045, 0, 0], [0.045, 0, 0], [0.03, 0.26, 0.05], [0, 0, -0.045], [0, 0, 0.045], [-0.06, 0.2, 0]];
     const verts = [0, 1, 2, 2, 1, 0, 3, 4, 5, 5, 4, 3].flatMap((i) => tri[i]);
     const blade = new BufferGeometry(); blade.setAttribute('position', new BufferAttribute(new Float32Array(verts), 3)); blade.setAttribute('normal', new BufferAttribute(new Float32Array(verts.map((_, i) => (i % 3 === 1 ? 1 : 0))), 3));
+    const paths = map.props.filter((p) => p.t === 'box' && p.ghost);
     const count = map.ground === 'dust' ? 2500 : 12000, tufts = new InstancedMesh(blade, new MeshStandardMaterial({ roughness: 1 }), count), o = new Object3D(), c = new Color();
+    let used = 0;
     for (let i = 0; i < count; i++) {
       const x = r() * 170 - 85, z = r() * 170 - 115, y = map.heightAt(x, z);
-      o.position.set(x, y <= RIVER_Y ? -99 : y, z); o.rotation.y = r() * 6.3; o.scale.setScalar(0.5 + r() * 1.1); o.updateMatrix(); tufts.setMatrixAt(i, o.matrix);
-      tufts.setColorAt(i, c.set(map.ground === 'dust' ? '#98905a' : r() < 0.12 ? '#c5b873' : '#86a855').multiplyScalar(0.8 + r() * 0.4));
+      if ((map.id === 'village' && y > 0) || paths.some((p) => p.t === 'box' && Math.abs(x - p.p[0]) <= p.s[0] / 2 && Math.abs(z - p.p[2]) <= p.s[2] / 2)) continue;
+      o.position.set(x, y <= RIVER_Y ? -99 : y, z); o.rotation.y = r() * 6.3; o.scale.setScalar(0.5 + r() * 1.1); o.updateMatrix(); tufts.setMatrixAt(used, o.matrix);
+      tufts.setColorAt(used++, c.set(map.ground === 'dust' ? '#98905a' : r() < 0.12 ? '#c5b873' : '#86a855').multiplyScalar(0.8 + r() * 0.4));
     }
-    tufts.receiveShadow = true; this.world.add(tufts);
+    tufts.count = used; tufts.receiveShadow = true; this.world.add(tufts);
+  }
+
+  private fairLights(props: Prop[]) {
+    const lamps = props.filter((p) => p.t === 'box' && (p.m.endsWith('Light') || p.m === 'led') && p.p[1] < 6 && p.s[1] > 0.2);
+    const mat = new MeshBasicMaterial({ map: this.texture('glow'), transparent: true, opacity: 0.55, depthWrite: false, blending: AdditiveBlending });
+    const glow = new InstancedMesh(new PlaneGeometry(15, 15).rotateX(-Math.PI / 2), mat, lamps.length);
+    lamps.forEach((p, i) => {
+      if (p.t !== 'box') return;
+      glow.setMatrixAt(i, new Matrix4().makeTranslation(p.p[0], 0.03, p.p[2])); glow.setColorAt(i, new Color(TINT[p.m]));
+    });
+    this.world.add(glow);
   }
 
   private fieldLines() {
@@ -233,8 +253,8 @@ export class View {
   }
 
   private material(m: Material, night: boolean): ThreeMaterial {
-    if (m === 'led') return new MeshBasicMaterial({ color: TINT.led });
-    const map = m === 'brick' ? 'brick' : m === 'concrete' || m === 'plaster' || m === 'stone' || m === 'roof' ? 'concrete' : m === 'metal' || m === 'containerA' || m === 'containerB' ? 'metal' : null;
+    if (m === 'led' || m.endsWith('Light')) return new MeshBasicMaterial({ color: TINT[m], toneMapped: false, polygonOffset: m === 'led', polygonOffsetUnits: -2, polygonOffsetFactor: -1 });
+    const map = m === 'wheat' || m === 'leaf' ? 'crop' : m === 'carton' || m === 'solar' || m === 'brick' ? m : m === 'concrete' || m === 'plaster' || m === 'stone' || m === 'roof' ? 'concrete' : m === 'metal' || m === 'containerA' || m === 'containerB' ? 'metal' : null;
     return new MeshStandardMaterial({ color: TINT[m], map: map && this.texture(map), roughness: m === 'glass' ? 0.2 : 0.85, metalness: m === 'metal' ? 0.3 : 0, ...(m === 'glass' && night ? { emissive: new Color('#c98f3f'), emissiveIntensity: 0.5 } : {}) });
   }
 
@@ -243,10 +263,10 @@ export class View {
     for (const p of props) {
       if (p.t === 'tree') continue;
       const g = p.t === 'box' ? boxGeometry(p) : new CylinderGeometry(p.r, p.r, p.h, 20).translate(p.p[0], p.p[1] + p.h / 2, p.p[2]);
-      by.set(p.m, [...(by.get(p.m) ?? []), g]);
+      const list = by.get(p.m); if (list) list.push(g); else by.set(p.m, [g]);
     }
     for (const [m, list] of by) {
-      const mesh = new Mesh(mergeGeometries(list)!, this.material(m, time !== 'day')); mesh.castShadow = m !== 'led'; mesh.receiveShadow = true; this.world.add(mesh);
+      const mesh = new Mesh(mergeGeometries(list)!, this.material(m, time !== 'day')); mesh.castShadow = m !== 'led' && !m.endsWith('Light') && m !== 'ceiling'; mesh.receiveShadow = true; this.world.add(mesh);
       for (const g of list) g.dispose();
     }
   }

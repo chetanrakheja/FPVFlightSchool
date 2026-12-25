@@ -3,11 +3,13 @@ import { Vector3 } from 'three';
 export type V3 = [number, number, number];
 export type Material =
   | 'concrete' | 'plaster' | 'brick' | 'metal' | 'wood' | 'white' | 'orange' | 'dark'
-  | 'glass' | 'roof' | 'containerA' | 'containerB' | 'stone' | 'led';
+  | 'glass' | 'roof' | 'containerA' | 'containerB' | 'stone' | 'led'
+  | 'mint' | 'rose' | 'gold' | 'blue' | 'lake' | 'road' | 'solar' | 'wheat' | 'leaf' | 'carton' | 'ceiling'
+  | 'pinkLight' | 'blueLight' | 'amberLight';
 
 /** Everything in a map is one of these. Colliders and meshes are both built from this list, so they can never disagree. */
 export type Prop =
-  | { t: 'box'; p: V3; s: V3; yaw?: number; m: Material; ghost?: boolean; round?: boolean }
+  | { t: 'box'; p: V3; s: V3; yaw?: number; roll?: number; m: Material; ghost?: boolean; round?: boolean }
   | { t: 'cyl'; p: V3; r: number; h: number; m: Material; ghost?: boolean }
   | { t: 'tree'; p: V3; h: number; kind: 'broad' | 'pine' };
 
@@ -40,7 +42,7 @@ export const rad = (d: number) => (d * Math.PI) / 180;
 export const headingVec = (deg: number, out = new Vector3()) => out.set(Math.sin(rad(deg)), 0, -Math.cos(rad(deg)));
 
 type Collider =
-  | { t: 'box'; x: number; y: number; z: number; hx: number; hy: number; hz: number; c: number; s: number }
+  | { t: 'box'; x: number; y: number; z: number; hx: number; hy: number; hz: number; c: number; s: number; cr: number; sr: number }
   | { t: 'cyl'; x: number; y0: number; y1: number; z: number; r: number };
 
 export interface Hit { normal: Vector3; depth: number }
@@ -93,8 +95,10 @@ export class World {
       const a = -rad(p.yaw ?? 0);
       const c = Math.cos(a), s = Math.sin(a);
       const [hx, hy, hz] = p.s.map((v) => v / 2);
-      const ex = Math.abs(c) * hx + Math.abs(s) * hz, ez = Math.abs(s) * hx + Math.abs(c) * hz;
-      this.insert({ t: 'box', x: p.p[0], y: p.p[1], z: p.p[2], hx, hy, hz, c, s }, p.p[0], p.p[2], ex, ez);
+      const cr = Math.cos(rad(p.roll ?? 0)), sr = Math.sin(rad(p.roll ?? 0));
+      const span = Math.abs(cr) * hx + Math.abs(sr) * hy;
+      const ex = Math.abs(c) * span + Math.abs(s) * hz, ez = Math.abs(s) * span + Math.abs(c) * hz;
+      this.insert({ t: 'box', x: p.p[0], y: p.p[1], z: p.p[2], hx, hy, hz, c, s, cr, sr }, p.p[0], p.p[2], ex, ez);
     } else if (p.t === 'cyl') {
       if (p.ghost) return;
       this.insert({ t: 'cyl', x: p.p[0], z: p.p[2], y0: p.p[1], y1: p.p[1] + p.h, r: p.r }, p.p[0], p.p[2], p.r, p.r);
@@ -123,8 +127,9 @@ export class World {
     for (const c of list) {
       const dx = p.x - c.x, dz = p.z - c.z;
       if (c.t === 'box') {
-        // into the box's own axes (rotation about Y by the box's yaw)
-        const lx = c.c * dx - c.s * dz, lz = c.s * dx + c.c * dz, ly = p.y - c.y;
+        // Undo yaw, then roll. Rotate the contact normal back in reverse order.
+        const u = c.c * dx - c.s * dz, lz = c.s * dx + c.c * dz, dy = p.y - c.y;
+        const lx = c.cr * u + c.sr * dy, ly = c.cr * dy - c.sr * u;
         const qx = Math.max(-c.hx, Math.min(c.hx, lx));
         const qy = Math.max(-c.hy, Math.min(c.hy, ly));
         const qz = Math.max(-c.hz, Math.min(c.hz, lz));
@@ -139,7 +144,10 @@ export class World {
           else if (py <= pz) { ny = Math.sign(ly) || 1; depth = py + r; }
           else { nz = Math.sign(lz) || 1; depth = pz + r; }
         }
-        hit({ normal: new Vector3(c.c * nx + c.s * nz, ny, -c.s * nx + c.c * nz), depth });
+        // A roof included in the terrain already supports the skids. Keep its walls solid.
+        if (ny === 1 && c.sr === 0 && p.y > c.y + c.hy && this.heightAt(p.x, p.z) === c.y + c.hy) continue;
+        const nu = c.cr * nx - c.sr * ny;
+        hit({ normal: new Vector3(c.c * nu + c.s * nz, c.sr * nx + c.cr * ny, -c.s * nu + c.c * nz), depth });
       } else {
         const d = Math.hypot(dx, dz);
         if (d >= c.r + r || p.y > c.y1 + r || p.y < c.y0 - r) continue;

@@ -43,6 +43,34 @@ export const textures = {
     for (let y = 0; y < 16; y++) for (let x = -1; x < 8; x++) { const v = r() * 34; c.fillStyle = `rgb(${168 + v},${92 + v * 0.7},${66 + v * 0.5})`; c.fillRect(x * 32 + (y % 2) * 16 + 1.5, y * 16 + 1.5, 29, 13); }
   }),
   metal: () => make(128, 6, (c, n) => { for (let x = 0; x < n; x += 16) { const g = c.createLinearGradient(x, 0, x + 16, 0); g.addColorStop(0, '#fff'); g.addColorStop(0.5, '#c9c9c9'); g.addColorStop(1, '#fff'); c.fillStyle = g; c.fillRect(x, 0, 16, n); } }),
+  glow: () => make(128, 11, (c, n) => {
+    const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, "#fff"); g.addColorStop(0.45, "#ffffff66"); g.addColorStop(1, "#ffffff00");
+    c.fillStyle = g; c.fillRect(0, 0, n, n);
+  }, false),
+  crop: () => make(256, 8, (c, n, r) => {
+    c.fillStyle = '#aaa'; c.fillRect(0, 0, n, n);
+    for (let i = 0; i < 6000; i++) {
+      const x = r() * n, y = r() * n, v = 180 + 40 * Math.cos(x * Math.PI / 32) + r() * 50;
+      c.strokeStyle = `rgb(${v},${v},${v})`;
+      c.beginPath(); c.moveTo(x, y); c.lineTo(x + r() * 12 - 6, y - r() * 20); c.stroke();
+    }
+  }),
+  solar: () => make(256, 9, (c, n) => {
+    c.fillStyle = '#182e56'; c.fillRect(0, 0, n, n);
+    for (let i = 0; i < n; i += 16) {
+      c.fillStyle = '#6783a9'; c.fillRect(i, 0, 1, n); c.fillRect(0, i, n, 1);
+    }
+    c.strokeStyle = '#bbcddd'; c.lineWidth = 6; c.strokeRect(0, 0, n, n);
+  }),
+  carton: () => make(128, 10, (c, n, r) => {
+    c.fillStyle = '#d59f69'; c.fillRect(0, 0, n, n);
+    c.fillStyle = '#b88250'; c.fillRect(55, 0, 18, n);
+    c.fillStyle = '#fff6d9'; c.fillRect(12, 36, 32, 22);
+    c.fillStyle = '#423834';
+    for (let x = 15; x < 40; x += 3) c.fillRect(x, 40, r() * 2 + 0.5, 12);
+    c.strokeStyle = '#94633b'; c.lineWidth = 4; c.strokeRect(0, 0, n, n);
+  }),
   pad: () => make(256, 7, (c, n) => {
     c.fillStyle = '#f4f1e8'; c.beginPath(); c.arc(n / 2, n / 2, n / 2, 0, 7); c.fill();
     c.strokeStyle = '#e4521b'; c.lineWidth = 16; c.beginPath(); c.arc(n / 2, n / 2, n / 2 - 14, 0, 7); c.stroke();
