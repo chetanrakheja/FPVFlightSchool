@@ -73,6 +73,7 @@ export class View {
   private person: Group | null = null;
   private shown: Step | null = null;
   private readonly v = new Vector3(); private readonly q = new Quaternion(); private readonly chase = new Vector3(); /** Where the camera behind the drone is: its compass direction and distance. */ private swing = 0; private back = 1.5;
+  private tufts: InstancedMesh | null = null;
   private well = false;
   private obstacles: Box3[] = [];
   private readonly sight = new Ray();
@@ -181,7 +182,7 @@ export class View {
   }
 
   setWorld(map: MapDef, time: TimeOfDay, quality: 'high' | 'low') {
-    this.clear(this.world);
+    this.clear(this.world); this.tufts = null;
     const env = SKY[time], high = (this.high = quality === 'high');
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, high ? 2 : 1) * this.scale);
     this.renderer.shadowMap.enabled = high; this.sun.castShadow = high;
@@ -280,7 +281,7 @@ export class View {
       o.position.set(x, y <= RIVER_Y ? -99 : y, z); o.rotation.y = r() * 6.3; o.scale.setScalar(0.5 + r() * 1.1); o.updateMatrix(); tufts.setMatrixAt(used, o.matrix);
       tufts.setColorAt(used++, c.set(map.ground === 'dust' ? '#98905a' : r() < 0.12 ? '#c5b873' : '#86a855').multiplyScalar(0.8 + r() * 0.4));
     }
-    tufts.count = used; tufts.receiveShadow = true; this.world.add(tufts);
+    tufts.count = used; this.tufts = tufts; tufts.receiveShadow = true; this.world.add(tufts);
   }
 
   private fairLights(props: Prop[]) {
@@ -349,6 +350,19 @@ export class View {
   /** Gates, zones and markers for a lesson, or the gates of a race circuit. */
   setLesson(l: Lesson | null, gates: Gate[]) {
     this.clear(this.lesson); this.gates = []; this.shown = null;
+    // Clear all the landing and cargo circles before take-off, including later ones.
+    const grass = this.tufts;
+    if (grass && l) {
+      const holes = l.steps.flatMap(s => s.kind === 'land' ? [[...s.at, s.r]]
+        : s.kind === 'drop' || s.kind === 'pickup' ? [[s.at[0], s.at[2], s.kind === 'drop' ? s.r : 1.02]] : []);
+      const m = new Matrix4();
+      if (holes.length) for (let i = grass.count - 1; i >= 0; i--) {
+        grass.getMatrixAt(i, m);
+        if (!holes.some(([x, z, r]) => Math.hypot(m.elements[12] - x, m.elements[14] - z) < r + 0.16)) continue;
+        grass.getMatrixAt(--grass.count, m); grass.setMatrixAt(i, m);
+        grass.instanceMatrix.needsUpdate = true;
+      }
+    }
     for (const g of gates) this.addGate(g);
     for (const k of new Set(l?.steps.flatMap((s) => (s.kind === 'hover' && s.look ? [s.look] : [])) ?? [])) this.addLook(k);
     for (const z of l?.zones ?? []) this.addZone(z);
@@ -449,6 +463,7 @@ export class View {
   update(d: Drone, mode: ViewMode, pilot: [number, number, number], tilt: number, fov: number, dt: number, floor: number) {
     const cam = this.camera;
     const above = d.pos.y - floor;
+    if (this.pad.visible) this.arrow.visible = Math.hypot(d.pos.x - this.pad.position.x, d.pos.z - this.pad.position.z) > 4;
     this.blob.visible = !this.high && above < 30 && !(mode === 'fpv' && above < 0.5); this.blob.position.set(d.pos.x, floor + 0.03, d.pos.z);
     this.blob.scale.setScalar(1 + above * 0.05); this.blob.material.opacity = 0.45 / (1 + above * 0.12);
     this.drone.position.copy(d.pos); this.drone.quaternion.copy(d.q);

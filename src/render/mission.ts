@@ -255,11 +255,20 @@ export class MissionView {
   private collect(j: Collect, what: string, dt: number) {
     j.got.forEach((got, i) => {
       const o = this.parts[i], p = j.s.items[i];
-      if (got && o.visible && !this.pops.some((q) => q.o === o)) this.pops.push({ o, t: 0 });
+      if (got && o.visible && !this.pops.some((q) => q.o === o)) {
+        if (what === 'balloon') {
+          // Switch to small screen-sized flecks. A growing sphere can swallow the FPV camera.
+          o.visible = false;
+          const points = new BufferGeometry().setFromPoints(Array.from({ length: 12 }, (_, k) =>
+            new Vector3(Math.sin(k * 2.4), Math.cos(k * 2.4), Math.sin(k * 5) * 0.35)));
+          const burst = new Points(points, new PointsMaterial({ color: BALLOONS[i % BALLOONS.length], size: 5, sizeAttenuation: false }));
+          burst.position.copy(o.position); this.scene.add(burst); this.pops.push({ o: burst, t: 0 });
+        } else this.pops.push({ o, t: 0 });
+      }
       if (what === 'coin') o.rotation.y = this.time * 2.4 + i * 0.4;
       if (!got) { o.scale.setScalar(i === j.cur ? 1.12 + 0.08 * Math.sin(this.time * 6) : 1); o.position.y = p[1] + 0.12 * Math.sin(this.time * 1.4 + i); }
     });
-    for (const q of this.pops) { q.t += dt; q.o.scale.setScalar(Math.max(0.01, 1 + q.t * 5 - q.t * q.t * 40)); if (q.t > 0.28) q.o.visible = false; }
+    for (const q of this.pops) { q.t += dt; q.o.scale.setScalar(q.o instanceof Points ? 0.6 + 3 * q.t : Math.max(0.01, 1 + q.t * 5 - q.t * q.t * 40)); if (q.t > 0.28) q.o.visible = false; }
     this.pops = this.pops.filter((q) => q.o.visible);
   }
   private jeep() {
