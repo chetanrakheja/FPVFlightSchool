@@ -49,7 +49,7 @@ export type Step = StepBase & (
   /** Hold each part in the middle of the picture from a safe distance. */
   | { kind: 'inspect'; parts: Part[]; near: number; far: number; hold: number }
   /** Get every hidden target into the picture. */
-  | { kind: 'search'; targets: V3[]; what: 'person' | 'panel'; one: string; area: Rect; y: number; tall: number; gap: number; range: number }
+  | { kind: 'search'; targets: V3[]; what: 'person' | 'panel' | 'goat'; one: string; area: Rect; y: number; tall: number; gap: number; range: number }
   /** Stay with something that moves round a loop. With `film` it must also be in the picture. */
   | { kind: 'follow'; what: 'jeep' | 'firefly'; path: V3[]; speed: number; near: number; far: number; hold: number; film: boolean; y: number }
   /** Touch every one, in any order. */

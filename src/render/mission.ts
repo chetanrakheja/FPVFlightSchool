@@ -1,7 +1,8 @@
 import {
-  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, DataTexture, DoubleSide, Group, LinearFilter,
+  AdditiveBlending, Color, BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, DataTexture, DoubleSide, Group, LinearFilter,
   Mesh, MeshBasicMaterial, MeshStandardMaterial, NearestFilter, Object3D, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, RGBAFormat, RingGeometry, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3, type Material, type Scene, type WebGLRenderer,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Collect, Follow, Inspect, Search } from '../lessons/jobs';
 import { Cover } from '../lessons/jobs';
 import type { LessonRunner } from '../lessons/runner';
@@ -61,7 +62,7 @@ export class MissionView {
     if (j instanceof Cover) this.cover(j, r, dt);
     if (s.kind === 'collect') this.collect(j as Collect, s.what, dt);
     if (s.kind === 'follow') this.follow(j as Follow, s.what);
-    if (s.kind === 'search') (j as Search).found.forEach((f, i) => { this.parts[i * 2].visible = f; const arm = this.parts[i * 2 + 1]; if (s.what === 'person') arm.rotation.z = 2.5 + Math.sin(this.time * 7 + i) * 0.45; });
+    if (s.kind === 'search') (j as Search).found.forEach((f, i) => { this.parts[i * 2].visible = f; const arm = this.parts[i * 2 + 1]; if (s.what === 'goat') arm.rotation.x = 0.3 + Math.sin(this.time * 2 + i) * 0.45; else if (s.what === 'person') arm.rotation.z = 2.5 + Math.sin(this.time * 7 + i) * 0.45; });
     if (s.kind === 'inspect') { const at = (j as Inspect).index; this.parts.forEach((o, i) => { const m = (o as Mesh<TorusGeometry, MeshBasicMaterial>).material; m.color.set(i < at || r.done ? GREEN : i === at ? (r.ok ? GREEN : ORANGE) : PAPER); m.opacity = i === at ? 1 : 0.55; o.scale.setScalar(i === at ? 1 + 0.06 * Math.sin(this.time * 5) : 1); }); }
     if (s.kind === 'drop' || s.kind === 'pickup') this.parts.forEach((o) => { o.position.y = o.userData.y + Math.sin(this.time * 3) * 0.12; o.visible = Math.hypot(o.position.x - r.drone.pos.x, o.position.z - r.drone.pos.z) > 4; });
   }
@@ -79,7 +80,7 @@ export class MissionView {
       const near = (s.near + s.far) / 2, f = headingVec(p.side), o = this.add(new TorusGeometry(near * 0.1, near * 0.008, 8, 40), new MeshBasicMaterial({ color: PAPER, transparent: true, depthTest: false }), p.at[0] + f.x * 0.06, p.at[1], p.at[2] + f.z * 0.06);
       o.rotation.y = -rad(p.side); o.renderOrder = 4; this.parts.push(o);
       if (r.lesson.drone === 'whoop') { const card = this.add(new PlaneGeometry(0.36, 0.24), flat('#ffffff'), p.at[0] + f.x * 0.02, p.at[1], p.at[2] + f.z * 0.02); card.rotation.y = -rad(p.side) + Math.PI; for (let i = 0; i < 9; i++) { const b = this.add(new PlaneGeometry(0.008 + (i % 3) * 0.006, 0.13), flat('#111111')); card.add(b); b.position.set(-0.13 + i * 0.032, 0, 0.004); } }
-    } else if (s.kind === 'search') s.targets.forEach((t, i) => (s.what === 'person' ? this.person(t, i, ground(t[0], t[2])) : this.panel(t)));
+    } else if (s.kind === 'search') s.targets.forEach((t, i) => (s.what === 'goat' ? this.goat(t, i) : s.what === 'person' ? this.person(t, i, ground(t[0], t[2])) : this.panel(t)));
     else if (s.kind === 'collect') s.items.forEach((p, i) => this.parts.push(s.what === 'balloon' ? this.balloon(p, i) : this.coin(p)));
     else if (s.kind === 'follow') this.parts.push(s.what === 'jeep' ? this.jeep() : this.firefly());
     else if (s.kind === 'orbit') {
@@ -152,6 +153,35 @@ export class MissionView {
   }
 
   /* things to find, follow and collect */
+  private goat([x, , z]: V3, i: number) {
+    const coat = '#fff6dc', brown = '#663c21', group = new Group(), pieces: BufferGeometry[] = [];
+    // Join the coloured pieces in two batches so the head can nod independently.
+    const piece = (geo: BufferGeometry, tint: string, x: number, y: number, z: number) => {
+      const color = new Color(tint), n = geo.attributes.position.count, rgb = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) color.toArray(rgb, 3 * i);
+      geo.setAttribute('color', new BufferAttribute(rgb, 3)); pieces.push(geo.translate(x, y, z));
+    };
+    const join = (y: number, z: number) => this.add(mergeGeometries(pieces.splice(0))!, solid('#ffffff', { vertexColors: true, flatShading: true }), 0, y, z, group);
+    piece(new SphereGeometry(1, 9, 7).scale(0.34, 0.37, 0.63), coat, 0, 0.72, 0);
+    for (const s of [-1, 1]) for (const k of [-1, 1]) {
+      piece(new CylinderGeometry(0.1, 0.06, 0.55, 6), coat, s * 0.19, 0.35, k * 0.36);
+      piece(new CylinderGeometry(0.065, 0.08, 0.14, 6), brown, s * 0.19, 0.07, k * 0.36);
+    }
+    piece(new ConeGeometry(0.11, 0.35, 6).rotateX(-0.6), coat, 0, 0.97, -0.58);
+    piece(new CylinderGeometry(0.23, 0.25, 0.22, 8), BALLOONS[i], 0, 0.95, 0.43);
+    piece(new SphereGeometry(0.095, 6, 5), '#ffd035', 0, 0.84, 0.68);
+    join(0, 0);
+    piece(new SphereGeometry(0.25, 9, 7).scale(0.96, 1.14, 1.18), coat, 0, 0.2, 0.12);
+    piece(new SphereGeometry(0.13, 8, 6), brown, 0, 0.11, 0.36);
+    for (const s of [-1, 1]) {
+      piece(new ConeGeometry(0.07, 0.3, 6).rotateX(-0.5), brown, s * 0.12, 0.52, 0);
+      piece(new SphereGeometry(0.047, 6, 5), '#171b22', s * 0.15, 0.24, 0.33);
+      piece(new SphereGeometry(0.09, 6, 5).scale(2, 0.75, 1).rotateZ(-s * 0.35), brown, s * 0.27, 0.31, 0.08);
+    }
+    group.position.set(x, 0, z); group.scale.setScalar(1.3); group.rotation.y = 1 + i * 2; this.scene.add(group);
+    this.mark(x, 0, z); this.parts.push(join(0.98, 0.43));
+  }
+
   private person(t: V3, i: number, y: number) {
     const g = new Group(), color = ['#e23b6d', '#f1b81c', '#29a3d9', '#7a4fd0', '#f0642c'][i % 5];
     this.add(new PlaneGeometry(2.4, 1.8).rotateX(-Math.PI / 2), solid(i % 2 ? '#ff8a1e' : '#f7e04a'), 0, 0.03, 0, g);

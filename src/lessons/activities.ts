@@ -1,4 +1,5 @@
-import { ENERGY, FARM, QUAKE, STADIUM, VILLAGE, WAREHOUSE } from '../sim/sites';
+import { ENERGY, FARM, FORT, QUAKE, STADIUM, VILLAGE, WAREHOUSE } from '../sim/sites';
+import { marks } from '../sim/fort';
 import { riverX } from '../sim/maps';
 import type { Cargo } from '../sim/load';
 import type { V3 } from '../sim/world';
@@ -148,6 +149,15 @@ export const ACTIVITY_MODULES: Module[] = [
           { kind: 'gates', gates: [ring(0, 3, -40, 0, 4, 3), ring(4, 3, -46, 90, 3.4, 3), ring(8, 3, -40, 180, 4, 3)], pace: 2.2, text: 'Go round the end of the rack into the next aisle.' },
           { kind: 'inspect', near: 1.2, far: 3, hold: 1.5, pace: 2.5, parts: [label(2, 90, 0, -33, 'Label C'), label(3, 270, 3, -21, 'Label D')], text: 'Now labels C and D.' }],
       }),
+      L({
+        id: 'stepwell', title: 'Down into the stepwell', goal: 'Photograph three stones and fly back out.', map: 'fort', tilt: 0, par: 40, after: 'turbine',
+        eye: [28, 4, -30],
+        brief: ['Old wells and forts are often protected monuments. You need **written permission** to fly a drone there.', 'Stay over the water. Sink slowly and stop at each gold mark for a photo.', 'The height shows the distance to the step below you. It changes as you move sideways.'],
+        steps: [
+          { kind: 'inspect', start: air(30, 3, -33), near: 4, far: 7, hold: 1.5, pace: 2, parts: marks, text: 'Sink slowly. Take three photos from 4 to 7 m away.' },
+          { kind: 'hover', at: [30, 3, -33], r: 3, tall: 1, hold: 1, text: 'Climb straight up above the rim.' },
+          { kind: 'gates', gates: [ring(30, 3, -22, 180, 6, 4)], pace: 3, text: 'Fly out through the ring.' }],
+      }),
     ],
   },
   {
@@ -173,6 +183,12 @@ export const ACTIVITY_MODULES: Module[] = [
         brief: ['A smooth moving shot is mostly about **matching speed**. Look at the jeep, but think about the road ahead of it.', 'Stay 7 to 17 m away, at about 6 m high. Turn the nose with the jeep, and add roll in the corners.', 'The jeep waits for you. It starts when you have it in the picture.'],
         watch: ['Chasing. If you are too fast you overshoot, and then you must wait.', 'On a real shoot everybody near the car has agreed to be there, and somebody else watches the sky for you.'],
         steps: [{ kind: 'follow', what: 'jeep', start: air(-84, 6, -36, 90), path: VILLAGE.road.map(([x, z]) => [x, 0.9, z] as V3), speed: 4.5, near: 7, far: 17, hold: 35, film: true, y: 6, pace: 5, text: 'Follow the jeep. Keep it in the picture, 7 to 17 m away.', tip: 'Fly a little behind it.', hint: { pitch: 0.2, throttle: 0.44 } }],
+      }),
+      L({
+        id: 'goats', title: 'Find the lost goats', goal: 'Look for five goats in and around the fort.', map: 'fort', tilt: -50, par: 110, after: 'solar',
+        brief: ['Five goats have wandered away. Look for white coats and bright collars.', 'Search in rows above the walls. Hold each goat near the middle of the picture until its place turns green.'],
+        steps: [{ kind: 'search', start: air(-11.5, 18, 5), what: 'goat', targets: FORT.goats, one: 'a goat', area: FORT.area,
+          y: 18, tall: 3, gap: 21, range: 36, pace: 5, text: 'Find all five goats. Stay above the walls.' }],
       }),
     ],
   },

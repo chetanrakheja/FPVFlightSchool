@@ -17,6 +17,14 @@ const speckle = (c: CanvasRenderingContext2D, n: number, r: () => number, count:
 };
 
 export const textures = {
+  sandstone: () => make(256, 25, (c, n, r) => {
+    c.fillStyle = '#885537'; c.fillRect(0, 0, n, n);
+    for (let i = 0; i < 4; i++) for (let j = -1; j < 2; j++) {
+      const v = r() * 24;
+      c.fillStyle = `rgb(${182 + v},${109 + v},${67 + v})`; c.fillRect(128 * j + (i % 2) * 64, 64 * i, 126, 62);
+    }
+    speckle(c, n, r, 2300, ['#6a3427', '#ffe3ae'], 1, 4, 0.16);
+  }),
   score: () => make(512, 19, (c, n) => {
     c.fillStyle = '#0b2340'; c.fillRect(0, 0, n, n);
     c.fillStyle = '#15817e'; c.fillRect(0, 0, n, 118);

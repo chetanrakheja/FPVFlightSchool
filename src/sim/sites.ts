@@ -72,3 +72,9 @@ export const STADIUM = {
   bars: [3.6, 3, 2.5, 2, 1.5, 1.1].map((h, i) => [18, h, -11 * i] as V3),
   goal: [39, 3.5, -35] as V3, half: -24, radius: 2,
 };
+
+export const FORT = {
+  well: { x: 30, z: -33, half: 12, tread: 0.5, rise: 0.625, levels: 16 },
+  goats: [[-12, 0.6, -24], [-11, 0.6, -43], [12, 0.6, -38], [32, 0.6, -62], [57, 0.6, -25]] as V3[],
+  area: { x0: -22, x1: 62, z0: -76, z1: 5 },
+};

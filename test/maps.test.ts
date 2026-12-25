@@ -1,10 +1,13 @@
 import { Vector3 } from 'three';
 import { expect, it } from 'vitest';
+import { LapPilot } from '../src/race/autopilot';
+import { builtIn } from '../src/race/course';
+import { FreeFlight } from '../src/race/free';
 import { GateWatch } from '../src/lessons/runner';
 import { beam } from '../src/sim/build';
 import { Drone, STEP } from '../src/sim/drone';
 import { getMap } from '../src/sim/maps';
-import { ARENA, ENERGY, FARM, HOUSE, QUAKE, STADIUM, VILLAGE, WAREHOUSE, type Rect } from '../src/sim/sites';
+import { ARENA, ENERGY, FARM, FORT, HOUSE, QUAKE, STADIUM, VILLAGE, WAREHOUSE, type Rect } from '../src/sim/sites';
 import { headingVec, World, type V3 } from '../src/sim/world';
 
 function clear(w: World, area: Rect, bottom: number, top: number) {
@@ -32,7 +35,7 @@ it('tilts a thin beam across grid cells and rotates its contact normal back', ()
 });
 
 it('keeps the first six metres clear', () => {
-  for (const id of ['farm', 'village', 'energy', 'warehouse', 'quake', 'arena', 'stadium'] as const) {
+  for (const id of ['farm', 'village', 'energy', 'warehouse', 'quake', 'arena', 'stadium', 'fort'] as const) {
     const map = getMap(id);
     expect(map.start.at).toEqual([0, 0, 0]);
     clear(new World(map), square(map.start.at, 6), 0, 6);
@@ -144,4 +147,31 @@ it('leaves room under each bar and on both sides of the slalom poles', () => {
     solid(w, x, h, z);
     clear(w, square([x, 0, z], 2), 0.45, h - 0.5);
   }
+});
+
+it('matches every stepwell tread to the stone, including the water at the bottom', () => {
+  const map = getMap('fort'), w = new World(map), { x, z } = FORT.well;
+  for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let i = 0; i <= 16; i++) {
+    const r = 12.25 - i / 2, u = x + a * r, v = z + b * r, y = -0.625 * i;
+    expect(w.heightAt(u, v)).toBeCloseTo(y);
+    const tops = map.props.flatMap(p => p.t === 'box' && !p.yaw && Math.abs(u - p.p[0]) < p.s[0] / 2 &&
+      Math.abs(v - p.p[2]) < p.s[2] / 2 ? [p.p[1] + p.s[1] / 2] : []);
+    expect(Math.max(...tops)).toBeCloseTo(y);
+    const d = new Drone(); d.spawn({ at: [u, y + 0.2, v], heading: 0, air: true }, w); d.freeze = 0;
+    for (let n = 0; n < 900; n++) d.step(STEP, { roll: 0, pitch: 0, yaw: 0, throttle: 0 }, w);
+    expect(d.onGround, String([i, u, v, y, ...d.pos.toArray()])).toBe(true); expect(d.crashed).toBe(false); expect(d.pos.y).toBeCloseTo(y + 0.05);
+  }
+  const d = new Drone(); d.spawn({ at: [x + 7.25, 1, z], heading: 0, air: true }, w); d.freeze = 0;
+  for (let n = 0; n < 1000; n++) d.step(STEP, { roll: 0, pitch: 0, yaw: 0, throttle: 0 }, w);
+  expect(d.crashed).toBe(true);
+  clear(w, square([x, 0, z], 4), -9.4, 10);
+  for (const at of FORT.goats) clear(w, square(at, 1), 0, 22);
+});
+
+it.each([5, 7])('flies a clean lap of the fort at pace %i', (pace) => {
+  const map = getMap('fort'), d = new Drone(), events: string[] = [];
+  const flight = new FreeFlight(map, builtIn('fort'), d, e => events.push(e.t)), pilot = new LapPilot(map, d, pace);
+  while (d.time < 60 && !flight.laps!.last && !d.crashed) flight.tick(pilot.fly(flight.laps!.gate));
+  expect(events.filter(e => !['gate', 'start'].includes(e))).toEqual(['lap']);
+  expect(flight.laps!.last).toBeGreaterThan(25); expect(flight.laps!.last).toBeLessThan(40);
 });

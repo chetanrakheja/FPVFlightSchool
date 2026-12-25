@@ -5,8 +5,10 @@ import { open } from './lib.mjs';
 const OUT = new URL('../.screenshots/missions/', import.meta.url).pathname; mkdirSync(OUT, { recursive: true });
 const args = process.argv.slice(2), only = args.filter((a) => !a.startsWith('--')), view = args.find((a) => a.startsWith('--view='))?.slice(7);
 /** Seconds into the flight at which each one is most telling. */
-const AT = { spot: [4, 17], orbit: [12], pickup: [4.5, 9, 13], medicine: [3, 20, 40], roof: [11, 32], mapfield: [30], spray: [28], spraywind: [30], mapvillage: [40, 95], turbine: [6, 19], insulators: [8, 38], solar: [22], stock: [7, 30], search: [9, 60], relief: [22, 60], jeep: [15, 33], balloons: [1.9, 12], coins: [8], bullseye: [4.5, 20], firefly: [10], river: [9, 5.5], slalom: [5.7], limbo: [18.5] };
+const AT = { spot: [4, 17], orbit: [12], pickup: [4.5, 9, 13], medicine: [3, 20, 40], roof: [11, 32], mapfield: [30], spray: [28], spraywind: [30], mapvillage: [40, 95], turbine: [6, 19], insulators: [8, 38], solar: [22], stock: [7, 30], search: [9, 60], relief: [22, 60], jeep: [15, 33], balloons: [1.9, 12], coins: [8], bullseye: [4.5, 20], firefly: [10], river: [9, 5.5], slalom: [5.7], limbo: [18.5], goats: [4], stepwell: [12, 20] };
 const titles = {
+  goats: 'Find the lost goats',
+  stepwell: 'Down into the stepwell',
   spot: 'Spot landings',
   orbit: 'Circle round a point',
   pickup: 'Your first pick-up',

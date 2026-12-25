@@ -6,6 +6,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Drone } from '../sim/drone';
+import { FORT } from '../sim/sites';
 import { RIVER_Y, TERRAIN } from '../sim/maps';
 import { gateProps, headingVec, rad, seeded, type Gate, type MapDef, type Material, type Prop } from '../sim/world';
 import type { Lesson, Look, Step, Zone } from '../lessons/types';
@@ -20,7 +21,7 @@ const SKY = {
   night: { top: '#060b18', low: '#17233a', sun: '#9db8e6', light: 0.55, sky: '#4a628e', ground: '#1c2622', amb: 0.75, dir: [0.4, 0.7, -0.5], fog: 0.0035, stars: 1, expo: 1.1 },
 } as const;
 const TINT: Record<Material, string> = {
-  score: '#ffffff', tile: '#ffffff', rug: '#ffffff', teak: '#683d2b',
+  sandstone: '#ffffff', score: '#ffffff', tile: '#ffffff', rug: '#ffffff', teak: '#683d2b',
   mint: '#70c6ac', rose: '#e88279', gold: '#ffbf3a', blue: '#3272af', lake: '#388c94', road: '#777372', solar: '#ffffff',
   wheat: '#ffd15c', leaf: '#7cba3e', carton: '#ffffff', ceiling: '#dce4e8', pinkLight: '#ff397d', blueLight: '#36efff', amberLight: '#ffb323',
   concrete: '#c9c6be', plaster: '#efe6d2', brick: '#ffffff', metal: '#a9b2b6', wood: '#8a6238', white: '#f3f1ea', orange: '#e4521b', dark: '#2a2f31',
@@ -72,6 +73,7 @@ export class View {
   private person: Group | null = null;
   private shown: Step | null = null;
   private readonly v = new Vector3(); private readonly q = new Quaternion(); private readonly chase = new Vector3(); /** Where the camera behind the drone is: its compass direction and distance. */ private swing = 0; private back = 1.5;
+  private well = false;
   private obstacles: Box3[] = [];
   private readonly sight = new Ray();
   private chaseReady = false;
@@ -196,9 +198,10 @@ export class View {
     }
     if (map.id === 'arena' && time === 'night') { this.hemi.color.set(0xc5cbff); this.hemi.intensity = 1.2; }
 
+    this.well = map.id === 'fort';
     this.obstacles = [];
     this.chaseReady = false;
-    if (map.id === 'house' || map.id === 'warehouse') {
+    if (map.id === 'house' || map.id === 'warehouse' || map.id === 'fort') {
       for (const p of map.props) if (p.t === 'box' && !p.ghost && !p.yaw && !p.roll) {
         this.obstacles.push(new Box3().setFromCenterAndSize(new Vector3(...p.p), new Vector3(...p.s)).expandByScalar(0.045));
       }
@@ -242,7 +245,17 @@ export class View {
       water.position.set(0, RIVER_Y, -100); water.receiveShadow = true; this.world.add(water);
     } else {
       // Large soft patches of lighter and darker ground hide the repeating texture.
-      const g = new PlaneGeometry(1600, 1600, high ? 200 : 80, high ? 200 : 80).rotateX(-Math.PI / 2), p = g.attributes.position, col = new Float32Array(p.count * 3), uv = g.attributes.uv as BufferAttribute;
+      const n = high ? 200 : 80;
+      let g: BufferGeometry = new PlaneGeometry(1600, 1600, n, n).rotateX(-Math.PI / 2);
+      if (this.well) {
+        const { x, z, half, tread } = FORT.well, r = half + tread;
+        const strip = (x0: number, z0: number, x1: number, z1: number) =>
+          new PlaneGeometry(x1 - x0, z1 - z0, Math.ceil(n * (x1 - x0) / 1600), Math.ceil(n * (z1 - z0) / 1600))
+            .rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
+        g = mergeGeometries([strip(-800, -800, 800, z - r), strip(-800, z + r, 800, 800),
+          strip(-800, z - r, x - r, z + r), strip(x + r, z - r, 800, z + r)])!;
+      }
+      const p = g.attributes.position, col = new Float32Array(p.count * 3), uv = g.attributes.uv as BufferAttribute;
       for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), v = 0.9 + 0.09 * Math.sin(x * 0.05 + 2 * Math.sin(z * 0.031)) + 0.07 * Math.sin(z * 0.083 + x * 0.02) + r() * 0.05;
         const shade = map.id === 'stadium' && Math.abs(x) < 55 && Math.abs(z + 24) < 64 ? 0.9 + 0.14 * Math.cos(x * Math.PI / 20) : 1;
         col.set([v * shade, v * shade, v * 0.97 * shade], i * 3); uv.setXY(i, x / 5, z / 5); }
@@ -261,7 +274,7 @@ export class View {
     let used = 0;
     for (let i = 0; i < count; i++) {
       const x = r() * 170 - 85, z = r() * 170 - 115, y = map.heightAt(x, z);
-      if ((map.id === 'village' && y > 0) || paths.some((p) => p.t === 'box' && Math.abs(x - p.p[0]) <= p.s[0] / 2 && Math.abs(z - p.p[2]) <= p.s[2] / 2)) continue;
+      if ((this.well && Math.max(Math.abs(x - FORT.well.x), Math.abs(z - FORT.well.z)) <= FORT.well.half + FORT.well.tread + 0.1) || (map.id === 'village' && y > 0) || paths.some((p) => p.t === 'box' && Math.abs(x - p.p[0]) <= p.s[0] / 2 && Math.abs(z - p.p[2]) <= p.s[2] / 2)) continue;
       o.position.set(x, y <= RIVER_Y ? -99 : y, z); o.rotation.y = r() * 6.3; o.scale.setScalar(0.5 + r() * 1.1); o.updateMatrix(); tufts.setMatrixAt(used, o.matrix);
       tufts.setColorAt(used++, c.set(map.ground === 'dust' ? '#98905a' : r() < 0.12 ? '#c5b873' : '#86a855').multiplyScalar(0.8 + r() * 0.4));
     }
@@ -293,7 +306,7 @@ export class View {
   private material(m: Material, night: boolean): ThreeMaterial {
     if (m === 'score') return new MeshBasicMaterial({ map: this.texture(m), toneMapped: false });
     if (m === 'led' || m.endsWith('Light')) return new MeshBasicMaterial({ color: TINT[m], toneMapped: false, polygonOffset: m === 'led', polygonOffsetUnits: -2, polygonOffsetFactor: -1 });
-    const map = m === 'tile' || m === 'rug' ? m : m === 'wheat' || m === 'leaf' ? 'crop' : m === 'carton' || m === 'solar' || m === 'brick' ? m : m === 'concrete' || m === 'plaster' || m === 'stone' || m === 'roof' ? 'concrete' : m === 'metal' || m === 'containerA' || m === 'containerB' ? 'metal' : null;
+    const map = m === 'sandstone' || m === 'tile' || m === 'rug' ? m : m === 'wheat' || m === 'leaf' ? 'crop' : m === 'carton' || m === 'solar' || m === 'brick' ? m : m === 'concrete' || m === 'plaster' || m === 'stone' || m === 'roof' ? 'concrete' : m === 'metal' || m === 'containerA' || m === 'containerB' ? 'metal' : null;
     return new MeshStandardMaterial({ color: TINT[m], map: map && this.texture(map), roughness: m === 'glass' ? 0.2 : 0.85, metalness: m === 'metal' ? 0.3 : 0, ...(m === 'glass' && night ? { emissive: new Color('#c98f3f'), emissiveIntensity: 0.5 } : {}) });
   }
 
@@ -302,6 +315,10 @@ export class View {
     for (const p of props) {
       if (p.t === 'tree') continue;
       const g = p.t === 'box' ? boxGeometry(p) : new CylinderGeometry(p.r, p.r, p.h, sides).translate(p.p[0], p.p[1] + p.h / 2, p.p[2]);
+      if (p.t === 'cyl' && p.m === 'sandstone') {
+        const uv = g.attributes.uv as BufferAttribute;
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.round(Math.PI * p.r), uv.getY(i) * p.h / 2);
+      }
       const list = by.get(p.m); if (list) list.push(g); else by.set(p.m, [g]);
     }
     for (const [m, list] of by) {
@@ -461,7 +478,9 @@ export class View {
       cam.quaternion.copy(d.q).multiply(this.q.setFromAxisAngle(this.v.set(1, 0, 0), rad(tilt)));
       this.chaseReady = false;
     } else if (mode === 'los') {
-      cam.position.set(...pilot); this.v.copy(d.pos); this.v.y = Math.max(this.v.y, 0.8);
+      cam.position.set(...pilot); this.v.copy(d.pos); this.v.y = Math.max(this.v.y, (this.well ? floor : 0) + 0.8);
+      // From the rim, look down into the well once the steps hide the drone.
+      if (this.well && floor < 0 && pilot[1] < 2) cam.position.set(FORT.well.x - 2, 4, FORT.well.z + 2);
       const dist = this.v.distanceTo(cam.position);
       // The eye concentrates on a distant drone; narrowing the lens does the same job.
       f = this.losFov += (Math.max(12, Math.min(58, 560 / (dist + 4))) - this.losFov) * Math.min(1, dt * 3);

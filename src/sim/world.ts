@@ -5,7 +5,7 @@ export type Material =
   | 'concrete' | 'plaster' | 'brick' | 'metal' | 'wood' | 'white' | 'orange' | 'dark'
   | 'glass' | 'roof' | 'containerA' | 'containerB' | 'stone' | 'led'
   | 'mint' | 'rose' | 'gold' | 'blue' | 'lake' | 'road' | 'solar' | 'wheat' | 'leaf' | 'carton' | 'ceiling'
-  | 'score' | 'tile' | 'rug' | 'teak' | 'pinkLight' | 'blueLight' | 'amberLight';
+  | 'sandstone' | 'score' | 'tile' | 'rug' | 'teak' | 'pinkLight' | 'blueLight' | 'amberLight';
 
 /** Everything in a map is one of these. Colliders and meshes are both built from this list, so they can never disagree. */
 export type Prop =
@@ -83,6 +83,7 @@ export class World {
   heightAt(x: number, z: number) { return this.map.heightAt(x, z); }
 
   normalAt(x: number, z: number, out = new Vector3()) {
+    if (this.map.id === 'fort') return out.set(0, 1, 0);
     const e = 0.4;
     return out.set(
       this.heightAt(x - e, z) - this.heightAt(x + e, z), 2 * e,

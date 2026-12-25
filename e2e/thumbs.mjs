@@ -4,6 +4,7 @@ import { open } from './lib.mjs';
 const out = new URL('../public/maps/', import.meta.url).pathname; mkdirSync(out, { recursive: true });
 const only = process.argv.slice(2);
 const cams = {
+  fort: [[-13, 23, 19], [13, 1, -23]],
   stadium: [[-28, 23, 22], [0, 2, -32]],
   field: [[-34, 11, -14], [10, 4, 52]], race: [[-14, 9, 10], [22, 2, -36]], bando: [[-22, 9, -8], [2, 7, -42]], valley: [[4, 10, 6], [30, -4, -90]],
   farm: [[12, 26, 13], [-25, 1, -38]], village: [[60, 24, -43], [22, 4, -87]], energy: [[60, 39, -12], [-9, 22, -72]],
