@@ -147,6 +147,8 @@ export class Cover extends Job {
   private clock = 0; private work = 0; private front = 0; private side = 0;
   private last: [number, number] | null = null;
   private readonly rows: number[] = [];
+  /** False until the drone is over the first row: before that it cannot be off it. */
+  private begun = false;
 
   constructor(run: LessonRunner, readonly s: Of<'cover'>) {
     super(run);
@@ -233,11 +235,14 @@ export class Cover extends Job {
     this.guide = { at: [gx - wx, s.y, gz - wz], r: tol, tall: s.tall, heading: s.along === 'ns' ? (uz > 0.5 ? 180 : uz < -0.5 ? 0 : undefined) : ux > 0.5 ? 90 : ux < -0.5 ? 270 : undefined, drift: true };
     const vOn = d.vel.x * ux + d.vel.z * uz, vEx = err > 0.1 ? (d.vel.x * ex + d.vel.z * ez) / err : 0, sideX = d.vel.x - ux * vOn, sideZ = d.vel.z - uz * vOn, slip = Math.hypot(sideX, sideZ), left = len - on;
     this.ok = !this.d.onGround && Math.abs(d.pos.y - s.y) <= s.tall && err < tol && flat < top;
-    const windy = Math.hypot(wx, wz) > 0.8;
+    if (err <= tol && !d.onGround) this.begun = true;
+    const windy = Math.hypot(wx, wz) > 0.8, way = this.run.bearing(d.pos.x + ex, d.pos.z + ez);
+    const lost = this.begun ? `${windy ? 'Wind is moving the spray off the row' : 'Off the row'}. ${this.nudge(ex, ez)} a little.`
+      : `The first row is ${Math.abs(way) <= 45 ? 'ahead' : Math.abs(way) >= 135 ? 'behind you' : way > 0 ? 'to the right' : 'to the left'}, ${Math.max(1, Math.round(err))} m away. ${this.nudge(ex, ez)} gently.`;
     this.coach = this.ground() || this.height(s.y, s.tall)
       || (flat > top ? `Too fast: ${map ? 'the photos will not overlap' : 'the crop gets too little'}. ${this.nudge(-d.vel.x, -d.vel.z)} for a moment.`
         : vOn > 1.6 + left * 0.45 ? `The row ends here. ${this.nudge(-ux, -uz)} to slow down.`
-        : err > tol ? (vEx > 0.6 + err * 0.35 ? `Slow down: ${this.nudge(-d.vel.x, -d.vel.z, 'p')} for a moment.` : vEx > 0.5 ? 'Good, coming back to the row.' : `${windy ? 'Wind is moving the spray off the row' : 'Off the row'}. ${this.nudge(ex, ez)} a little.`)
+        : err > tol ? (vEx > 0.6 + err * 0.35 ? `Slow down: ${this.nudge(-d.vel.x, -d.vel.z, 'p')} for a moment.` : vEx > 0.5 ? `Good, coming ${this.begun ? 'back to the row' : 'to the first row'}.` : lost)
         : slip > 0.9 ? `Sliding sideways. ${this.nudge(-sideX, -sideZ)} for a moment.`
         : vOn < Math.min(map ? 2.6 : 2, 0.7 + left * 0.35) ? `${missed ? 'A patch is still bare that way' : left < 7 && len < 15 ? 'On to the next row' : 'Follow the row'}. ${this.nudge(ux, uz)} gently.`
         : 'Good speed. Stay on the row.');

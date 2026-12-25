@@ -67,3 +67,10 @@ it('a loop has no jumps, so the jeep never teleports', () => {
   const l = new Loop(s.path); let last = l.point(0).clone();
   for (let d = 0.1; d < l.length + 5; d += 0.1) { const p = l.point(d).clone(); expect(p.distanceTo(last)).toBeLessThan(0.11); last = p; }
 });
+
+it.each(['mapfield', 'spray'])('%s: before the first row the coach shows the way to it, and never says off the row', (id) => {
+  const s = by(id).steps.find((x) => x.kind === 'cover')!; if (s.kind !== 'cover') throw new Error('no rows'); const { d, r } = start([s]), said: string[] = [], a = s.area;
+  const at = (x: number, z: number) => { d.spawn({ at: [x, s.y, z], heading: 0, air: true }, r.world); d.freeze = 0; r.update(STEP, { roll: 0, pitch: 0, yaw: 0, throttle: 0.4 }); said.push(r.coach); return r.coach; };
+  const [x, z] = (r.job as Cover).way[0]; expect(at(x, a.z1 + 25)).toMatch(/^The first row is ahead, \d+ m away\. .*\{P\+\}/i); expect(at(x + 15, z - 2)).toMatch(/^The first row is to the left/); expect(at(x - 15, z - 2)).toMatch(/^The first row is to the right/);
+  at(x, z - 2); expect(at(x - 8, z - 6)).toMatch(/off the row/i); expect(said.slice(0, 3).join()).not.toMatch(/off the row/i);
+});
