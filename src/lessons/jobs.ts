@@ -270,7 +270,7 @@ class Inspect extends Job {
     const side = Math.abs(angle(compass(d.pos.x - p.at[0], d.pos.z - p.at[2]) - p.side));
     this.guide = { at, r: slack, tall: Math.max(0.5, mid * 0.14), look: p.at, label: `${p.name}  ${dist.toFixed(dist < 5 ? 1 : 0)} m`, heading: p.side + 180 };
     this.ok = dist >= near && dist <= far && off < 11 && d.speed < 1.2 && side < 50 && !d.onGround;
-    this.status = `${p.name}: ${this.index + 1} of ${parts.length}   distance ${dist.toFixed(1)} m (${near} to ${far})`;
+    this.status = `${this.index + 1}/${parts.length}  ${p.name}  ${dist.toFixed(1)} m (${near} to ${far})`;
     const dy = d.pos.y - p.at[1], tall = Math.max(0.35, mid * 0.13);
     this.coach = this.ground()
       || (Math.abs(dy) > Math.max(tall, away * 0.4) ? this.height(p.at[1], tall) : '')

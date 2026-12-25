@@ -92,7 +92,7 @@ export const ACTIVITY_MODULES: Module[] = [
           return [
             { kind: 'pickup', at, ...(i === 0 ? { start: air(1, 4, -25) } : {}), cargo: cargo('parcel', 'parcel', 145), pace: 2.5, text: `Pick up parcel ${1 + i / 2}. Hold still above it.` },
             { kind: 'hover', at: [at[0], 15, at[2]], r: 2.5, tall: 1, hold: 1, text: 'Climb straight up to clear the bridge and wires.' },
-            { kind: 'drop', at: RAILWAY.parcels[i + 1], r: 2.3, soft: 1, high: 15, pace: 4, name: 'ring', text: 'Cross above the bridge. Lower the parcel, then {release}.' },
+            { kind: 'drop', at: RAILWAY.parcels[i + 1], r: 2.3, soft: 1, high: 15, pace: 4, name: 'ring', text: 'Fly over the bridge. Lower it. {Release}.' },
           ];
         }),
       }),
@@ -174,7 +174,7 @@ export const ACTIVITY_MODULES: Module[] = [
         eye: [28, 4, -30],
         brief: ['Old wells and forts are often protected monuments. You need **written permission** to fly a drone there.', 'Stay over the water. Sink slowly and stop at each gold mark for a photo.', 'The height shows the distance to the step below you. It changes as you move sideways.'],
         steps: [
-          { kind: 'inspect', start: air(30, 3, -33), near: 4, far: 7, hold: 1.5, pace: 2, parts: marks, text: 'Sink slowly. Take three photos from 4 to 7 m away.' },
+          { kind: 'inspect', start: air(30, 3, -33), near: 4, far: 7, hold: 1.5, pace: 2, parts: marks, text: 'Sink slowly. Take three photos.' },
           { kind: 'hover', at: [30, 3, -33], r: 3, tall: 1, hold: 1, text: 'Climb straight up above the rim.' },
           { kind: 'gates', gates: [ring(30, 3, -22, 180, 6, 4)], pace: 3, text: 'Fly out through the ring.' }],
       }),
@@ -183,7 +183,7 @@ export const ACTIVITY_MODULES: Module[] = [
         eye: [-22, 8, -100],
         brief: ['The trains are stopped and the railway has agreed to this flight. Never fly near a real railway without its permission.', 'The overhead wires are **live**. They are hard to see on video. Climb first and cross high above them.', 'Look at the joint where two rails meet. Check the signal, the support under the bridge and both sides of its steel beam. Finish at the footbridge roof.'],
         steps: [
-          { kind: 'inspect', start: air(-15, 2, -80, 90), near: 3, far: 6, hold: 1.4, pace: 3, text: 'Photograph the joint and signal from 3 to 6 m away.',
+          { kind: 'inspect', start: air(-15, 2, -80, 90), near: 3, far: 6, hold: 1.4, pace: 3, text: 'Check the joint and signal.',
             parts: [{ at: [-10, 0.22, -83], side: 270, name: 'Rail joint' }, { at: [-11.6, 4.4, -94], side: 240, name: 'Signal' }] },
           { kind: 'hover', at: [-16, 3, -106], r: 2, tall: 1, hold: 1, text: 'Fly out over the water before you go lower.' },
           { kind: 'inspect', near: 3, far: 6, hold: 1.4, pace: 3, text: 'Look under the beam, then at its side.',
@@ -191,7 +191,7 @@ export const ACTIVITY_MODULES: Module[] = [
           { kind: 'hover', at: [-16, 12, -112], r: 2.5, tall: 1, hold: 1, text: 'Climb straight up above the wires.' },
           { kind: 'gates', gates: [ring(-9, 12, -112, 90, 6, 4)], pace: 3, text: 'Cross high through the ring.' },
           { kind: 'hover', at: [-2.5, 12, -112], r: 2, tall: 1, hold: 1, text: 'Move clear of the wires before you sink.' },
-          { kind: 'inspect', near: 3, far: 6, hold: 1.4, pace: 3, text: 'Now photograph the other side of the beam.',
+          { kind: 'inspect', near: 3, far: 6, hold: 1.4, pace: 3, text: 'Photograph the far side.',
             parts: [{ at: [-6.8, 1.9, -112], side: 90, name: 'Other side' }] },
           { kind: 'hover', at: [-2.5, 12, -112], r: 2, tall: 1, hold: 1, text: 'Climb above the station roofs.' },
           { kind: 'inspect', near: 3, far: 6, hold: 1.4, pace: 5, text: 'Photograph the edge of the footbridge roof.',
@@ -281,7 +281,7 @@ export const ACTIVITY_MODULES: Module[] = [
         id: 'football', title: 'Drone football', goal: 'Beat the keeper and score five goals.', map: 'stadium', time: 'dusk', tilt: 0, par: 65, after: 'slalom',
         eye: [32, 3, -20],
         brief: ['Fly through the orange hoop from the front. Wait for the keeper to move aside. A touch bounces you back.', 'After each goal, go back across the white half line before you try again. Keep facing the hoop and fly backwards to see the keeper.', 'Score five goals in three minutes.'],
-        steps: [{ kind: 'football', goals: 5, limit: 180, start: air(39, 3.5, -21), pace: 4, text: 'Score five goals. Go back over the line after each one.' }],
+        steps: [{ kind: 'football', goals: 5, limit: 180, start: air(39, 3.5, -21), pace: 4, text: 'Score five. Return after each goal.' }],
       }),
     ],
   },

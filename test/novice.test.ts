@@ -15,7 +15,8 @@ describe('a complete beginner can finish by following the coaching', () => {
 
 describe('a beginner can also do the jobs and games by following the coaching', () => {
   // Coin rush is a race against the clock, so it is left out on purpose.
-  const ids = ACTIVITIES.map((l) => l.id).filter((id) => id !== 'coins'), gentle = ['pickup', 'medicine', 'roof', 'mapfield', 'spray', 'turbine', 'balloons', 'bullseye', 'orbit'];
+  const ids = ACTIVITIES.map((l) => l.id).filter((id) => id !== 'coins'), gentle = ['pickup', 'medicine', 'roof', 'mapfield', 'spray', 'turbine', 'balloons', 'bullseye', 'orbit',
+    'tracks', 'relay', 'trolley', 'stepwell', 'goats', 'slalom', 'limbo', 'football'];
   it.each(ids.flatMap((id) => [0, 1, 2].map((n) => [id, n] as const)))('%s (person %i)', (id, n) => {
     const { run, said } = novice(ACTIVITIES.find((l) => l.id === id)!, n, 420);
     expect(run.done, `stuck at step ${run.index} saying "${run.coach}"\nheard: ${said.join(' | ')}`).toBe(true);

@@ -2,7 +2,7 @@
 import { mkdirSync } from 'node:fs';
 import { open } from './lib.mjs';
 const out = new URL('../public/maps/', import.meta.url).pathname; mkdirSync(out, { recursive: true });
-const only = process.argv.slice(2);
+const measure = process.argv.includes('--measure'), only = process.argv.slice(2).filter(id => id !== '--measure');
 const cams = {
   fort: [[-13, 23, 19], [13, 1, -23]],
   railway: [[-22, 13, 9], [2, 3, -24]],
@@ -15,15 +15,17 @@ const { url, browser, close } = await open();
 try {
   for (const [id, [eye, at]] of Object.entries(cams)) {
     if (only.length && !only.includes(id)) continue;
-    const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
-    await page.addInitScript(() => { navigator.getGamepads = () => []; });
-    await page.addInitScript((m) => localStorage.setItem('fpv-school-v1', JSON.stringify({ free: { map: m, time: m === 'race' ? 'dusk' : m === 'arena' ? 'night' : 'day' } })), id);
-    await page.goto(url); await page.evaluate(() => { const v = window.__fpv.view; v.realRender = v.render; v.render = () => {}; v.easeOff = () => false; }); await page.click('text=Free flight'); await page.getByRole('button', { name: 'Fly', exact: true }).click();
-    await page.evaluate(([e, a, map]) => { const v = window.__fpv.view; if (map === 'house') v.lesson.visible = false; v.update = () => {}; v.camera.fov = 58; v.camera.position.set(...e); v.camera.lookAt(...a); v.camera.updateProjectionMatrix();
-      v.sky.position.copy(v.camera.position); v.sun.position.sub(v.sun.target.position).add(v.camera.position); v.sun.target.position.copy(v.camera.position); }, [eye, at, id]);
-    await page.waitForTimeout(150); await page.addStyleTag({ content: '#hud,#osd,#ui{display:none!important}' }); await page.evaluate(() => { window.requestAnimationFrame = () => 0; const v = window.__fpv.view; v.realRender.call(v); });
-    console.log(id, await page.evaluate(() => window.__fpv.view.renderer.info.render));
-    await page.screenshot({ path: `${out}${id}.jpg`, type: 'jpeg', quality: 90 });
-    await page.close();
+    for (const quality of measure ? ['high', 'low'] : ['high']) {
+      const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+      await page.addInitScript(() => { navigator.getGamepads = () => []; });
+      await page.addInitScript(([m, quality]) => localStorage.setItem('fpv-school-v1', JSON.stringify({ settings: { quality }, free: { map: m, time: m === 'race' ? 'dusk' : m === 'arena' ? 'night' : 'day' } })), [id, quality]);
+      await page.goto(url); await page.evaluate(() => { const v = window.__fpv.view; v.realRender = v.render; v.render = () => {}; v.easeOff = () => false; }); await page.click('text=Free flight'); await page.getByRole('button', { name: 'Fly', exact: true }).click();
+      await page.evaluate(([e, a, map]) => { const v = window.__fpv.view; if (map === 'house') v.lesson.visible = false; v.update = () => {}; v.camera.fov = 58; v.camera.position.set(...e); v.camera.lookAt(...a); v.camera.updateProjectionMatrix();
+        v.sky.position.copy(v.camera.position); v.sun.position.sub(v.sun.target.position).add(v.camera.position); v.sun.target.position.copy(v.camera.position); }, [eye, at, id]);
+      await page.waitForTimeout(150); await page.addStyleTag({ content: '#hud,#osd,#ui{display:none!important}' }); await page.evaluate(() => { window.requestAnimationFrame = () => 0; const v = window.__fpv.view; v.realRender.call(v); });
+      console.log(id, quality, await page.evaluate(() => window.__fpv.view.renderer.info.render));
+      if (!measure) await page.screenshot({ path: `${out}${id}.jpg`, type: 'jpeg', quality: 90 });
+      await page.close();
+    }
   }
 } finally { await close(); }
