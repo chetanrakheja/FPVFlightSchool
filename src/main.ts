@@ -17,6 +17,7 @@ import { speak, type Hands } from './lessons/words';
 import { trick, TrickCounter } from './race/tricks';
 import { LapPilot } from './race/autopilot';
 import { builtIn, courseMap, suits, type Course } from './race/course';
+import { MARK } from './race/share';
 import { FreeFlight, type FreeEvent } from './race/free';
 import { dropGhosts, ghostAt, loadGhost } from './race/ghost';
 import { bestLap, countDay, countTrick, today, recordLap, recordTricks, seconds } from './race/records';
@@ -351,7 +352,14 @@ function renderMenu() {
   if (tab === 'rules') shell(...rulesPage());
 }
 
-const race = new RacePages({ shell, field: (...a) => field(...a), fly: startCourse, lesson: (id) => brief(LESSONS.find((l) => l.id === id)!) });
+const race = new RacePages({ shell, field: (...a) => field(...a), fly: startCourse, lesson: (id) => brief(LESSONS.find((l) => l.id === id)!), screen: (e) => ui.replaceChildren(e), modal: showModal, close: () => ui.querySelector('.modal')?.remove() });
+/** Opened from a link with a course in it. The link is taken out of the address, so a reload does not ask again. */
+function fromLink() {
+  if (!location.hash.startsWith(MARK)) return;
+  const text = location.hash; history.replaceState(null, '', location.pathname + location.search);
+  openMenu('race'); race.open(text);
+}
+addEventListener('hashchange', fromLink);
 
 function lessonsPage() {
   const next = nextOf(LESSONS), done = LESSONS.filter((l) => store.stars[l.id]).length;
@@ -484,8 +492,8 @@ function frame(now: number) {
   view.update(drone, mode, (session.kind === 'lesson' && session.lesson.eye) || map.pilot, tilt, store.settings.fov, dt, world.heightAt(drone.pos.x, drone.pos.z));
   showGhost();
   mission.update(session.kind === 'lesson' ? session.runner : null, dt);
-  // On a phone, upright or sideways, the panel covers everything, so there is nothing to draw behind it.
-  if (!noRender && (!menu || (innerWidth > 720 && innerHeight > 480))) { draw(); keepUp(now, dt); }
+  // On a phone, upright or sideways, the panel covers everything, and the course builder always does, so there is nothing to draw behind it.
+  if (!noRender && (!menu || (innerWidth > 720 && innerHeight > 480 && !ui.querySelector('.builder')))) { draw(); keepUp(now, dt); }
   sound.update(drone.power, flying(), mode === 'fpv' ? 0 : drone.pos.distanceTo(view.camera.position), drone.spec.id === 'whoop' ? 1.9 : 1);
   if (!menu) drawHud(map.heightAt, tilt);
   document.body.classList.toggle('crashed', !menu && drone.crashed && camera === 'fpv');
@@ -558,7 +566,7 @@ function skip(seconds: number, pace = 5) {
   const r = session.runner; if (helper.run !== r) { helper.run = r; helper.pilot = new DemoPilot(); }
   for (let i = 0; i < seconds / STEP && !r.done; i++) flyDemo(session.demo ?? helper.pilot, r);
 }
-if (params.has('test')) Object.assign(window, { __fpv: { drone, input, view, draw, skip, fly: tick, state: () => ({ kind: session.kind, paused, tab, camera, race: session.kind === 'free' && session.fly.laps ? { id: session.fly.course!.id, map: session.fly.map.id, gate: session.fly.laps.gate, last: session.fly.laps.last, ahead: session.fly.ahead, ghost: session.fly.ghost?.time ?? null, seen: rival.root.visible, going: session.fly.laps.start !== null } : null, runner: session.kind === 'free' ? null : { index: session.runner.index, gate: session.runner.gateIndex, done: session.runner.done, crashes: session.runner.crashes, stars: session.runner.stars, step: session.runner.step.kind, hold: session.runner.hold, retries: session.runner.retries, coach: session.runner.coach, status: session.runner.job?.status ?? '' } }) } });
+if (params.has('test')) Object.assign(window, { __fpv: { drone, input, view, draw, skip, fly: tick, builder: () => race.builder, state: () => ({ kind: session.kind, paused, tab, camera, race: session.kind === 'free' && session.fly.laps ? { id: session.fly.course!.id, map: session.fly.map.id, gate: session.fly.laps.gate, last: session.fly.laps.last, ahead: session.fly.ahead, ghost: session.fly.ghost?.time ?? null, seen: rival.root.visible, going: session.fly.laps.start !== null } : null, runner: session.kind === 'free' ? null : { index: session.runner.index, gate: session.runner.gateIndex, done: session.runner.done, crashes: session.runner.crashes, stars: session.runner.stars, step: session.runner.step.kind, hold: session.runner.hold, retries: session.runner.retries, coach: session.runner.coach, status: session.runner.job?.status ?? '' } }) } });
 
-openMenu('lessons');
+openMenu('lessons'); fromLink();
 requestAnimationFrame(frame);

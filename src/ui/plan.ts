@@ -68,9 +68,9 @@ export function drawGates(c: CanvasRenderingContext2D, W: number, H: number, s: 
   });
 }
 /** Show all the gates, with some space round them. */
-export function fit(points: [number, number][], W: number, H: number, edge = 26): Sight {
+export function fit(points: [number, number][], W: number, H: number, edge = 26, most = 12): Sight {
   const xs = points.map((p) => p[0]), zs = points.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
-  return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, k: Math.min(12, (W - edge * 2) / Math.max(8, x1 - x0), (H - edge * 2) / Math.max(8, z1 - z0)) };
+  return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, k: Math.min(most, (W - edge * 2) / Math.max(8, x1 - x0), (H - edge * 2) / Math.max(8, z1 - z0)) };
 }
 export function sharp(c: HTMLCanvasElement, W: number, H: number) { const r = Math.min(devicePixelRatio || 1, 2); c.width = W * r; c.height = H * r; const g = c.getContext('2d')!; g.setTransform(r, 0, 0, r, 0, 0); return g; }
 

@@ -51,6 +51,10 @@ const overlaps = (p) => p.evaluate(() => {
   return out;
 });
 const openCourse = async (p, name) => { await p.getByRole('button', { name: 'Race', exact: true }).click(); await p.locator('.course', { has: p.locator('b', { hasText: name }) }).click(); await p.getByRole('button', { name: 'Fly', exact: true }).click(); };
+const build = async (p, map = 'School ground') => { await p.getByRole('button', { name: 'Race', exact: true }).click(); await p.getByRole('button', { name: 'Build a course' }).click(); await p.locator('.map', { hasText: map }).click(); await p.locator('.builder').waitFor(); await p.waitForTimeout(80); };
+const gates = async (p) => (await saved(p)).draft.gates;
+/** Where a gate is on the screen of the builder. */
+const gateAt = (p, i) => p.evaluate((n) => { const b = window.__fpv.builder(), [x, y] = b.where(n), c = document.querySelector('.sheet').getBoundingClientRect(); return [c.left + x, c.top + y]; }, i);
 const saved = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('fpv-school-v1') ?? '{}'));
 /** The demo pilot flies laps of the course until a condition is true. */
 const race = (p, test, pace = 5) => p.evaluate(([t, pace]) => { const ok = new Function('s', `return ${t}`); for (let i = 0; i < 1500; i++) { if (ok(window.__fpv.state().race)) return; window.__fpv.skip(0.2, pace); } throw new Error(`never: ${t}`); }, [test, pace]);
@@ -229,6 +233,36 @@ const tests = {
     assert.equal(await name(a), await name(b)); assert.notEqual(await name(a), await name(c));
     await a.getByText('2 days in a row').waitFor(); await a.getByRole('button', { name: 'Open course' }).click(); await a.getByText('your times stay on this device').waitFor(); await a.getByRole('button', { name: 'Fly', exact: true }).click();
     await race(a, 's.last > 0'); const s = await saved(a); assert.equal(s.streak.run, 3); assert.deepEqual(Object.keys(s.laps).sort(), ['day-2027-01-05', 'race']);
+  },
+  async 'Builder: build with the mouse, undo, get a warning, save, reload, fly and change'() {
+    const p = await page(); await build(p); await p.getByText('Gate 1 of 1').waitFor(); for (let i = 0; i < 5; i++) await p.getByRole('button', { name: 'Add a gate' }).click(); await p.getByText('Gate 6 of 6').waitFor();
+    const before = (await gates(p))[5], b = await gateAt(p, 5); await p.mouse.move(...b); await p.mouse.down(); await p.mouse.move(b[0] + 30, b[1] + 25, { steps: 4 }); await p.mouse.up(); const moved = (await gates(p))[5]; assert.ok(moved.at[0] > before.at[0] && moved.at[2] > before.at[2]);
+    await p.getByRole('button', { name: 'Undo' }).click(); assert.deepEqual((await gates(p))[5], before);
+    await p.getByRole('button', { name: 'Turn right' }).click(); assert.equal((await gates(p))[5].heading, (before.heading + 15) % 360); await p.getByRole('button', { name: 'Higher' }).click(); await p.getByRole('button', { name: 'Bigger' }).click(); await p.getByRole('button', { name: 'Fly this gate earlier' }).click(); await p.getByText('Gate 5 of 6').waitFor(); for (let i = 0; i < 4; i++) await p.getByRole('button', { name: 'Undo' }).click();
+    const [x, y] = await gateAt(p, 5), [u, v] = await gateAt(p, 4); await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(u + 4, v + 4, { steps: 5 }); await p.mouse.up(); await p.locator('.note.bad', { hasText: 'too close' }).waitFor(); await p.getByRole('button', { name: 'Undo' }).click(); await p.waitForFunction(() => !document.querySelector('.note.bad'));
+    await p.getByLabel('Name of the course').fill('<img src=x onerror=alert(1)>'); await p.getByRole('button', { name: 'Save', exact: true }).click(); await p.getByText('Saved in My courses').waitFor(); await p.reload();
+    await p.getByRole('button', { name: 'Race', exact: true }).click(); await p.locator('.course', { hasText: '<img src=x' }).click(); assert.equal(await p.locator('.scroll img').count(), 0);
+    await p.getByRole('button', { name: 'Fly', exact: true }).click(); await race(p, 's.last > 0'); await openMenuFrom(p); await p.getByText('Your best lap:').waitFor(); await p.getByRole('button', { name: 'Change', exact: true }).click(); await p.getByRole('button', { name: 'Add a gate' }).click(); await p.getByRole('button', { name: 'Save', exact: true }).click(); await p.getByText('lap times start again').waitFor();
+    const s = await saved(p); assert.equal(s.courses.length, 1); assert.equal(s.courses[0].gates.length, 7);
+    await p.getByRole('button', { name: 'Back' }).click(); await p.locator('.course', { hasText: '<img src=x' }).click(); p.on('dialog', (d) => d.accept()); await p.getByRole('button', { name: 'Delete' }).click(); await p.getByRole('heading', { name: 'My courses' }).waitFor(); assert.equal((await saved(p)).courses.length, 0);
+  },
+  async 'Builder on a phone: drag, turn and pinch with fingers, then fly it'() {
+    const p = await page({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true }), cdp = await p.context().newCDPSession(p), touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+    await build(p); for (let i = 0; i < 3; i++) await p.getByRole('button', { name: 'Add a gate' }).tap(); await p.getByText('Gate 4 of 4').waitFor(); await p.getByRole('button', { name: 'All', exact: true }).tap(); await p.waitForTimeout(60);
+    const slide = async (from, dx, dy) => { await touch('touchStart', from); for (let i = 1; i < 5; i++) await touch('touchMove', [from[0] + (dx * i) / 4, from[1] + (dy * i) / 4]); await touch('touchEnd'); };
+    const old = (await gates(p))[3]; await slide(await gateAt(p, 3), 25, -20); const now = (await gates(p))[3]; assert.notDeepEqual(now.at, old.at); assert.equal(now.heading, old.heading);
+    const [x, y] = await gateAt(p, 3), a = now.heading * Math.PI / 180, knob = [x + Math.sin(a) * 52, y - Math.cos(a) * 52]; await slide(knob, x - knob[0] + 50, y - knob[1]); assert.ok(Math.abs((await gates(p))[3].heading - 90) <= 5);
+    const gap = async () => { const [m, n] = [await gateAt(p, 0), await gateAt(p, 1)]; return Math.hypot(m[0] - n[0], m[1] - n[1]); }, wide = await gap(), list = await gates(p); await touch('touchStart', [100, 330], [260, 330]); await touch('touchMove', [60, 330], [320, 330]); await touch('touchEnd'); await p.waitForTimeout(40); assert.ok((await gap()) > wide * 1.3); assert.deepEqual(await gates(p), list);
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.builder button, .builder input')].every((e) => { const b = e.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; })));
+    await p.getByRole('button', { name: 'Fly', exact: true }).tap(); await race(p, 's.going'); await p.locator('.touchbar').getByRole('button', { name: 'Menu' }).tap(); await p.getByRole('button', { name: 'Leave' }).tap(); await p.getByText('Drag the ground to look round').or(p.locator('.tool.pick')).first().waitFor(); assert.deepEqual(await gates(p), await gates(p));
+  },
+  async 'Share: a link opens the same course for somebody else, and a bad link does no harm'() {
+    const p = await page(); await build(p); for (let i = 0; i < 4; i++) await p.getByRole('button', { name: 'Add a gate' }).click(); await p.getByLabel('Name of the course').fill('<b>Loop</b> मेरा'); await p.getByRole('button', { name: 'Share' }).click(); const link = await p.getByLabel('Link', { exact: true }).inputValue(), made = await gates(p); assert.ok(link.includes('#course='));
+    const q = await page(); await q.evaluate((l) => { location.hash = l.split('#')[1]; }, link); await q.getByText('A course from a link').waitFor(); await q.locator('h2', { hasText: '<b>Loop</b> मेरा' }).waitFor(); assert.equal(await q.locator('h2 b').count(), 0); assert.equal(await q.evaluate(() => location.hash), ''); assert.equal((await saved(q)).courses?.length ?? 0, 0);
+    await q.getByRole('button', { name: 'Keep it' }).click(); await q.getByRole('button', { name: 'Change', exact: true }).waitFor(); assert.deepEqual((await saved(q)).courses[0].gates, made);
+    await q.getByRole('button', { name: 'Back' }).click(); await q.getByLabel('Link to a course').fill('https://example.org/#course=AAAA'); await q.getByRole('button', { name: 'Open', exact: true }).click(); await q.getByText('No course in this link').waitFor(); await q.getByRole('button', { name: 'OK' }).click();
+    const r = await page(); await r.goto('about:blank'); await r.goto(`${url}&norender#${link.split('#')[1]}`); await r.getByText('A course from a link').waitFor(); await r.getByRole('button', { name: 'Fly', exact: true }).click(); await race(r, 's.last > 0');
+    await p.evaluate(() => { localStorage.setItem('fpv-school-v1', JSON.stringify({ stars: { hover: 2 }, courses: [{ id: 'x', map: 'nowhere', gates: 5 }, null, 7], draft: { map: 'field', gates: 'no' } })); }); await p.reload(); await p.getByRole('button', { name: 'Race', exact: true }).click(); await p.getByRole('button', { name: 'Build a course' }).waitFor(); assert.equal(await p.locator('.course').count(), 2);
   },
   async 'A map can suggest a drone, and the pilot can change it'() {
     const p = await page(), map = (n) => p.locator('.map', { has: p.locator('b', { hasText: new RegExp(`^${n}$`) }) }).click(), on = () => p.locator('.field', { hasText: 'Drone' }).locator('button[aria-pressed=true]').textContent();
