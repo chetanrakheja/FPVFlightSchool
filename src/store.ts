@@ -1,9 +1,12 @@
 import type { DeviceMap } from './input/mapping';
+import { dropGhosts } from './race/ghost';
 
 export interface Settings {
   rates: 'gentle' | 'betaflight' | 'freestyle';
   tilt: number; fov: number; volume: number;
   stickMode: 1 | 2;
+  /** Show the best lap as a see-through drone. */
+  ghost: boolean;
   hints: boolean; rules: boolean; battery: boolean;
   quality: 'high' | 'low';
   /** The camera last chosen in flight. */
@@ -20,7 +23,7 @@ interface Saved {
 const KEY = 'fpv-school-v1';
 const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const defaults: Saved = {
-  settings: { rates: 'gentle', tilt: 20, fov: 95, volume: 0.5, stickMode: 2, hints: true, rules: true, battery: true, quality: phone ? 'low' : 'high', view: 'fpv' },
+  settings: { rates: 'gentle', tilt: 20, fov: 95, volume: 0.5, stickMode: 2, ghost: true, hints: true, rules: true, battery: true, quality: phone ? 'low' : 'high', view: 'fpv' },
   free: { map: 'field', drone: 'trainer', mode: 'angle', time: 'day', wind: 0 },
   stars: {}, best: {}, laps: {}, devices: {},
 };
@@ -31,4 +34,8 @@ function load(): Saved {
   } catch { return structuredClone(defaults); }
 }
 export const store = load();
-export function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* private window: progress lasts until the tab closes */ } }
+export function save() {
+  const put = () => localStorage.setItem(KEY, JSON.stringify(store));
+  // When the browser is full, stars and times matter more than recorded laps.
+  try { put(); } catch { dropGhosts(); try { put(); } catch { /* private window: progress lasts until the tab closes */ } }
+}

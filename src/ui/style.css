@@ -94,6 +94,7 @@ ol.how { padding-left: 1.3em; margin: 8px 0; max-width: 62ch; } ol.how li { marg
 /* ---- in flight ---- */
 .flybar { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); display: grid; justify-items: center; gap: 4px; max-width: calc(100% - 270px); text-align: center; color: #fffaf0; pointer-events: none; }
 .flybar .lap { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 14px; align-items: baseline; background: rgba(12, 20, 17, .62); border-radius: 6px; padding: 5px 14px; font: 400 14px var(--mono); } .flybar .lap b { font-size: 18px; }
+.flybar .gap { color: #6fe0a0; } .flybar .gap.late { color: #ffb48f; } .flybar .lap :empty { display: none; }
 .flybar .how { font-weight: 600; font-size: 15.5px; text-shadow: 0 0 4px #0c1411, 0 1px 3px #0c1411; } .flybar .how:empty { display: none; }
 .osd { position: absolute; font: 400 13px var(--mono); color: #fffaf0; text-shadow: 0 0 4px #0c1411, 0 1px 3px #0c1411; }
 .osd.bl2 b { font-size: 16px; } .osd b { display: block; font-size: 21px; font-weight: 700; } .osd span { opacity: .85; }

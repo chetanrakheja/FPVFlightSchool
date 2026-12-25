@@ -40,7 +40,8 @@ export class RacePages {
       h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => this.host.fly(c, { drone, mode }, again) }, 'Fly'), h('button', { class: 'btn', onclick: () => this.home() }, 'Back')),
       h('div', { class: 'mt' },
         this.host.field('Drone', c.drone && drone === c.drone ? `Best for this course. ${DRONES[drone].note}` : DRONES[drone].note, pick(drone, Object.values(DRONES).map((d) => [d.id, d.name]), (v) => this.picked.set(c.id, v))),
-        this.host.field('Mode', { angle: 'Levels itself. Easiest for your first laps.', horizon: 'Levels itself, but full stick flips.', acro: 'No levelling at all. The fastest, once you know it.' }[mode], pick<FlightMode>(mode, [['angle', 'Self-level'], ['horizon', 'Horizon'], ['acro', 'Acro']], (v) => { store.free.mode = v; }))),
+        this.host.field('Mode', { angle: 'Levels itself. Easiest for your first laps.', horizon: 'Levels itself, but full stick flips.', acro: 'No levelling at all. The fastest, once you know it.' }[mode], pick<FlightMode>(mode, [['angle', 'Self-level'], ['horizon', 'Horizon'], ['acro', 'Acro']], (v) => { store.free.mode = v; })),
+        this.host.field('Ghost', 'Your best lap flies with you as a see-through pink drone. You cannot hit it.', pick(store.settings.ghost ? 'on' : 'off', [['on', 'On'], ['off', 'Off']], (v) => { store.settings.ghost = v === 'on'; }))),
       !store.stars.forward && h('p', { class: 'small muted mt' }, 'New to gates? This lesson helps: ', h('button', { class: 'link', onclick: () => this.host.lesson('forward') }, 'Fly out and stop')));
   }
 }

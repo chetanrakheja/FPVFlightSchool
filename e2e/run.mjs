@@ -53,7 +53,7 @@ const overlaps = (p) => p.evaluate(() => {
 const openCourse = async (p, name) => { await p.getByRole('button', { name: 'Race', exact: true }).click(); await p.locator('.course', { has: p.locator('b', { hasText: name }) }).click(); await p.getByRole('button', { name: 'Fly', exact: true }).click(); };
 const saved = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('fpv-school-v1') ?? '{}'));
 /** The demo pilot flies laps of the course until a condition is true. */
-const race = (p, test) => p.evaluate((t) => { const ok = new Function('s', `return ${t}`); for (let i = 0; i < 1500; i++) { if (ok(window.__fpv.state().race)) return; window.__fpv.skip(0.2); } throw new Error(`never: ${t}`); }, test);
+const race = (p, test, pace = 5) => p.evaluate(([t, pace]) => { const ok = new Function('s', `return ${t}`); for (let i = 0; i < 1500; i++) { if (ok(window.__fpv.state().race)) return; window.__fpv.skip(0.2, pace); } throw new Error(`never: ${t}`); }, [test, pace]);
 const fits = async (viewport) => {
       const p = await page({ viewport, hasTouch: true, isMobile: true }), size = `${viewport.width}x${viewport.height}`;
       for (const t of ['Race', 'Free flight', 'Jobs and games', 'Controller', 'Settings', 'India rules', 'Lessons']) { await p.getByRole('button', { name: t, exact: true }).click(); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('.scroll').scrollWidth <= innerWidth), `${t} ${size}`); }
@@ -198,7 +198,17 @@ const tests = {
     await openCourse(p, 'Race track'); await p.getByText('Fly through gate 1 to start the clock').waitFor(); await race(p, 's.last > 0'); assert.equal((await saved(p)).laps.race, 12.5);
     await p.evaluate(() => { localStorage.setItem('fpv-school-v1', JSON.stringify({ laps: { race: 999 } })); }); await p.reload();
     await openCourse(p, 'Race track'); await race(p, 's.last > 0'); await p.locator('.osd-warn', { hasText: 'Best lap' }).waitFor(); const { laps } = await saved(p); assert.ok(laps.race > 10 && laps.race < 200, JSON.stringify(laps)); assert.equal(laps.house, undefined);
-    await openMenuFrom(p); await p.getByRole('heading', { name: 'Race track' }).waitFor(); await p.getByText('Your best lap').waitFor();
+    await openMenuFrom(p); await p.getByRole('heading', { name: 'Race track' }).waitFor(); await p.getByText('Your best lap:').waitFor();
+  },
+  async 'Ghost: appears on the second lap, shows the gap, can be switched off and survives a reload'() {
+    const p = await page(); await openCourse(p, 'Race track'); await race(p, 's.going && s.gate === 3'); assert.equal((await state(p)).race.seen, false);
+    await race(p, 's.last > 0'); const best = (await state(p)).race.last; await race(p, 's.gate === 4', 3.5); await p.locator('.flybar .late', { hasText: 'behind' }).waitFor(); await p.waitForFunction(() => window.__fpv.state().race.seen);
+    await openMenuFrom(p); await p.reload(); await openCourse(p, 'Race track'); assert.ok(Math.abs((await state(p)).race.ghost - best) < 0.01); await race(p, 's.gate === 2'); await p.waitForFunction(() => window.__fpv.state().race.seen);
+    await openMenuFrom(p); await p.locator('.field', { hasText: 'Ghost' }).getByRole('button', { name: 'Off' }).click(); await p.getByRole('button', { name: 'Fly', exact: true }).click(); await race(p, 's.gate === 2'); await p.waitForTimeout(80); assert.equal((await state(p)).race.seen, false);
+  },
+  async 'Ghost: a full browser never costs a best time'() {
+    const p = await page(); await p.evaluate(() => { let s = 'x'.repeat(1 << 20), n = 0; while (s.length > 200) { try { localStorage.setItem(`fill${n++}`, s); } catch { s = s.slice(0, s.length >> 1); } } });
+    await openCourse(p, 'Race track'); await race(p, 's.last > 0'); await p.locator('.osd-warn', { hasText: 'Best lap' }).waitFor(); await p.evaluate(() => localStorage.removeItem('fill0')); await race(p, 's.gate === 5'); assert.ok((await state(p)).race.ghost > 0);
   },
   async 'A map can suggest a drone, and the pilot can change it'() {
     const p = await page(), map = (n) => p.locator('.map', { has: p.locator('b', { hasText: new RegExp(`^${n}$`) }) }).click(), on = () => p.locator('.field', { hasText: 'Drone' }).locator('button[aria-pressed=true]').textContent();

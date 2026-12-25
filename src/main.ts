@@ -5,6 +5,7 @@ import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/b612-mono/400.css';
 import '@fontsource/b612-mono/700.css';
 import './ui/style.css';
+import { Quaternion, Vector3 } from 'three';
 import { Sound } from './audio';
 import { Input, type Action } from './input/manager';
 import { ACTIVITIES, ACTIVITY_MODULES } from './lessons/activities';
@@ -16,7 +17,9 @@ import { speak, type Hands } from './lessons/words';
 import { LapPilot } from './race/autopilot';
 import { builtIn, courseMap, suits, type Course } from './race/course';
 import { FreeFlight, type FreeEvent } from './race/free';
+import { dropGhosts, ghostAt, loadGhost } from './race/ghost';
 import { bestLap, recordLap, seconds } from './race/records';
+import { GhostDrone } from './render/ghost';
 import { MissionView } from './render/mission';
 import { View, type ViewMode } from './render/scene';
 import { Drone, DRONES, holdThrottle, STEP, type FlightMode } from './sim/drone';
@@ -50,6 +53,12 @@ try { view = new View($<HTMLCanvasElement>('scene')); } catch (e) {
 }
 
 const mission = new MissionView(); view.scene.add(mission.root);
+const rival = new GhostDrone(), rivalPos = new Vector3(), rivalTurn = new Quaternion(); view.scene.add(rival.root);
+/** The best lap, at the same moment of the lap as the pilot is now. */
+function showGhost() {
+  const f = session.kind === 'free' ? session.fly : null, l = f?.laps;
+  if (store.settings.ghost && f?.ghost && l && l.start !== null && ghostAt(f.ghost, l.time(drone.time), rivalPos, rivalTurn)) rival.show(rivalPos, rivalTurn, view.camera); else rival.hide();
+}
 let session: Session, tab: Tab = 'lessons', paused = false, camera: ViewMode = 'fpv', message = '', messageUntil = 0, clock = 0;
 const touchDevice = matchMedia('(pointer: coarse)').matches;
 const say = (t: string, sec = 2.5) => { message = t; messageUntil = clock + sec; };
@@ -96,7 +105,8 @@ function flyFree(map: MapDef, course: Course | null, o: Pick<Free, 'drone' | 'mo
   applySettings();
   drone.spec = DRONES[o.drone] ?? DRONES.trainer; drone.mode = o.mode; drone.batteryOn = store.settings.battery; drone.load = null;
   drone.wind.set(o.wind * 0.85, 0, o.wind * 0.5); drone.gust = o.wind * 0.25;
-  session = { kind: 'free', fly: new FreeFlight(map, course, drone, onFree), again, back };
+  const fly = new FreeFlight(map, course, drone, onFree); fly.ghost = course && loadGhost(course.id);
+  session = { kind: 'free', fly, again, back };
   view.setWorld(map, o.time, store.settings.quality); view.showStep(null, 0, 0, () => 0);
   camera = store.settings.view; beginFlight();
 }
@@ -106,7 +116,7 @@ function onFree(e: FreeEvent) {
   if (e.t === 'far') say('Out of radio range. Back to the start.', 4);
   if (e.t === 'miss') { sound.beep([330, 220], 0.12); say('Missed that gate. Turn round and fly through it.', 2.5); }
   if (e.t === 'gate' || e.t === 'start') { sound.beep([880]); buzz(15); }
-  if (e.t === 'lap') { const { best } = recordLap(session.fly.course!, e.time); if (best) sound.beep([660, 990, 1320], 0.1); say(`${best ? 'Best lap' : 'Lap'}: ${seconds(e.time)}`, 4); }
+  if (e.t === 'lap') { const f = session.fly, { best, ghost } = recordLap(f.course!, e.time, e.ghost, f.ghost); f.ghost = ghost; if (best) sound.beep([660, 990, 1320], 0.1); say(`${best ? 'Best lap' : 'Lap'}: ${seconds(e.time)}`, 4); }
 }
 
 function beginFlight() {
@@ -410,12 +420,13 @@ function settingsPage() {
     field('Camera tilt', 'For free flight. Lessons choose their own.', range('tilt', 0, 50, 5, (v) => `${v}°`)),
     field('Field of view', 'Wider feels faster.', range('fov', 70, 115, 5, (v) => `${v}°`)),
     field('Sound', '', range('volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`)),
+    field('Ghost lap', 'In a race, your best lap flies with you as a see-through drone.', seg(s.ghost, onOff, (v) => (s.ghost = v))),
     field('Tips and stick hints', '', seg(s.hints, onOff, (v) => (s.hints = v))),
     field('Battery runs down', 'In free flight.', seg(s.battery, onOff, (v) => (s.battery = v))),
     field('India height reminder', 'Warns above 120 m in free flight.', seg(s.rules, onOff, (v) => (s.rules = v))),
     field('Graphics', 'Choose Low on a slow computer.', seg(s.quality, [['high', 'High'], ['low', 'Low']], (v) => { s.quality = v; view.setWorld(getMap('field'), 'day', v); view.setLesson(null, lessonGates(LESSONS.find((l) => l.id === 'eight')!)); })),
     h('h3', {}, 'Progress'), h('p', { class: 'small muted' }, 'Stars, lap times and controller setups are saved in this browser only.'),
-    h('button', { class: 'btn', onclick: () => { if (confirm('Delete all stars and best times?')) { store.stars = {}; store.best = {}; store.laps = {}; save(); renderMenu(); } } }, 'Delete my stars and times'));
+    h('button', { class: 'btn', onclick: () => { if (confirm('Delete all stars, best times and ghosts?')) { store.stars = {}; store.best = {}; store.laps = {}; dropGhosts(); save(); renderMenu(); } } }, 'Delete my stars and times'));
   ui.querySelector('.scroll')!.scrollTop = top;
 }
 
@@ -461,6 +472,7 @@ function frame(now: number) {
   const shift = menu && innerWidth > 900 ? 360 : 0;
   if (shift) view.camera.setViewOffset(innerWidth, innerHeight, -shift, 0, innerWidth, innerHeight); else if (view.camera.view) view.camera.clearViewOffset();
   view.update(drone, mode, (session.kind === 'lesson' && session.lesson.eye) || map.pilot, tilt, store.settings.fov, dt, world.heightAt(drone.pos.x, drone.pos.z));
+  showGhost();
   mission.update(session.kind === 'lesson' ? session.runner : null, dt);
   // On a phone, upright or sideways, the panel covers everything, so there is nothing to draw behind it.
   if (!noRender && (!menu || (innerWidth > 720 && innerHeight > 480))) { draw(); keepUp(now, dt); }
@@ -511,7 +523,7 @@ function drawHud(heightAt: (x: number, z: number) => number, tilt: number) {
       if (s.kind === 'follow' && s.film) focus = { angle: 27, part: r.hold, ok: r.ok };
     }
   } else if (session.kind === 'free') {
-    const l = session.fly.laps; if (l) { at = l.gates[l.gate].at; time = l.time(drone.time); if (l.last) extra = `  last ${l.last.toFixed(1)}`; } else time = 0;
+    const l = session.fly.laps; if (l) { at = l.gates[l.gate].at; time = l.time(drone.time); } else time = 0;
   }
   const t = at && view.project(...at);
   const low = drone.batteryOn && drone.charge < 0.2, high = session.kind === 'free' && store.settings.rules && agl > 110;
@@ -526,16 +538,17 @@ function drawHud(heightAt: (x: number, z: number) => number, tilt: number) {
 
 // Window for the browser tests. `skip` lets the demo pilot fly some seconds of the current lesson at once.
 const helper = { run: null as LessonRunner | FreeFlight | null, pilot: new DemoPilot(), laps: null as LapPilot | null };
-function skip(seconds: number) {
+function skip(seconds: number, pace = 5) {
   if (session.kind === 'free' && session.fly.laps) {
     const f = session.fly; if (helper.run !== f) { helper.run = f; helper.laps = new LapPilot(f.map, drone); }
+    helper.laps!.pace = pace;
     for (let i = 0; i < seconds / STEP; i++) f.tick(helper.laps!.fly(f.laps!.gate));
   }
   if (session.kind !== 'lesson') return;
   const r = session.runner; if (helper.run !== r) { helper.run = r; helper.pilot = new DemoPilot(); }
   for (let i = 0; i < seconds / STEP && !r.done; i++) flyDemo(session.demo ?? helper.pilot, r);
 }
-if (params.has('test')) Object.assign(window, { __fpv: { drone, input, view, draw, skip, state: () => ({ kind: session.kind, paused, tab, camera, race: session.kind === 'free' && session.fly.laps ? { id: session.fly.course!.id, map: session.fly.map.id, gate: session.fly.laps.gate, last: session.fly.laps.last, going: session.fly.laps.start !== null } : null, runner: session.kind === 'free' ? null : { index: session.runner.index, gate: session.runner.gateIndex, done: session.runner.done, crashes: session.runner.crashes, stars: session.runner.stars, step: session.runner.step.kind, hold: session.runner.hold, retries: session.runner.retries, coach: session.runner.coach, status: session.runner.job?.status ?? '' } }) } });
+if (params.has('test')) Object.assign(window, { __fpv: { drone, input, view, draw, skip, state: () => ({ kind: session.kind, paused, tab, camera, race: session.kind === 'free' && session.fly.laps ? { id: session.fly.course!.id, map: session.fly.map.id, gate: session.fly.laps.gate, last: session.fly.laps.last, ahead: session.fly.ahead, ghost: session.fly.ghost?.time ?? null, seen: rival.root.visible, going: session.fly.laps.start !== null } : null, runner: session.kind === 'free' ? null : { index: session.runner.index, gate: session.runner.gateIndex, done: session.runner.done, crashes: session.runner.crashes, stars: session.runner.stars, step: session.runner.step.kind, hold: session.runner.hold, retries: session.runner.retries, coach: session.runner.coach, status: session.runner.job?.status ?? '' } }) } });
 
 openMenu('lessons');
 requestAnimationFrame(frame);

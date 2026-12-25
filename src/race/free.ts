@@ -1,17 +1,22 @@
 import { STEP, type Drone, type Sticks } from '../sim/drone';
 import { World, type MapDef } from '../sim/world';
 import type { Course } from './course';
+import { Recorder, type Ghost } from './ghost';
 import { LapTimer } from './lap';
 
 export type FreeEvent =
   | { t: 'crash' } | { t: 'far' } | { t: 'start' } | { t: 'miss' }
-  | { t: 'gate' }
-  | { t: 'lap'; time: number };
+  /** `ahead` is in seconds against the ghost: more than zero is faster. Null without a ghost. */
+  | { t: 'gate'; ahead: number | null }
+  | { t: 'lap'; time: number; ahead: number | null; ghost: Ghost };
 
 /** Flying without a lesson: on a map, with or without a course. Knows nothing about graphics or browsers, so tests can fly it too. */
 export class FreeFlight {
   readonly world: World;
   readonly laps: LapTimer | null;
+  /** The lap to fly against, and how far ahead of it the last gate was. */
+  ghost: Ghost | null = null; ahead: number | null = null;
+  private readonly record = new Recorder();
   private crashAt = 0;
 
   constructor(readonly map: MapDef, readonly course: Course | null, readonly drone: Drone, private readonly emit: (e: FreeEvent) => void = () => {}) {
@@ -20,8 +25,9 @@ export class FreeFlight {
   }
   reset() {
     this.drone.charge = 1; this.drone.spawn({ at: this.map.start.at, heading: this.map.start.heading }, this.world);
-    this.laps?.reset(); this.crashAt = 0;
+    this.laps?.reset(); this.record.reset(); this.ahead = null; this.crashAt = 0;
   }
+  private against(i: number, time: number) { const s = this.ghost?.splits[i]; return s === undefined ? null : s - time; }
   tick(sticks: Sticks) {
     const d = this.drone;
     d.step(STEP, sticks, this.world);
@@ -30,6 +36,12 @@ export class FreeFlight {
       return;
     }
     if (Math.hypot(d.pos.x, d.pos.z) > this.map.size / 2 - 20) { this.reset(); this.emit({ t: 'far' }); return; }
-    for (const e of this.laps?.update(d) ?? []) this.emit(e.t === 'gate' ? { t: 'gate' } : e);
+    const l = this.laps; if (!l) return;
+    for (const e of l.update(d)) {
+      if (e.t === 'gate') this.emit({ t: 'gate', ahead: (this.ahead = this.against(e.gate - 1, e.time)) });
+      else if (e.t === 'lap') this.emit({ t: 'lap', time: e.time, ahead: (this.ahead = this.against(l.gates.length - 1, e.time)), ghost: this.record.finish(e.time, e.splits, d.spec.id) });
+      else { if (e.t === 'start') this.record.reset(); this.emit(e); }
+    }
+    if (l.start !== null) this.record.add(l.time(d.time), d);
   }
 }

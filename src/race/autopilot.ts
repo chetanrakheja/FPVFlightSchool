@@ -8,12 +8,13 @@ import type { MapDef } from '../sim/world';
 export class LapPilot {
   private readonly pilot = new DemoPilot();
   private readonly run: { drone: Drone; index: number; crashes: number; retries: number; gateIndex: number; step: Step };
-  constructor(map: MapDef, private readonly drone: Drone, readonly pace = 5) {
+  constructor(map: MapDef, private readonly drone: Drone, pace = 5) {
     const gates = map.circuit!, s = map.start;
     this.run = { drone, index: 0, crashes: 0, retries: 0, gateIndex: 0, step: { kind: 'hover', text: '', at: [s.at[0], Math.max(gates[0].at[1], s.at[1] + 1), s.at[2]], r: 1, tall: 1, hold: 1, pace: 2.5 } };
     this.gates = { kind: 'gates', text: '', gates: [...gates, gates[0]], pace };
   }
   private readonly gates: Extract<Step, { kind: 'gates' }>;
+  set pace(v: number) { this.gates.pace = v; }
   fly(gate: number): Sticks {
     const r = this.run, d = this.drone;
     if (!d.armed && !d.crashed) d.arm(0);

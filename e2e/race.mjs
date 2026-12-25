@@ -7,12 +7,13 @@ const SCREENS = { desktop: { viewport: { width: 1280, height: 720 } }, land: { v
 const tab = (p, name) => p.getByRole('button', { name, exact: true }).click();
 const course = async (p, name) => { await tab(p, 'Race'); await p.locator('.course', { hasText: name }).click(); };
 const fly = async (p, name) => { await course(p, name); await tab(p, 'Fly'); await p.waitForTimeout(150); };
-const skipTo = (p, test) => p.evaluate((t) => { const ok = new Function('s', `return ${t}`); for (let i = 0; i < 3000 && !ok(window.__fpv.state().race); i++) window.__fpv.skip(0.1); }, test);
+const skipTo = (p, test, pace) => p.evaluate(([t, pace]) => { const ok = new Function('s', `return ${t}`); for (let i = 0; i < 3000 && !ok(window.__fpv.state().race); i++) window.__fpv.skip(0.1, pace); }, [test, pace]);
 const S = {
   home: (p) => tab(p, 'Race'),
   course: (p) => course(p, 'Race track'),
   start: (p) => fly(p, 'Race track'),
   lap: async (p) => { await fly(p, 'Race track'); await skipTo(p, 's.gate === 3'); },
+  ghost: async (p) => { await fly(p, 'Race track'); await skipTo(p, 's.last > 0'); await skipTo(p, 's.gate === 3', 4.2); },
   free: (p) => tab(p, 'Free flight'),
 };
 for (const [name, go] of Object.entries(S)) for (const [size, opts] of Object.entries(SCREENS)) {
