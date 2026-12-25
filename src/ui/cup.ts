@@ -29,6 +29,8 @@ export class CupPages {
       h('p', {}, 'Four pilots. Last is out. Fly one lap in rounds 1 and 2. Win the two-lap final to take the cup.'),
       h('p', { class: 'small muted' }, 'Start your motors. Wait for GO. A crash takes you back to your last gate. The clock keeps running.')), coursePicture(c, 240, 180, 'plan side')),
       this.host.field('Course', `${c.gates.length} gates. All pilots fly the ${droneFor(cup).name}.`, select),
+      this.host.field('Mode', store.free.mode === 'angle' ? 'The drone levels itself. Easiest for your first cup.' : store.free.mode === 'horizon' ? 'Levels itself, but full stick flips.' : 'Acro: no levelling at all.',
+        h('div', { class: 'seg' }, ([['angle', 'Self-level'], ['horizon', 'Horizon'], ['acro', 'Acro']] as const).map(([v, name]) => h('button', { 'aria-pressed': String(store.free.mode === v), onclick: () => { store.free.mode = v; save(); this.open(c); } }, name)))),
       this.host.field('Level', best ? `Best on ${this.level}: ${place[best]}.` : 'Try Easy first.', h('div', { class: 'seg' }, LEVELS.map((v) => h('button', { 'aria-pressed': String(this.level === v), onclick: () => { this.level = v; this.open(c); } }, v)))),
       h('div', { class: 'row mt' }, h('button', { class: 'btn go', onclick: () => this.start(cup) }, 'Start cup'), h('button', { class: 'btn', onclick: () => this.host.home() }, 'Back')));
   }

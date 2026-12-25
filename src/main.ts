@@ -122,7 +122,7 @@ function startCourse(c: Course, o: { drone: string; mode: FlightMode }, back: ()
 }
 function startCup(c: Cup, rivals: Rival[]) {
   const back = () => { openMenu('race', false); race.cup.open(c.course); };
-  flyFree(courseMap(c.course), c.course, { drone: droneFor(c).id, mode: 'angle', time: 'day', wind: 0 },
+  flyFree(courseMap(c.course), c.course, { drone: droneFor(c).id, mode: store.free.mode, time: 'day', wind: 0 },
     () => race.cup.start(firstRound(c.course, c.level)), back, false, undefined, { c, rivals });
 }
 function flyFree(map: MapDef, course: Course | null, o: Pick<Free, 'drone' | 'mode' | 'time' | 'wind'>, again: () => void, back: () => void, tricks = false, mates?: Mates, round?: { c: Cup; rivals: Rival[] }) {
