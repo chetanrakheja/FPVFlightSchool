@@ -12,11 +12,17 @@ const S = {
   empty: async (p) => { await tab(p, 'Race'); await tab(p, 'Build a course'); await p.locator('.map', { hasText: 'School ground' }).click(); },
   paused: async (p) => { await tab(p, 'Free flight'); await tab(p, 'Fly'); await p.keyboard.press('Escape'); },
   guide: async (p) => { await S.paused(p); await tab(p, 'See the tricks'); },
+  job: (p) => tab(p, 'Jobs and games'),
+  jobdone: async (p) => { await S.job(p); await p.locator('.job-day button').click(); await tab(p, 'Start'); await p.evaluate(() => window.__fpv.skip(300)); await tab(p, 'All jobs and games'); },
   lessons: async (p) => p.locator('.log-card').scrollIntoViewIfNeeded(),
   log: async (p) => { await p.evaluate(() => localStorage.setItem('fpv-school-v1', JSON.stringify({ stars: { takeoff: 3, hover: 2, pickup: 3 }, laps: { race: 42 } }))); await p.reload(); await p.locator('.log-card').click(); },
   badge: async (p) => { await p.locator('.lesson', { hasText: 'Take off and land' }).click(); await tab(p, 'Start'); await p.evaluate(() => window.__fpv.skip(90)); },
   cup: async (p) => { await tab(p, 'Race'); await tab(p, 'Knock-out cup'); },
   ready: async (p) => { await S.cup(p); await tab(p, 'Start cup'); await p.locator('.wait').waitFor(); },
+  blocked: async (p) => {
+    await p.evaluate(() => localStorage.setItem('fpv-school-v1', JSON.stringify({ courses: [{ map: 'field', name: 'Blocked', gates: [-12, 62].map((z) => ({ at: [0, 2, z], heading: 0, w: 3, h: 3 })) }] })));
+    await p.reload(); await S.cup(p); await p.getByLabel('Cup course').selectOption({ label: 'My courses: Blocked' }); await tab(p, 'Start cup'); await p.getByText('Try another course').waitFor();
+  },
   count: async (p) => { await S.cup(p); await tab(p, 'Start cup'); await p.locator('.cup-count b').waitFor(); },
   racing: async (p) => { await S.count(p); await p.evaluate(() => { window.__fpv.drone.armed = true; for (let i = 0; i < 4400; i++) window.__fpv.fly(); }); },
   through: async (p) => { await S.count(p); await p.evaluate(() => window.__fpv.skip(180)); },
@@ -46,7 +52,8 @@ for (const [name, go] of Object.entries(S)) for (const [size, opts] of Object.en
   try {
     // Nothing is drawn until the moment we want: software rendering is slow.
     await p.addInitScript(() => { navigator.getGamepads = () => []; });
-    await p.goto(`${url}&norender`); await go(p); await p.waitForTimeout(120);
+    await p.goto(`${url}&norender`); await go(p); if (name !== 'ready') await p.waitForTimeout(120);
+    if (name === 'ready') await p.evaluate(() => { window.setTimeout = () => 0; });
     await p.evaluate(() => { window.requestAnimationFrame = () => 0; }); await p.waitForTimeout(40); await p.evaluate(() => window.__fpv.draw());
     await p.screenshot({ path: `${dir}${name}-${size}.jpg`, type: 'jpeg', quality: 80 }); console.log('saved', name, size);
   } catch (e) { console.log('FAILED', name, size, e.message.split('\n')[0]); }

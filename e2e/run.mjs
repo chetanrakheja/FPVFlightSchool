@@ -44,7 +44,8 @@ const jobs = async () => {
     const name = await p.locator('.lesson b').nth(i).textContent();
     await p.locator('.lesson').nth(i).click(); await p.getByRole('button', { name: 'Start', exact: true }).click(); await p.waitForTimeout(60);
     await p.evaluate(() => { for (let k = 0; k < 40 && !window.__fpv.state().runner.done; k++) { window.__fpv.skip(5); window.__fpv.draw(); } });
-    await p.locator('.card h2', { hasText: name }).waitFor(); assert.equal((await state(p)).runner.stars, 3, name);
+    await p.locator('.card h2', { hasText: name }).waitFor(); const { stars, time, par } = (await state(p)).runner; assert.equal(stars, 3, name);
+    if (process.env.MEASURE) console.log(name, time.toFixed(2), '/', par);
     await p.getByRole('button', { name: 'All jobs and games' }).click(); assert.equal(await p.locator('.lesson').nth(i).locator('i.on').count(), 3, name);
   }
 };
@@ -116,6 +117,23 @@ const tests = {
       assert.ok((await state(p)).paused); assert.equal(await p.evaluate(() => window.__fpv.drone.time), t);
       await p.getByText('Continue', { exact: true }).click(); await p.waitForFunction((t) => window.__fpv.drone.time > t, t); await openMenuFrom(p);
     }
+  },
+  async 'Job of the day: mark only a solo finish, once a day, and earn the badge'() {
+    const p = await page(); let last = '';
+    for (const day of ['24', '25', '26']) {
+      await p.clock.setFixedTime(new Date('2026-12-' + day + 'T12:00:00')); await button(p, 'Jobs and games');
+      const card = p.locator('.job-day'), title = await card.locator('b').textContent(); assert.notEqual(title, last); last = title;
+      await card.locator('button').click(); assert.equal(await p.locator('.scroll h2').textContent(), title);
+      if (day === '24') {
+        await button(p, 'Show me first'); await until(p, 's.done'); assert.equal((await saved(p)).jobDays?.length ?? 0, 0);
+        await p.getByRole('dialog').getByRole('button', { name: 'Fly it myself' }).click();
+      } else await button(p, 'Start');
+      await until(p, 's.done');
+      if (day === '26') await p.locator('.award', { hasText: 'On duty' }).waitFor();
+      await button(p, 'All jobs and games'); await card.getByText('✓ Done today').waitFor();
+      await card.locator('button').click(); await button(p, 'Start'); await until(p, 's.done'); await button(p, 'All jobs and games');
+    }
+    assert.deepEqual((await saved(p)).jobDays, ['2026-12-24', '2026-12-25', '2026-12-26']);
   },
   async 'Pilot log: badges on finish, old laps, all three links and delete progress'() {
     const p = await page();
@@ -371,7 +389,7 @@ const tests = {
     await q.getByRole('button', { name: 'Keep it' }).click(); await q.getByRole('button', { name: 'Change', exact: true }).waitFor(); assert.deepEqual((await saved(q)).courses[0].gates, made);
     await q.getByRole('button', { name: 'Back' }).click(); await q.getByLabel('Link to a course').fill('https://example.org/#course=AAAA'); await q.getByRole('button', { name: 'Open', exact: true }).click(); await q.getByText('No course in this link').waitFor(); await q.getByRole('button', { name: 'OK' }).click();
     const r = await page(); await r.goto('about:blank'); await r.goto(`${url}&norender#${link.split('#')[1]}`); await r.getByText('A course from a link').waitFor(); await r.getByRole('button', { name: 'Fly', exact: true }).click(); await race(r, 's.last > 0');
-    await p.evaluate(() => { localStorage.setItem('fpv-school-v1', JSON.stringify({ stars: { hover: 2 }, courses: [{ id: 'x', map: 'nowhere', gates: 5 }, null, 7], draft: { map: 'field', gates: 'no' } })); }); await p.reload(); await p.getByRole('button', { name: 'Race', exact: true }).click(); await p.getByRole('button', { name: 'Build a course' }).waitFor(); assert.equal(await p.locator('.course').count(), 2);
+    await p.evaluate(() => { localStorage.setItem('fpv-school-v1', JSON.stringify({ stars: { hover: 2 }, courses: [{ id: 'x', map: 'nowhere', gates: 5 }, null, 7], draft: { map: 'field', gates: 'no' } })); }); await p.reload(); await p.getByRole('button', { name: 'Race', exact: true }).click(); await p.getByRole('button', { name: 'Build a course' }).waitFor(); assert.deepEqual(await p.locator('.course b').allTextContents(), await p.evaluate(() => window.__fpv.tracks));
   },
   async 'Free flight: Fly is on the screen at once and names the map and the drone'() {
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 780 }, { width: 667, height: 375 }]) {
@@ -423,7 +441,18 @@ const tests = {
   async 'Every map opens in free flight'() {
     const p = await page();
     await p.getByRole('button', { name: 'Free flight', exact: true }).click();
-    for (const m of await p.locator('.map b').allTextContents()) { await p.getByRole('button', { name: 'Free flight', exact: true }).click(); await p.locator('.map', { has: p.locator('b', { hasText: new RegExp(`^${m}$`) }) }).click(); await p.getByRole('button', { name: 'Fly', exact: true }).click(); await p.waitForTimeout(60); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave' }).click(); }
+    const maps = await p.locator('.map b').allTextContents(); assert.ok(maps.length);
+    for (const quality of process.env.MEASURE ? ['High', 'Low'] : ['High']) {
+      if (quality === 'Low') { await button(p, 'Settings'); await button(p, quality); await button(p, 'Free flight'); }
+      for (const m of maps) {
+        await p.locator('.map').getByText(m, { exact: true }).click(); await button(p, 'Fly'); await p.waitForTimeout(60);
+        if (process.env.MEASURE) {
+          const { calls, triangles } = await p.evaluate(() => { window.__fpv.draw(); return window.__fpv.view.renderer.info.render; });
+          console.log(quality, m, calls, triangles);
+        }
+        await openMenuFrom(p);
+      }
+    }
   },
 };
 // Three at a time keeps a small laptop responsive.

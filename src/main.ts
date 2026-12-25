@@ -22,7 +22,7 @@ import type { Plan } from './friends/wire';
 import { CupFlight, droneFor, firstRound, type Cup, type Rival } from './race/cup';
 import { CupView } from './ui/cup';
 import { LapPilot } from './race/autopilot';
-import { builtIn, courseMap, suits, type Course } from './race/course';
+import { builtIn, builtIns, courseMap, suits, type Course } from './race/course';
 import { MARK } from './race/share';
 import { FreeFlight, type FreeEvent } from './race/free';
 import { dropGhosts, ghostAt, loadGhost } from './race/ghost';
@@ -42,6 +42,7 @@ import { FriendsPages } from './ui/friends';
 import { Mates } from './ui/mates';
 import { FlyBar } from './ui/flybar';
 import { Hud, sideBox, type HudState } from './ui/hud';
+import { dailyJob, jobDay } from './ui/job-day';
 import { deliveries, drops } from './progress/log';
 import { badgeNotice, logCard, logLink, logPage, restoreLog } from './ui/log';
 import { lapMessage } from './ui/medals';
@@ -52,7 +53,7 @@ import { rulesPage } from './ui/rules';
 type Tab = 'lessons' | 'jobs' | 'race' | 'free' | 'controller' | 'settings' | 'rules';
 type Session =
   | { kind: 'menu'; runner: LessonRunner; pilot: DemoPilot }
-  | { kind: 'lesson'; lesson: Lesson; runner: LessonRunner; demo: DemoPilot | null }
+  | { kind: 'lesson'; lesson: Lesson; day?: string; runner: LessonRunner; demo: DemoPilot | null }
   | { kind: 'free'; fly: FreeFlight; again: () => void; back: () => void; /** Set when flying with friends. */ mates?: Mates; cup?: CupView };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -105,7 +106,7 @@ function startLesson(lesson: Lesson, demo = false) {
   friends.busy(); endFriends();
   applySettings();
   const runner = new LessonRunner(lesson, drone, onLesson);
-  session = { kind: 'lesson', lesson, runner, demo: demo ? new DemoPilot() : null };
+  session = { kind: 'lesson', lesson, day: isJob(lesson) ? jobDay(lesson) : undefined, runner, demo: demo ? new DemoPilot() : null };
   view.setWorld(getMap(lesson.map), lesson.time ?? 'day', store.settings.quality);
   view.setLesson(lesson, lesson.map === 'race' ? getMap('race').circuit! : lessonGates(lesson));
   camera = lesson.view === 'los' ? 'los' : store.settings.view; beginFlight();
@@ -210,6 +211,7 @@ function finishLesson() {
   const { lesson, runner: r, demo } = session;
   paused = true;
   if (demo) return showModal(h('h2', {}, 'Your turn'), h('p', {}, 'That is one way to fly it. It does not need to look the same when you do it.'), h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => startLesson(lesson) }, 'Fly it myself'), h('button', { class: 'btn', onclick: () => startLesson(lesson, true) }, 'Show me again')));
+  if (session.day && !store.jobDays.includes(session.day)) store.jobDays.push(session.day);
   store.deliveries = deliveries(store) + drops(lesson);
   store.stars[lesson.id] = Math.max(store.stars[lesson.id] ?? 0, r.stars);
   store.best[lesson.id] = Math.min(store.best[lesson.id] ?? Infinity, r.time); save();
@@ -441,9 +443,9 @@ function modules(list: typeof MODULES) {
 }
 function jobsPage() {
   const next = nextOf(ACTIVITIES), done = ACTIVITIES.filter((l) => store.stars[l.id]).length, fresh = !LESSONS.some((l) => store.stars[l.id]) && !done;
-  shell(statusBar(),
+  shell(statusBar(), dailyJob(brief),
     h('section', { class: 'next' }, h('p', { class: 'muted' }, done ? `${done} of ${ACTIVITIES.length} done. Next:` : `${ACTIVITIES.length} real jobs and games. The drone levels itself in all of them. Start with:`),
-      h('h2', {}, next.title), h('p', {}, next.goal), h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => brief(next) }, 'Open'), logLink(openLog)),
+      h('h2', {}, next.title), h('p', {}, next.goal), h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => brief(next) }, 'Open next job'), logLink(openLog)),
       h('p', { class: 'more' }, 'The numbers are a good order, but nothing is locked. For quick fun, go to the games at the end.', fresh && ' If you have never flown, do ', fresh && h('button', { class: 'link', onclick: () => brief(LESSONS.find((l) => l.id === 'takeoff')!) }, 'Take off and land'), fresh && ' first.')),
     ...modules(ACTIVITY_MODULES));
 }
@@ -651,7 +653,7 @@ function skip(seconds: number, pace = 5) {
   const r = session.runner; if (helper.run !== r) { helper.run = r; helper.pilot = new DemoPilot(); }
   for (let i = 0; i < seconds / STEP && !r.done; i++) flyDemo(session.demo ?? helper.pilot, r);
 }
-if (params.has('test')) Object.assign(window, { __fpv: { jobs: ACTIVITIES.map((l) => l.title), drone, input, view, draw, skip, friends, fly: tick, builder: () => race.builder, state: () => ({ kind: session.kind, paused, tab, camera, race: session.kind === 'free' && session.fly.laps ? { id: session.fly.course!.id, map: session.fly.map.id, gate: session.fly.laps.gate, last: session.fly.laps.last, ahead: session.fly.ahead, cup: session.cup?.flight.time, passes: session.cup?.flight.passes ?? session.mates?.room.passes ?? null, ghost: session.fly.ghost?.time ?? null, seen: rival.root.visible, going: session.fly.laps.start !== null } : null, runner: session.kind === 'free' ? null : { index: session.runner.index, gate: session.runner.gateIndex, done: session.runner.done, crashes: session.runner.crashes, stars: session.runner.stars, step: session.runner.step.kind, hold: session.runner.hold, retries: session.runner.retries, coach: session.runner.coach, status: session.runner.job?.status ?? '' } }) } });
+if (params.has('test')) Object.assign(window, { __fpv: { tracks: builtIns().map((c) => c.name), jobs: ACTIVITIES.map((l) => l.title), drone, input, view, draw, skip, friends, fly: tick, builder: () => race.builder, state: () => ({ kind: session.kind, paused, tab, camera, race: session.kind === 'free' && session.fly.laps ? { id: session.fly.course!.id, map: session.fly.map.id, gate: session.fly.laps.gate, last: session.fly.laps.last, ahead: session.fly.ahead, cup: session.cup?.flight.time, passes: session.cup?.flight.passes ?? session.mates?.room.passes ?? null, ghost: session.fly.ghost?.time ?? null, seen: rival.root.visible, going: session.fly.laps.start !== null } : null, runner: session.kind === 'free' ? null : { time: session.runner.time, par: session.runner.lesson.par, index: session.runner.index, gate: session.runner.gateIndex, done: session.runner.done, crashes: session.runner.crashes, stars: session.runner.stars, step: session.runner.step.kind, hold: session.runner.hold, retries: session.runner.retries, coach: session.runner.coach, status: session.runner.job?.status ?? '' } }) } });
 
 // The browser tests never ask a public server. They can name one of their own.
 if (params.has('test')) friends.stun = params.has('stun') ? [`stun:${params.get('stun')}`] : [];

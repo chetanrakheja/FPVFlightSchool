@@ -310,3 +310,10 @@ details summary { cursor: pointer; font-weight: 600; padding: 8px 0; } .launch .
 .earned .pin::after, .log-card .pin::after { background: var(--yellow); }
 .award, .earned small { font-weight: 600; color: var(--green); }
 .flybar .award { background: var(--ink); color: #ffcf5a; margin: 0; border-radius: 6px; font-size: 14px; padding: 2px 8px; }
+
+.job-day { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 18px; padding: 12px 16px; background: var(--ink); color: var(--paper); border-radius: 8px; }
+.job-day b { display: block; font: 600 23px/1.15 var(--head); }
+.job-day strong { color: #8fe5ad; font-size: 14px; margin-right: 10px; }
+.job-day span, .job-day small { font-size: 14px; }
+.job-day button { border-color: var(--paper); }
+.job-day button:hover { color: var(--ink); }
