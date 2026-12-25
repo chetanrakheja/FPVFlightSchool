@@ -1,3 +1,4 @@
+import { medal } from './medals';
 import { MAP_IDS } from '../sim/maps';
 import { save, store } from '../store';
 import { cleanCourse, cleanGates, cleanName, type Course } from './course';
@@ -9,7 +10,7 @@ export interface LapResult { best: boolean; before?: number; /** The ghost to fl
 /** Best laps are kept for each course by its id. The race track still uses the name it always had. */
 export function recordLap(c: Course, time: number, lap: Ghost, rival: Ghost | null = loadGhost(c.id)): LapResult {
   fresh.add(c.id); const before = store.laps[c.id], best = !before || time < before;
-  if (best) { store.laps[c.id] = time; save(); }
+  if (best) { store.laps[c.id] = time; const m = medal(c, time); if (m) store.medals[c.id] = m; save(); }
   // A best lap from before ghosts existed has none, so the first lap flown now becomes the ghost.
   if (rival && rival.time <= time) return { best, before, ghost: rival };
   saveGhost(c.id, lap); return { best, before, ghost: lap };

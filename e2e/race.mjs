@@ -16,6 +16,8 @@ const S = {
   daily: async (p) => { await tab(p, 'Race'); await tab(p, 'Open course'); },
   dailyfly: async (p) => { await tab(p, 'Race'); await tab(p, 'Open course'); await tab(p, 'Fly'); await skipTo(p, 's.gate === 2'); },
   course: (p) => course(p, 'Race track'),
+  medal: async (p) => { await fly(p, 'Race track'); await skipTo(p, 's.last > 0'); },
+  earned: async (p) => { await S.medal(p); await p.keyboard.press('Escape'); await tab(p, 'Leave'); await p.locator('.targets').scrollIntoViewIfNeeded(); },
   start: (p) => fly(p, 'Race track'),
   lap: async (p) => { await fly(p, 'Race track'); await skipTo(p, 's.gate === 3'); },
   ghost: async (p) => { await fly(p, 'Race track'); await skipTo(p, 's.last > 0'); await skipTo(p, 's.gate === 3', 4.2); },

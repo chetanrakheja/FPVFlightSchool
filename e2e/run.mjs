@@ -227,10 +227,13 @@ const tests = {
   async 'Race: an old lap is kept, a better one replaces it, and each course has its own'() {
     const p = await page(); await p.evaluate(() => localStorage.setItem('fpv-school-v1', JSON.stringify({ laps: { race: 12.5 } }))); await p.reload();
     await p.getByRole('button', { name: 'Race', exact: true }).click(); await p.locator('.course', { hasText: 'Race track' }).getByText('Best lap: 12.50 s').waitFor();
+    await p.locator('.course .medal', { hasText: 'Gold' }).waitFor();
     await openCourse(p, 'Race track'); await p.getByText('Fly through gate 1 to start the clock').waitFor(); await race(p, 's.last > 0'); assert.equal((await saved(p)).laps.race, 12.5);
     await p.evaluate(() => { localStorage.setItem('fpv-school-v1', JSON.stringify({ laps: { race: 999 } })); }); await p.reload();
     await openCourse(p, 'Race track'); await race(p, 's.last > 0'); await p.locator('.osd-warn', { hasText: 'Best lap' }).waitFor(); const { laps } = await saved(p); assert.ok(laps.race > 10 && laps.race < 200, JSON.stringify(laps)); assert.equal(laps.house, undefined);
-    await openMenuFrom(p); await p.getByRole('heading', { name: 'Race track' }).waitFor(); await p.getByText('Your best lap:').waitFor();
+    await p.locator('.osd-warn', { hasText: 'Silver medal!' }).waitFor();
+    await openMenuFrom(p); assert.equal(await p.locator('.targets > *').count(), 3); await p.locator('.medals').getByText('Next: Gold').waitFor();
+    await p.getByRole('heading', { name: 'Race track' }).waitFor(); await p.getByText('Your best lap:').waitFor();
   },
   async 'Ghost: appears on the second lap, shows the gap, can be switched off and survives a reload'() {
     const p = await page(); await openCourse(p, 'Race track'); await race(p, 's.going && s.gate === 3'); assert.equal((await state(p)).race.seen, false);

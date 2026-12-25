@@ -40,6 +40,7 @@ import { FriendsPages } from './ui/friends';
 import { Mates } from './ui/mates';
 import { FlyBar } from './ui/flybar';
 import { Hud, sideBox, type HudState } from './ui/hud';
+import { lapMessage } from './ui/medals';
 import { RacePages } from './ui/race';
 import { tricksPage } from './ui/tricks';
 import { rulesPage } from './ui/rules';
@@ -148,7 +149,7 @@ function onFree(e: FreeEvent) {
   if (e.t === 'far') say('Out of radio range. Back to the start.', 4);
   if (e.t === 'miss') { sound.beep([330, 220], 0.12); say(e.back ? 'That was the red side. Turn round and use the green side.' : 'Missed that gate. Go round and enter from the green side.', 3); }
   if (e.t === 'gate' || e.t === 'start') { sound.beep([880]); buzz(15); }
-  if (e.t === 'lap') { const f = session.fly, { best, ghost } = recordLap(f.course!, e.time, e.ghost, f.ghost); f.ghost = ghost; if (best) sound.beep([660, 990, 1320], 0.1); const n = countDay(f.course!); say(`${best ? 'Best lap' : 'Lap'}: ${seconds(e.time)}${n ? `. ${n === 1 ? 'Course of the day done' : `${n} days in a row`}!` : ''}`, 4); }
+  if (e.t === 'lap') { const f = session.fly, { best, before, ghost } = recordLap(f.course!, e.time, e.ghost, f.ghost); f.ghost = ghost; if (best) sound.beep([660, 990, 1320], 0.1); const n = countDay(f.course!); say(lapMessage(f.course!, e.time, before, n), 5); }
 }
 
 function beginFlight() {
@@ -497,7 +498,7 @@ function settingsPage() {
     field('India height reminder', 'Warns above 120 m in free flight.', seg(s.rules, onOff, (v) => (s.rules = v))),
     field('Graphics', 'Choose Low on a slow computer.', seg(s.quality, [['high', 'High'], ['low', 'Low']], (v) => { s.quality = v; view.setWorld(getMap('field'), 'day', v); view.setLesson(null, lessonGates(LESSONS.find((l) => l.id === 'eight')!)); })),
     h('h3', {}, 'Progress'), h('p', { class: 'small muted' }, 'Stars, lap times and controller setups are saved in this browser only.'),
-    h('button', { class: 'btn', onclick: () => { if (confirm('Delete all stars, best times, ghosts, tricks, medals, cup results, pilot log and job days?')) { store.cup = {}; store.badges = []; store.jobDays = []; store.stars = {}; store.best = {}; store.laps = {}; store.streak = { last: '', run: 0, best: 0 }; store.tricks = { count: {}, best: 0, of: [] }; dropGhosts(); save(); renderMenu(); } } }, 'Delete my stars and times'));
+    h('button', { class: 'btn', onclick: () => { if (confirm('Delete all stars, best times, ghosts, tricks, medals, cup results, pilot log and job days?')) { store.medals = {}; store.cup = {}; store.badges = []; store.jobDays = []; store.stars = {}; store.best = {}; store.laps = {}; store.streak = { last: '', run: 0, best: 0 }; store.tricks = { count: {}, best: 0, of: [] }; dropGhosts(); save(); renderMenu(); } } }, 'Delete my stars and times'));
   ui.querySelector('.scroll')!.scrollTop = top;
 }
 

@@ -6,6 +6,7 @@ import { courseFrom, courseLink } from '../race/share';
 import { DRONES, type FlightMode } from '../sim/drone';
 import { getMap, MAP_IDS, type MapId } from '../sim/maps';
 import { save, store } from '../store';
+import { medalMark, medalTimes } from './medals';
 import { Builder } from './builder';
 import { passOn } from './copy';
 import { h } from './dom';
@@ -39,7 +40,7 @@ export class RacePages {
     this.host.shell(
       h('section', { class: 'next today' }, h('div', {}, h('p', { class: 'muted' }, `Today's course, ${dateWords(c)}`), h('h2', {}, c.name),
         h('p', {}, `${c.gates.length} gates, ${getMap(c.map).name}. A new course every day, the same for everybody.`),
-        h('p', {}, h('strong', {}, best ? `Your best today: ${seconds(best)}. ` : 'Not flown yet today. '), n > 0 && `${n} ${n === 1 ? 'day' : 'days'} in a row${best ? '' : '. Fly a lap to keep it going'}.`),
+        h('p', {}, medalMark(c, best), h('strong', {}, best ? `Your best today: ${seconds(best)}. ` : 'Not flown yet today. '), n > 0 && `${n} ${n === 1 ? 'day' : 'days'} in a row${best ? '' : '. Fly a lap to keep it going'}.`),
         h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => this.course(c) }, 'Open course'))), coursePicture(c, 240, 180, 'plan side')), this.host.friends(),
       h('section', { class: 'module' }, h('h3', {}, 'Race tracks'), h('p', { class: 'muted' }, 'Fly the gates in order, as fast as you can. Your best lap on every course is saved.'), h('div', { class: 'courses' }, builtIns().map((c) => this.card(c)))), this.mine());
   }
@@ -82,7 +83,7 @@ export class RacePages {
 
   private card(c: Course) {
     const best = bestLap(c);
-    return h('button', { class: 'course', onclick: () => this.course(c) }, coursePicture(c, 104, 78), h('span', {}, h('b', {}, c.name), h('span', { class: 'goal' }, `${c.gates.length} gates. ${getMap(c.map).name === c.name ? '' : `${getMap(c.map).name}. `}${best ? `Best lap: ${seconds(best)}` : 'No lap yet.'}`)));
+    return h('button', { class: 'course', onclick: () => this.course(c) }, coursePicture(c, 104, 78), h('span', {}, h('b', {}, c.name), medalMark(c, best), h('span', { class: 'goal' }, `${c.gates.length} gates. ${getMap(c.map).name === c.name ? '' : `${getMap(c.map).name}. `}${best ? `Best lap: ${seconds(best)}` : 'No lap yet.'}`)));
   }
 
   course(c: Course) {
@@ -92,6 +93,7 @@ export class RacePages {
       coursePicture(c, 560, 260, 'plan big'),
       h('p', {}, 'The clock starts when you fly through gate 1. Fly the gates in order. The next gate has a green side and a red side: go in from the green. Go through gate 1 again to finish the lap.'),
       h('p', {}, best ? h('strong', {}, `Your best lap: ${seconds(best)}`) : 'No lap yet. The first time, just try to get round.'),
+      medalTimes(c, best),
       isDaily(c.id) && h('p', { class: 'small muted' }, 'Everybody gets this course today, but your times stay on this device. To race a friend, compare your times yourselves. Tomorrow there is a new one.'),
       h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => this.host.fly(c, { drone, mode }, again) }, 'Fly'), sent && h('button', { class: 'btn', onclick: () => { if (saveCourse(c)) again(); else this.host.modal(h('h2', {}, 'No room'), h('p', {}, `You have ${MOST} courses. Delete one first.`), h('button', { class: 'btn go', onclick: () => this.host.close() }, 'OK')); } }, 'Keep it'),
         mine && h('button', { class: 'btn', onclick: () => { const d = draft(); if (!d || d.saved === c.id || confirm('You have a course that is not saved. Throw it away and change this one?')) this.build(d?.saved === c.id ? d : { map: c.map, name: c.name, gates: structuredClone(c.gates), saved: c.id }); } }, 'Change'),
