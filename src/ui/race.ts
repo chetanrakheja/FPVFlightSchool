@@ -90,7 +90,7 @@ export class RacePages {
     const pick = <T extends string>(now: T, list: [T, string][], set: (v: T) => void) => h('div', { class: 'seg' }, list.map(([v, t]) => h('button', { 'aria-pressed': String(v === now), onclick: () => { set(v); save(); again(); } }, t)));
     this.host.shell(h('p', { class: 'muted' }, `${isDaily(c.id) ? `Today's course, ${dateWords(c)}` : sent ? 'A course from a link' : mine ? 'My course' : 'Course'}, ${getMap(c.map).name}, ${c.gates.length} gates`), h('h2', {}, c.name),
       coursePicture(c, 560, 260, 'plan big'),
-      h('p', {}, 'The clock starts when you fly through gate 1. Fly the gates in order. The next gate is orange. Go through gate 1 again to finish the lap.'),
+      h('p', {}, 'The clock starts when you fly through gate 1. Fly the gates in order. The next gate has a green side and a red side: go in from the green. Go through gate 1 again to finish the lap.'),
       h('p', {}, best ? h('strong', {}, `Your best lap: ${seconds(best)}`) : 'No lap yet. The first time, just try to get round.'),
       isDaily(c.id) && h('p', { class: 'small muted' }, 'Everybody gets this course today, but your times stay on this device. To race a friend, compare your times yourselves. Tomorrow there is a new one.'),
       h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => this.host.fly(c, { drone, mode }, again) }, 'Fly'), sent && h('button', { class: 'btn', onclick: () => { if (saveCourse(c)) again(); else this.host.modal(h('h2', {}, 'No room'), h('p', {}, `You have ${MOST} courses. Delete one first.`), h('button', { class: 'btn go', onclick: () => this.host.close() }, 'OK')); } }, 'Keep it'),

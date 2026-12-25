@@ -14,15 +14,16 @@ export class GateWatch {
   private last = 0;
   private primed = false;
   reset() { this.primed = false; }
-  /** 'pass' through the opening, 'miss' when crossing its plane close by but outside. */
-  update(g: Gate, d: Drone): 'pass' | 'miss' | null {
+  /** 'pass' through the opening, 'miss' when crossing its plane close by but outside, 'back' through the opening from the wrong side. */
+  update(g: Gate, d: Drone): 'pass' | 'miss' | 'back' | null {
     const f = headingVec(g.heading);
     const dx = d.pos.x - g.at[0], dy = d.pos.y - g.at[1], dz = d.pos.z - g.at[2];
     const along = dx * f.x + dz * f.z, side = Math.abs(dx * f.z - dz * f.x);
-    const crossed = this.primed && this.last < 0 && along >= 0;
+    const crossed = this.primed && this.last < 0 && along >= 0, back = this.primed && this.last >= 0 && along < 0;
     this.last = along; this.primed = true;
-    if (!crossed) return null;
-    if (side < g.w / 2 && Math.abs(dy) < g.h / 2) return 'pass';
+    if (!crossed && !back) return null;
+    if (side < g.w / 2 && Math.abs(dy) < g.h / 2) return back ? 'back' : 'pass';
+    if (back) return null;
     return side < g.w * 2 && Math.abs(dy) < g.h * 2.5 ? 'miss' : null;
   }
 }
@@ -269,7 +270,8 @@ export class LessonRunner {
           : Math.abs(turn) > 50 && far > 3 ? `The next one is to the ${turn > 0 ? 'right' : 'left'}: ${turn > 0 ? '{y+}' : '{y-}'} to turn.`
           : dy > g.h * 0.8 ? 'You are high. {T-} a little.' : dy < -g.h * 0.8 ? 'You are low. {T+} a little.' : this.job === null && this.lesson.steps.some((x) => x.kind === 'inspect') ? this.through(g) : '';
         const r = this.gateWatch.update(g, d);
-        if (r === 'miss') { this.say('Missed it. Turn round and try that one again.'); this.emit('missed'); }
+        if (r === 'back') { this.say('That was the red side. Turn round and come back through the green side.'); this.emit('missed'); }
+        if (r === 'miss') { this.say('Missed it. Go round and enter from the green side.'); this.emit('missed'); }
         if (r === 'pass') {
           this.gateIndex++; this.gateWatch.reset(); this.emit('gate');
           if (this.gateIndex >= s.gates.length) this.next();

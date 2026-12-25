@@ -338,6 +338,12 @@ const tests = {
     await openMenuFrom(p); await p.getByRole('button', { name: 'Settings', exact: true }).click(); await p.locator('.field', { hasText: 'Flight guides' }).getByRole('button', { name: 'Off' }).click();
     await p.getByRole('button', { name: 'Free flight', exact: true }).click(); await p.locator('.launch .btn').click(); await p.getByRole('button', { name: 'Behind', exact: true }).click(); assert.equal((await look()).ring, false);
   },
+  async 'Gates: green in front, red behind, and the wrong side is explained'() {
+    const p = await page(); await openCourse(p, 'Race track');
+    const fly = (from, to) => p.evaluate(async ([from, to]) => { const f = window.__fpv, d = f.drone; d.armed = true; for (const [x, z] of [[25, from], [0, from], [0, to]]) { d.onGround = false; d.crashed = false; d.pos.set(x, 1.6, z); d.vel.set(0, 0, 0); f.fly(); } }, [from, to]);
+    await fly(-15, -13); await p.locator('.osd-warn', { hasText: 'red side' }).waitFor(); assert.equal((await state(p)).race.gate, 0);
+    await fly(-13, -15); assert.equal((await state(p)).race.gate, 1);
+  },
   async 'Every map opens in free flight'() {
     const p = await page();
     for (const m of ['School ground', 'Race track', 'Unfinished building', 'Mountain valley', 'Farm', 'Village', 'Power station', 'Warehouse', 'House and garden', 'Earthquake zone', 'Fairground']) { await p.getByRole('button', { name: 'Free flight', exact: true }).click(); await p.locator('.map', { has: p.locator('b', { hasText: new RegExp(`^${m}$`) }) }).click(); await p.getByRole('button', { name: 'Fly', exact: true }).click(); await p.waitForTimeout(60); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave' }).click(); }

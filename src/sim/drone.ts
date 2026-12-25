@@ -124,6 +124,13 @@ export class Drone {
   }
   disarm() { this.armed = false; }
 
+  /** The wind at this moment, with its gusts. */
+  windNow(out: Vector3) {
+    const t = this.time, g = this.gust; out.copy(this.wind);
+    if (g > 0) { out.x += g * (Math.sin(t * 0.9) + 0.6 * Math.sin(t * 2.3 + 1)); out.z += g * (Math.sin(t * 0.7 + 2) + 0.6 * Math.sin(t * 1.9)); }
+    return out;
+  }
+
   /** Compass heading in degrees, 0..360. */
   get heading() {
     // When pitched far over, the nose alone is a bad compass; blend in the top of the drone.

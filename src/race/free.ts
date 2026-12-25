@@ -6,7 +6,7 @@ import { LapTimer } from './lap';
 import { TrickCounter, type TrickEvent } from './tricks';
 
 export type FreeEvent = TrickEvent
-  | { t: 'crash' } | { t: 'far' } | { t: 'start' } | { t: 'miss' }
+  | { t: 'crash' } | { t: 'far' } | { t: 'start' } | { t: 'miss'; back: boolean }
   /** `ahead` is in seconds against the ghost: more than zero is faster. Null without a ghost. */
   | { t: 'gate'; ahead: number | null }
   | { t: 'lap'; time: number; ahead: number | null; ghost: Ghost };

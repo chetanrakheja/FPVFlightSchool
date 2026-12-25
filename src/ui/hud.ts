@@ -1,4 +1,4 @@
-import { MathUtils } from 'three';
+import { MathUtils, Vector3 } from 'three';
 import type { StickHint } from '../lessons/types';
 import type { Drone, Sticks } from '../sim/drone';
 import type { Rect } from '../sim/sites';
@@ -79,6 +79,7 @@ export class Hud {
       c.font = '500 13px Barlow, sans-serif'; c.textAlign = 'center';
       words.forEach((w, i) => { const x = W / 2 + (i ? 1 : -1) * (size / 2 + 7); c.lineWidth = 3; c.strokeStyle = 'rgba(12,20,17,.7)'; c.strokeText(w, x, H - 12); c.fillStyle = PAPER; c.fillText(w, x, H - 12); });
     }
+    { const tall = s.touch && H > W; this.breeze(d, W - (s.touch ? 58 : 76), tall ? H * 0.31 + 36 : s.touch ? 140 : 172, s.touch ? 30 : 38); }
     if (s.gauge) {
       const tall = s.touch && H > W;
       if (s.touch) this.attitude(d, tall ? W / 2 : W / 2 - 92, tall ? H - 236 : H - 116, tall ? 28 : 32); else this.attitude(d, W / 2 - size * 1.5 - 34, H - size / 2 - 30, size / 2);
@@ -102,6 +103,18 @@ export class Hud {
     }
     c.restore();
   }
+
+  /** Which way the wind pushes, with the nose of the drone at the top. */
+  private breeze(d: Drone, x: number, y: number, R: number) {
+    const w = d.windNow(this.wind), speed = Math.hypot(w.x, w.z); if (Math.hypot(d.wind.x, d.wind.z) < 0.3) return;
+    const c = this.c, f = rad(d.heading), right = w.x * Math.cos(f) + w.z * Math.sin(f), ahead = w.x * Math.sin(f) - w.z * Math.cos(f), a = Math.atan2(right, ahead), long = R * (0.55 + Math.min(1, speed / 9) * 0.35);
+    c.fillStyle = INK; c.beginPath(); c.arc(x, y, R, 0, 7); c.fill();
+    c.fillStyle = 'rgba(255,250,240,.55)'; c.beginPath(); c.moveTo(x, y - R + 3); c.lineTo(x + 5, y - R + 12); c.lineTo(x - 5, y - R + 12); c.closePath(); c.fill();
+    c.save(); c.translate(x, y); c.rotate(a); c.strokeStyle = c.fillStyle = '#8fd3ff'; c.lineWidth = R * 0.13; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(0, long * 0.8); c.lineTo(0, -long * 0.35); c.stroke(); c.beginPath(); c.moveTo(0, -long); c.lineTo(R * 0.3, -long * 0.3); c.lineTo(-R * 0.3, -long * 0.3); c.closePath(); c.fill(); c.restore();
+    c.font = '600 13px Barlow, sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(12,20,17,.8)'; const t = `wind ${(speed * 3.6).toFixed(0)} km/h`; c.strokeText(t, x, y + R + 16); c.fillStyle = PAPER; c.fillText(t, x, y + R + 16);
+  }
+  private readonly wind = new Vector3();
 
   /** Tilt, seen from behind: the horizon stays still and the drone moves, just as in the picture. Below the line means nose down. */
   private attitude(d: Drone, x: number, y: number, R: number) {
@@ -167,6 +180,7 @@ export class Hud {
     c.font = '600 13px "B612 Mono", monospace'; c.textAlign = 'center';
     const text = (s: string, x: number, y: number) => { c.lineWidth = 4; c.strokeStyle = 'rgba(12,20,17,.7)'; c.strokeText(s, x, y); c.fillStyle = PAPER; c.fillText(s, x, y); };
     if (t.front && !hidden && t.x > m && t.x < W - m && t.y > m && t.y < H - m) { if (t.label) text(t.label, t.x, t.y - 34); else if (t.dist > 5 && !t.quiet) text(`${t.dist.toFixed(0)} m`, t.x, t.y); return; }
+    if (t.dist < 1 && !t.label) return;
     // Off screen: an arrow on an ellipse round the centre, pointing the shortest way there.
     const a = Math.atan2(-t.dy, t.dx), rx = Math.min(W / 2 - m, H * 0.62), ry = H / 2 - m - 20, x = W / 2 + Math.cos(a) * rx, y = Math.max(x > l && x < right ? low + 34 : 0, Math.min(floor, H / 2 + Math.sin(a) * ry));
     c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = t.color ?? ORANGE; c.strokeStyle = 'rgba(12,20,17,.7)'; c.lineWidth = 3; c.beginPath(); c.moveTo(20, 0); c.lineTo(-10, -14); c.lineTo(-4, 0); c.lineTo(-10, 14); c.closePath(); c.stroke(); c.fill(); c.restore();

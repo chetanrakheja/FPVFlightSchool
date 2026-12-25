@@ -133,7 +133,7 @@ function onFriends(e: FreeEvent, m: Mates) {
   if (e.t === 'gate' || e.t === 'lap' || (e.t === 'start' && !before)) r.pass();
   if (e.t === 'crash') { sound.crash(); buzz(120); if (r.plan.mode === 'race') say('Crash. Back to your last gate.', 2.5); }
   if (e.t === 'far') say('Out of radio range. Taking you back.', 4);
-  if (e.t === 'miss') { sound.beep([330, 220], 0.12); say('Missed that gate. Turn round and fly through it.', 2.5); }
+  if (e.t === 'miss') { sound.beep([330, 220], 0.12); say(e.back ? 'That was the red side. Turn round and use the green side.' : 'Missed that gate. Go round and enter from the green side.', 3); }
   if (r.passes === before) return;
   sound.beep([880]); buzz(15);
   if (m.done) { sound.beep([660, 880, 1320], 0.12); const at = places(r.people).findIndex((p) => p.id === r.me) + 1; say(r.host && at ? `Finished! Place ${at}.` : 'Finished!', 4); } else if (e.t === 'lap') say(`Lap: ${seconds(e.time)}`, 3);
@@ -146,7 +146,7 @@ function onFree(e: FreeEvent) {
   if (e.t === 'bank') { const best = recordTricks(e.tricks, e.score); flyBar?.result(`${e.score} points${best ? '. Best score!' : ''}`, clock); if (best && e.tricks.length > 1) sound.beep([660, 990, 1320], 0.1); }
   if (e.t === 'lost') flyBar?.result('Score lost', clock);
   if (e.t === 'far') say('Out of radio range. Back to the start.', 4);
-  if (e.t === 'miss') { sound.beep([330, 220], 0.12); say('Missed that gate. Turn round and fly through it.', 2.5); }
+  if (e.t === 'miss') { sound.beep([330, 220], 0.12); say(e.back ? 'That was the red side. Turn round and use the green side.' : 'Missed that gate. Go round and enter from the green side.', 3); }
   if (e.t === 'gate' || e.t === 'start') { sound.beep([880]); buzz(15); }
   if (e.t === 'lap') { const f = session.fly, { best, ghost } = recordLap(f.course!, e.time, e.ghost, f.ghost); f.ghost = ghost; if (best) sound.beep([660, 990, 1320], 0.1); const n = countDay(f.course!); say(`${best ? 'Best lap' : 'Lap'}: ${seconds(e.time)}${n ? `. ${n === 1 ? 'Course of the day done' : `${n} days in a row`}!` : ''}`, 4); }
 }
@@ -473,7 +473,7 @@ function settingsPage() {
     field('Field of view', 'Wider feels faster.', range('fov', 70, 115, 5, (v) => `${v}°`)),
     field('Sound', '', range('volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`)),
     field('Ghost lap', 'In a race, your best lap flies with you as a see-through drone.', seg(s.ghost, onOff, (v) => (s.ghost = v))),
-    field('Flight guides', 'In the Behind view: a ring that stays level, an arrow at the nose, and a line to the ground. In Behind and Ground: a tilt gauge.', seg(s.guides, onOff, (v) => (s.guides = v))),
+    field('Flight guides', 'In the Behind view: a ring that stays level, an arrow at the nose, and a line to the ground. In Behind and Ground: a tilt gauge. In wind: streaks in the air.', seg(s.guides, onOff, (v) => (s.guides = v))),
     field('Tips and stick hints', '', seg(s.hints, onOff, (v) => (s.hints = v))),
     field('Battery runs down', 'In free flight.', seg(s.battery, onOff, (v) => (s.battery = v))),
     field('India height reminder', 'Warns above 120 m in free flight.', seg(s.rules, onOff, (v) => (s.rules = v))),

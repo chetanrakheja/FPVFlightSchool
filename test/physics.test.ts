@@ -71,7 +71,7 @@ describe('arming and crashing', () => {
 describe('gates and maps', () => {
   const g: Gate = { at: [0, 2, -10], heading: 0, w: 3, h: 3 };
   const cross = (x: number, y: number, from: number, to: number) => { const gw = new GateWatch(), d = new Drone(); d.pos.set(x, y, from); gw.update(g, d); d.pos.z = to; return gw.update(g, d); };
-  it('counts only the right opening and direction', () => { expect(cross(0, 2, -9, -11)).toBe('pass'); expect(cross(0, 2, -11, -9)).toBeNull(); expect(cross(2.2, 2, -9, -11)).toBe('miss'); expect(cross(0, 5, -9, -11)).toBe('miss'); });
+  it('counts only the right opening and direction', () => { expect(cross(0, 2, -9, -11)).toBe('pass'); expect(cross(0, 2, -11, -9)).toBe('back'); expect(cross(2.2, 2, -11, -9)).toBeNull(); expect(cross(2.2, 2, -9, -11)).toBe('miss'); expect(cross(0, 5, -9, -11)).toBe('miss'); });
   it.each(MAP_IDS)('%s: nothing solid at the start or inside a gate', (id) => {
     const m = getMap(id), w = new World(m); let n = 0;
     w.collide(new Vector3(0, m.heightAt(0, 0) + 0.3, 0), 0.3, () => n++);

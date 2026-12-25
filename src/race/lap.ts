@@ -2,7 +2,7 @@ import { GateWatch } from '../lessons/runner';
 import type { Drone } from '../sim/drone';
 import type { Gate } from '../sim/world';
 
-export type LapEvent = { t: 'start' } | { t: 'gate'; gate: number; time: number } | { t: 'lap'; time: number; splits: number[] } | { t: 'miss' };
+export type LapEvent = { t: 'start' } | { t: 'gate'; gate: number; time: number } | { t: 'lap'; time: number; splits: number[] } | { t: 'miss'; /** Through the opening, but from the wrong side. */ back: boolean };
 
 /** Counts gates in order and times laps from the first gate back to the first gate. */
 export class LapTimer {
@@ -17,7 +17,7 @@ export class LapTimer {
   time(now: number) { return this.start === null ? 0 : now - this.start; }
   update(d: Drone): LapEvent[] {
     const r = this.watch.update(this.gates[this.gate], d);
-    if (r === 'miss') return [{ t: 'miss' }];
+    if (r === 'miss' || r === 'back') return [{ t: 'miss', back: r === 'back' }];
     if (r !== 'pass') return [];
     this.watch.reset();
     const at = this.gate, time = this.time(d.time), out: LapEvent[] = [];

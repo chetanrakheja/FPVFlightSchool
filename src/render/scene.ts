@@ -54,7 +54,9 @@ export class View {
   private readonly sky: Mesh<SphereGeometry, ShaderMaterial>;
   private world = new Group();
   private lesson = new Group();
-  private gates: { group: Group; mats: (MeshBasicMaterial | MeshStandardMaterial)[] }[] = [];
+  private gates: { group: Group; mats: (MeshBasicMaterial | MeshStandardMaterial)[]; sides: Group }[] = [];
+  /** Streaks that blow past when there is wind. */
+  private readonly streaks = new InstancedMesh(new BoxGeometry(0.014, 0.014, 1), new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, depthWrite: false }), 70); private readonly specks: Vector3[] = [];
   private readonly target = new Group();
   private readonly hoverBox: Group;
   private readonly pad: Mesh;
@@ -119,7 +121,7 @@ export class View {
     this.arrow = new Group();
     const cone = new Mesh(new ConeGeometry(0.5, 1.1, 4).rotateX(Math.PI), new MeshBasicMaterial({ color: ORANGE }));
     this.arrow.add(cone); this.target.add(this.arrow);
-    this.lamp = this.buildDrone(); this.buildGuides();
+    this.lamp = this.buildDrone(); this.buildGuides(); this.scene.add(this.streaks);
     this.resize();
   }
 
@@ -344,7 +346,38 @@ export class View {
     const tip = new Mesh(new ConeGeometry(0.22, 0.6, 4).rotateX(-Math.PI / 2), frame); const scale = g.ghost ? bar / 0.16 : 1;
     tip.scale.setScalar(scale); tip.position.set(0, H / 2 + (g.ghost ? 0.35 * scale : 0.85), 0); group.add(tip);
     group.position.set(...g.at); group.rotation.y = -rad(g.heading);
-    this.lesson.add(group); this.gates.push({ group, mats });
+    const sides = this.gateSides(g, bar); group.add(sides);
+    this.lesson.add(group); this.gates.push({ group, mats, sides });
+  }
+
+  /** Two faces, each seen only from its own side: green with an arrow where the drone goes in, red with a cross at the back. */
+  private gateSides(g: Gate, bar: number) {
+    const both = new Group(), W = g.w, H = g.h, edge = g.ghost ? bar : 0.2, size = Math.min(W, H);
+    for (const good of [true, false]) {
+      const face = new Group(), color = good ? '#19b45c' : '#e0261b', full = new MeshBasicMaterial({ color }), film = new MeshBasicMaterial({ color, transparent: true, opacity: good ? 0.1 : 0.22, depthWrite: false });
+      const put = (w: number, h: number, x: number, y: number, m = full, turn = 0, z = 0) => { const o = new Mesh(new PlaneGeometry(w, h), m); o.position.set(x, y, z); o.rotation.z = turn; face.add(o); };
+      const top = g.ghost ? H / 2 : H / 2 + 0.4, tall = g.ghost ? edge : 0.5;
+      put(W + 2 * edge, tall, 0, top); for (const s of [-1, 1]) put(edge, H + edge, s * (W / 2 + edge / 2), 0); if (g.ghost) put(W + 2 * edge, edge, 0, -H / 2);
+      put(W, H, 0, 0, film, 0, -0.02);
+      // Shapes as well as colours, for people who cannot tell red from green.
+      if (good) { const m = new MeshBasicMaterial({ color, transparent: true, opacity: 0.55, depthWrite: false }); for (const s of [-1, 1]) for (const k of [-1, 1]) put(size * 0.17, size * 0.035, s * W * 0.36, k * size * 0.055, m, s * k * 0.75); }
+      else for (const s of [-1, 1]) put(size * 0.95, size * 0.09, 0, 0, full, (s * Math.PI) / 4);
+      face.position.z = (good ? 1 : -1) * (bar / 2 + 0.03); if (!good) face.rotation.y = Math.PI;
+      both.add(face);
+    }
+    both.visible = false; return both;
+  }
+
+  private blow(d: Drone, dt: number) {
+    const cam = this.camera.position, now = d.windNow(this.v), speed = Math.hypot(now.x, now.z), n = 70, R = 9; this.streaks.visible = this.guides && speed > 0.6 && !d.crashed;
+    if (!this.streaks.visible) return;
+    if (!this.specks.length) { const r = seeded(5); for (let i = 0; i < n; i++) this.specks.push(new Vector3((r() * 2 - 1) * R, (r() * 2 - 1) * R * 0.6, (r() * 2 - 1) * R)); this.streaks.frustumCulled = false; }
+    const m = new Matrix4(), turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(now.x, now.z)), size = new Vector3(1, 1, 1), wrap = (v: number, c: number, r: number) => c + ((((v - c + r) % (2 * r)) + 2 * r) % (2 * r)) - r;
+    this.specks.forEach((p, i) => {
+      p.x = wrap(p.x + now.x * 1.6 * dt, cam.x, R); p.y = wrap(p.y, cam.y, R * 0.6); p.z = wrap(p.z + now.z * 1.6 * dt, cam.z, R);
+      size.z = speed * (0.12 + 0.06 * (i % 4)); this.streaks.setMatrixAt(i, m.compose(p, turn, size));
+    });
+    this.streaks.instanceMatrix.needsUpdate = true;
   }
 
   private addZone(z: Zone) {
@@ -359,10 +392,10 @@ export class View {
   showStep(step: Step | null, first: number, active: number, groundAt: (x: number, z: number) => number) {
     const n = step?.kind === 'gates' ? step.gates.length : 0;
     this.gates.forEach((g, i) => {
-      const k = i - first, on = k >= 0 && k < n, solid = g.group.children.length === 4;
+      const k = i - first, on = k >= 0 && k < n, solid = g.group.children.length === 5;
       g.group.visible = solid || (on && k >= active && k < active + 4);
-      const color = on && k === active ? ORANGE : on && k < active ? GREEN : WHITE;
-      for (const m of g.mats) { m.color.set(color); (m as MeshBasicMaterial).opacity = k === active ? 1 : k === active + 1 ? 0.75 : 0.35; }
+      g.sides.visible = on && k === active;
+      for (const m of g.mats) { m.color.set(WHITE); (m as MeshBasicMaterial).opacity = k === active ? 1 : k === active + 1 ? 0.75 : 0.35; }
     });
     if (step === this.shown) return;
     this.shown = step;
@@ -450,6 +483,7 @@ export class View {
       cam.up.set(0, 1, 0); cam.lookAt(this.v.copy(d.pos).setY(d.pos.y + (d.load ? -0.45 : 0.1 * far))); f = 66;
     }
     if (Math.abs(cam.fov - f) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); }
+    this.blow(d, dt);
     this.sky.position.copy(cam.position);
     this.sun.target.position.copy(d.pos); this.sun.position.copy(d.pos).addScaledVector(this.sky.material.uniforms.dir.value, 120);
   }
