@@ -2,7 +2,7 @@
 
 # FPV Flight School
 
-**Fly now: https://chetanrakheja.github.io/FPVFlightSchool/**
+**Fly now: https://fpv.chetanrakheja.com/**
 
 A browser simulator that teaches FPV drone flying, from the first take-off to racing. It has 30 lessons, and 21 jobs and games: deliveries on a line, mapping, crop spraying, inspection, search, filming, balloons and coins. It works with RadioMaster and other EdgeTX/OpenTX radios, other USB joysticks, game controllers, a keyboard, or touch.
 
