@@ -14,6 +14,8 @@ const S = {
   start: (p) => fly(p, 'Race track'),
   lap: async (p) => { await fly(p, 'Race track'); await skipTo(p, 's.gate === 3'); },
   ghost: async (p) => { await fly(p, 'Race track'); await skipTo(p, 's.last > 0'); await skipTo(p, 's.gate === 3', 4.2); },
+  tricks: async (p) => { await tab(p, 'Free flight'); await tab(p, 'Tricks'); },
+  combo: async (p) => { await tab(p, 'Free flight'); await tab(p, 'Tricks'); await tab(p, 'Fly in Horizon mode'); await p.evaluate(() => { const { drone: d, input, fly } = window.__fpv; d.armed = true; d.onGround = false; d.pos.y = 45; const hold = (s, n) => { for (let i = 0; i < n; i++) { Object.assign(input.sticks, { roll: 0, pitch: 0, yaw: 0, throttle: 0.42 }, s); fly(); } }; hold({}, 100); for (const o of [{ roll: 1 }, { pitch: -1 }]) { hold({ ...o, throttle: 0.05 }, 450); hold({}, 200); } }); await p.waitForTimeout(60); },
   free: (p) => tab(p, 'Free flight'),
 };
 for (const [name, go] of Object.entries(S)) for (const [size, opts] of Object.entries(SCREENS)) {

@@ -89,12 +89,18 @@ ol.how { padding-left: 1.3em; margin: 8px 0; max-width: 62ch; } ol.how li { marg
 .courses { display: grid; }
 .course { display: grid; grid-template-columns: 104px 1fr; gap: 14px; align-items: center; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: 10px 6px; }
 .course:hover { background: var(--paper-2); } .course b { font-weight: 600; font-size: 17px; overflow-wrap: anywhere; } .course .goal { display: block; color: var(--muted); font-size: 15px; line-height: 1.35; }
+
+.tricks { margin-top: 8px; } .trick { display: grid; grid-template-columns: 1fr auto; gap: 1px 14px; border-top: 1px solid var(--line); padding: 10px 6px; }
+.trick b { font-weight: 600; font-size: 17px; } .trick em { font-style: normal; font-size: 13.5px; font-weight: 600; margin-left: 10px; padding: 2px 8px; border-radius: 4px; background: var(--orange); color: #fff; white-space: nowrap; }
+.trick .pts, .trick .n { text-align: right; font-size: 14.5px; color: var(--muted); white-space: nowrap; } .trick .how { color: var(--muted); font-size: 15px; line-height: 1.4; } .trick.done .n { color: var(--green); font-weight: 600; } .trick .link { padding: 0; }
 .plan { position: static; width: 104px; height: 78px; border-radius: 6px; } .plan.big { width: min(560px, 100%); height: auto; aspect-ratio: 560 / 300; margin: 4px 0 14px; }
 
 /* ---- in flight ---- */
-.flybar { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); display: grid; justify-items: center; gap: 4px; max-width: calc(100% - 270px); text-align: center; color: #fffaf0; pointer-events: none; }
+.flybar { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); display: grid; justify-items: center; gap: 4px; width: max-content; max-width: calc(100% - 270px); text-align: center; color: #fffaf0; pointer-events: none; }
 .flybar .lap { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 14px; align-items: baseline; background: rgba(12, 20, 17, .62); border-radius: 6px; padding: 5px 14px; font: 400 14px var(--mono); } .flybar .lap b { font-size: 18px; }
 .flybar .gap { color: #6fe0a0; } .flybar .gap.late { color: #ffb48f; } .flybar .lap :empty { display: none; }
+.flybar .combo { display: none; background: rgba(12, 20, 17, .62); border-radius: 6px; padding: 5px 14px 7px; } .flybar .combo.on { display: grid; gap: 0 12px; grid-template-columns: auto auto; justify-content: center; align-items: baseline; }
+.flybar .combo b { font: 600 24px/1.15 var(--head); } .flybar .combo span { font: 700 16px var(--mono); color: #ffcf5a; } .flybar .combo .left { grid-column: 1 / -1; height: 4px; } .flybar .combo .left i { display: block; height: 100%; border-radius: 2px; background: #ffcf5a; }
 .flybar .how { font-weight: 600; font-size: 15.5px; text-shadow: 0 0 4px #0c1411, 0 1px 3px #0c1411; } .flybar .how:empty { display: none; }
 .osd { position: absolute; font: 400 13px var(--mono); color: #fffaf0; text-shadow: 0 0 4px #0c1411, 0 1px 3px #0c1411; }
 .osd.bl2 b { font-size: 16px; } .osd b { display: block; font-size: 21px; font-weight: 700; } .osd span { opacity: .85; }

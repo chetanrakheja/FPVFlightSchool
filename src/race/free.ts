@@ -3,8 +3,9 @@ import { World, type MapDef } from '../sim/world';
 import type { Course } from './course';
 import { Recorder, type Ghost } from './ghost';
 import { LapTimer } from './lap';
+import { TrickCounter, type TrickEvent } from './tricks';
 
-export type FreeEvent =
+export type FreeEvent = TrickEvent
   | { t: 'crash' } | { t: 'far' } | { t: 'start' } | { t: 'miss' }
   /** `ahead` is in seconds against the ghost: more than zero is faster. Null without a ghost. */
   | { t: 'gate'; ahead: number | null }
@@ -19,11 +20,13 @@ export class FreeFlight {
   private readonly record = new Recorder();
   private crashAt = 0;
 
-  constructor(readonly map: MapDef, readonly course: Course | null, readonly drone: Drone, private readonly emit: (e: FreeEvent) => void = () => {}) {
+  /** `tricks` counts tricks. Races leave it out to keep the screen simple. */
+  constructor(readonly map: MapDef, readonly course: Course | null, readonly drone: Drone, private readonly emit: (e: FreeEvent) => void = () => {}, readonly tricks: TrickCounter | null = null) {
     this.world = new World(map); this.laps = course && new LapTimer(course.gates);
     this.reset();
   }
   reset() {
+    for (const e of this.tricks?.reset() ?? []) this.emit(e);
     this.drone.charge = 1; this.drone.spawn({ at: this.map.start.at, heading: this.map.start.heading }, this.world);
     this.laps?.reset(); this.record.reset(); this.ahead = null; this.crashAt = 0;
   }
@@ -31,6 +34,7 @@ export class FreeFlight {
   tick(sticks: Sticks) {
     const d = this.drone;
     d.step(STEP, sticks, this.world);
+    for (const e of this.tricks?.update(STEP, d) ?? []) this.emit(e);
     if (d.crashed) {
       if (!this.crashAt) { this.crashAt = d.time; this.emit({ t: 'crash' }); } else if (d.time - this.crashAt > 1.8) this.reset();
       return;

@@ -15,7 +15,10 @@ export interface Settings {
 export interface Free { map: string; drone: string; mode: 'angle' | 'horizon' | 'acro'; time: 'day' | 'dusk' | 'night'; wind: number;
   /** The drone to go back to after a map that suggested another one. */
   before?: string }
+/** How often each trick was done, and the best score with the tricks in it. */
+export interface Tricks { count: Record<string, number>; best: number; of: string[] }
 interface Saved {
+  tricks: Tricks;
   settings: Settings; free: Free;
   stars: Record<string, number>; best: Record<string, number>; laps: Record<string, number>;
   devices: Record<string, DeviceMap>;
@@ -25,12 +28,12 @@ const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)'
 const defaults: Saved = {
   settings: { rates: 'gentle', tilt: 20, fov: 95, volume: 0.5, stickMode: 2, ghost: true, hints: true, rules: true, battery: true, quality: phone ? 'low' : 'high', view: 'fpv' },
   free: { map: 'field', drone: 'trainer', mode: 'angle', time: 'day', wind: 0 },
-  stars: {}, best: {}, laps: {}, devices: {},
+  stars: {}, best: {}, laps: {}, devices: {}, tricks: { count: {}, best: 0, of: [] },
 };
 function load(): Saved {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    return { ...defaults, ...s, settings: { ...defaults.settings, ...s.settings }, free: { ...defaults.free, ...s.free } };
+    return { ...defaults, ...s, settings: { ...defaults.settings, ...s.settings }, free: { ...defaults.free, ...s.free }, tricks: { ...defaults.tricks, ...s.tricks } };
   } catch { return structuredClone(defaults); }
 }
 export const store = load();

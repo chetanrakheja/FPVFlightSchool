@@ -54,6 +54,11 @@ const openCourse = async (p, name) => { await p.getByRole('button', { name: 'Rac
 const saved = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('fpv-school-v1') ?? '{}'));
 /** The demo pilot flies laps of the course until a condition is true. */
 const race = (p, test, pace = 5) => p.evaluate(([t, pace]) => { const ok = new Function('s', `return ${t}`); for (let i = 0; i < 1500; i++) { if (ok(window.__fpv.state().race)) return; window.__fpv.skip(0.2, pace); } throw new Error(`never: ${t}`); }, [test, pace]);
+/** One full turn on one stick, high above the ground, then hands off. */
+const stunt = (p, stick) => p.evaluate((o) => {
+  const { drone: d, input, fly } = window.__fpv, axis = o.roll ? 'z' : 'x', hold = (s) => { Object.assign(input.sticks, { roll: 0, pitch: 0, yaw: 0, throttle: 0.42 }, s); fly(); };
+  d.armed = true; d.onGround = false; d.pos.y = 60; d.vel.set(0, 0, 0); for (let i = 0; i < 100; i++) hold({}); let n = 0; while (n < 335) { hold({ ...o, throttle: 0.05 }); n += Math.abs(d.omega[axis]) * 57.3 / 500; } for (let i = 0; i < 150; i++) hold({});
+}, stick);
 const fits = async (viewport) => {
       const p = await page({ viewport, hasTouch: true, isMobile: true }), size = `${viewport.width}x${viewport.height}`;
       for (const t of ['Race', 'Free flight', 'Jobs and games', 'Controller', 'Settings', 'India rules', 'Lessons']) { await p.getByRole('button', { name: t, exact: true }).click(); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('.scroll').scrollWidth <= innerWidth), `${t} ${size}`); }
@@ -209,6 +214,14 @@ const tests = {
   async 'Ghost: a full browser never costs a best time'() {
     const p = await page(); await p.evaluate(() => { let s = 'x'.repeat(1 << 20), n = 0; while (s.length > 200) { try { localStorage.setItem(`fill${n++}`, s); } catch { s = s.slice(0, s.length >> 1); } } });
     await openCourse(p, 'Race track'); await race(p, 's.last > 0'); await p.locator('.osd-warn', { hasText: 'Best lap' }).waitFor(); await p.evaluate(() => localStorage.removeItem('fill0')); await race(p, 's.gate === 5'); assert.ok((await state(p)).race.ghost > 0);
+  },
+  async 'Tricks: a roll is named, counted and scored, a crash loses the score, and the list shows what is next'() {
+    const p = await page(); await p.getByRole('button', { name: 'Free flight', exact: true }).click(); await p.getByRole('button', { name: 'Tricks', exact: true }).click(); await p.locator('.trick.try', { hasText: 'Spin' }).waitFor(); assert.equal(await p.locator('.trick').count(), 13);
+    await p.getByRole('button', { name: 'Fly in Horizon mode' }).click(); await stunt(p, { roll: 1 }); await p.locator('.flybar .combo.on', { hasText: 'Roll' }).getByText('100 points').waitFor(); await p.locator('.combo.on', { hasText: 'Best score!' }).waitFor();
+    let t = (await saved(p)).tricks; assert.deepEqual([t.count, t.best, t.of], [{ roll: 1 }, 100, ['roll']]);
+    await stunt(p, { pitch: -1 }); await p.evaluate(() => { const d = window.__fpv.drone; d.pos.y = 0.4; d.vel.y = -12; }); await p.locator('.combo.on', { hasText: 'Score lost' }).waitFor(); t = (await saved(p)).tricks; assert.deepEqual([t.count, t.best], [{ roll: 1, flipb: 1 }, 100]);
+    await openMenuFrom(p); await p.getByText('Best trick score: 100').waitFor(); await p.getByRole('button', { name: 'Tricks', exact: true }).click(); await p.locator('.trick.done', { hasText: 'Back flip' }).getByText('Done 1 time').waitFor();
+    await p.getByRole('button', { name: 'Lesson: The roll' }).first().click(); await p.getByRole('heading', { name: 'The roll' }).waitFor();
   },
   async 'A map can suggest a drone, and the pilot can change it'() {
     const p = await page(), map = (n) => p.locator('.map', { has: p.locator('b', { hasText: new RegExp(`^${n}$`) }) }).click(), on = () => p.locator('.field', { hasText: 'Drone' }).locator('button[aria-pressed=true]').textContent();
