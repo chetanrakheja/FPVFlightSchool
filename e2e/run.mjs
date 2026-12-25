@@ -85,6 +85,7 @@ const fits = async (viewport) => {
         await p.locator('.touchbar').getByRole('button', { name: 'Menu' }).tap(); await p.getByRole('button', { name: 'Leave' }).tap();
       }
       await openCourse(p, 'Race track'); await p.waitForTimeout(120); assert.deepEqual(await overlaps(p), [], `race ${size}`);
+      await race(p, 's.last > 0'); await p.locator('.award').waitFor(); assert.deepEqual(await overlaps(p), [], `medal ${size}`);
       await openMenuFrom(p); await enterCup(p); assert.deepEqual(await overlaps(p), [], `countdown ${size}`);
       await button(p, 'Start motors'); await race(p, 's.passes >= 2'); await p.waitForTimeout(80);
       assert.deepEqual(await overlaps(p), [], `cup ${size}`);
@@ -261,6 +262,20 @@ const tests = {
     await openLesson(p, 'Fly out and stop'); assert.equal((await state(p)).camera, 'chase'); await p.keyboard.press('c'); await p.keyboard.press('c'); assert.equal((await state(p)).camera, 'fpv');
     await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave' }).click(); await openLesson(p, 'Point the nose'); assert.equal((await state(p)).camera, 'los');
   },
+  async 'Cup: course choices, blocked gates and radio arming'() {
+    const p = await page({}, RADIO);
+    await p.evaluate(() => localStorage.setItem('fpv-school-v1', JSON.stringify({
+      courses: [{ map: 'field', name: 'Blocked', gates: [-12, 62].map((z) => ({ at: [0, 2, z], heading: 0, w: 3, h: 3 })) }],
+    }))); await p.reload(); await button(p, 'Race'); await button(p, 'Knock-out cup');
+    const pick = p.getByLabel('Cup course'), options = await pick.locator('option').allTextContents();
+    assert.ok(options.some((t) => t.startsWith('Today: ')));
+    for (const name of await p.evaluate(() => window.__fpv.tracks)) assert.ok(options.includes(name));
+    await pick.selectOption({ label: 'My courses: Blocked' }); await button(p, 'Start cup'); await p.getByText('Try another course').waitFor(); await button(p, 'Back');
+    await pick.selectOption({ label: 'Race track' }); await button(p, 'Hard'); await button(p, 'Start cup');
+    await p.locator('.cup-count', { hasText: 'arm switch' }).waitFor();
+    await p.evaluate(() => { window.pad.axes[4] = 1; }); await p.getByText('Get ready. Wait for GO.').waitFor();
+    assert.equal(await p.evaluate(() => window.__fpv.input.sticks.throttle), 0);
+  },
   async 'Cup: fly a whole Easy cup, pause the clock and keep the win after a loss'() {
     const p = await page(); await enterCup(p); await p.keyboard.press('Space');
     await p.getByText('Get ready. Wait for GO.').waitFor(); await p.keyboard.press('Escape');
@@ -270,8 +285,8 @@ const tests = {
       await p.evaluate(() => window.__fpv.skip(180, 5));
       assert.equal(await p.locator('.cup-places li').count(), n);
       assert.equal(await p.locator('.cup-places .you b').textContent(), '1st');
-      const passes = (await state(p)).race.passes;
-      assert.equal(passes, (n === 2 ? 2 : 1) * 10 + 1);
+      const { passes, gates } = (await state(p)).race;
+      assert.equal(passes, (n === 2 ? 2 : 1) * gates + 1);
       await p.keyboard.press('Escape'); assert.ok((await state(p)).paused);
       if (n > 2) await button(p, 'Next round');
     }

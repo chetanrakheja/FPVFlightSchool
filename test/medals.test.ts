@@ -14,6 +14,7 @@ function lap(c: Course, pace: number) {
 
 it.each(builtIns())('calm, steady and quick laps on $name', (c) => {
   const times = (c.drone === 'whoop' ? [1.6, 2, 3] : [3, 5, 8]).map((v) => lap(c, v));
+  if (process.env.MEASURE) console.log(c.name, times, targets(c));
   expect(times.map((t) => medal(c, t))).toEqual(['Bronze', 'Silver', 'Gold']);
   const t = targets(c);
   expect(medal(c, t.Gold)).toBe('Gold'); expect(medal(c, t.Silver)).toBe('Silver');
@@ -28,5 +29,6 @@ it('quick clean laps can win gold on most daily courses', () => {
     if (medal(c, lap(c, 8)) === 'Gold') gold++;
     if (medal(c, lap(c, 5.5)) === 'Silver') silver++;
   }
+  if (process.env.MEASURE) console.log({ gold, silver });
   expect(gold).toBeGreaterThanOrEqual(24); expect(silver).toBeGreaterThanOrEqual(27);
 }, 60000);
