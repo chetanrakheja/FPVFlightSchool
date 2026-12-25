@@ -9,7 +9,9 @@ export interface Settings {
   /** The camera last chosen in flight. */
   view: 'fpv' | 'chase' | 'los';
 }
-export interface Free { map: string; drone: string; mode: 'angle' | 'horizon' | 'acro'; time: 'day' | 'dusk' | 'night'; wind: number }
+export interface Free { map: string; drone: string; mode: 'angle' | 'horizon' | 'acro'; time: 'day' | 'dusk' | 'night'; wind: number;
+  /** The drone to go back to after a map that suggested another one. */
+  before?: string }
 interface Saved {
   settings: Settings; free: Free;
   stars: Record<string, number>; best: Record<string, number>; laps: Record<string, number>;

@@ -1,0 +1,29 @@
+// Pictures of the Race tab, courses, ghost, tricks and builder on three screens, in .screenshots/race. Pass names to take only some.
+import { mkdirSync } from 'node:fs';
+import { open } from './lib.mjs';
+const only = process.argv.slice(2), dir = new URL('../.screenshots/race/', import.meta.url).pathname; mkdirSync(dir, { recursive: true });
+const { url, browser, close } = await open();
+const SCREENS = { desktop: { viewport: { width: 1280, height: 720 } }, land: { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true }, port: { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true } };
+const tab = (p, name) => p.getByRole('button', { name, exact: true }).click();
+const course = async (p, name) => { await tab(p, 'Race'); await p.locator('.course', { hasText: name }).click(); };
+const fly = async (p, name) => { await course(p, name); await tab(p, 'Fly'); await p.waitForTimeout(150); };
+const skipTo = (p, test) => p.evaluate((t) => { const ok = new Function('s', `return ${t}`); for (let i = 0; i < 3000 && !ok(window.__fpv.state().race); i++) window.__fpv.skip(0.1); }, test);
+const S = {
+  home: (p) => tab(p, 'Race'),
+  course: (p) => course(p, 'Race track'),
+  start: (p) => fly(p, 'Race track'),
+  lap: async (p) => { await fly(p, 'Race track'); await skipTo(p, 's.gate === 3'); },
+  free: (p) => tab(p, 'Free flight'),
+};
+for (const [name, go] of Object.entries(S)) for (const [size, opts] of Object.entries(SCREENS)) {
+  if (only.length && !only.includes(name) && !only.includes(`${name}-${size}`)) continue;
+  const ctx = await browser.newContext(opts), p = await ctx.newPage(); p.setDefaultTimeout(10000);
+  try {
+    // Nothing is drawn until the moment we want: software rendering is slow.
+    await p.goto(`${url}&norender`); await go(p); await p.waitForTimeout(120);
+    await p.evaluate(() => { window.requestAnimationFrame = () => 0; }); await p.waitForTimeout(40); await p.evaluate(() => window.__fpv.draw());
+    await p.screenshot({ path: `${dir}${name}-${size}.jpg`, type: 'jpeg', quality: 80 }); console.log('saved', name, size);
+  } catch (e) { console.log('FAILED', name, size, e.message.split('\n')[0]); }
+  await ctx.close();
+}
+await close();

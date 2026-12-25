@@ -43,21 +43,28 @@ const jobs = async (from, to) => {
     await p.getByRole('button', { name: 'All jobs and games' }).click(); assert.equal(await p.locator('.lesson').nth(i).locator('i.on').count(), 3, name);
   }
 };
+/** Nothing on the flight screen may leave the screen or cover anything else. */
+const overlaps = (p) => p.evaluate(() => {
+  const seen = [...document.querySelectorAll('.task, .stick, .touchbar button, .osd, .demo-tag, .flybar > *')].filter((e) => e.getClientRects().length && e.getBoundingClientRect().width && getComputedStyle(e).display !== 'none');
+  const box = seen.map((e) => [e.className || e.textContent, e.getBoundingClientRect()]), out = [];
+  box.forEach(([n, a], i) => { if (a.left < -1 || a.top < -1 || a.right > innerWidth + 1 || a.bottom > innerHeight + 1) out.push(`${n} off screen`); box.slice(i + 1).forEach(([m, b]) => { if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) out.push(`${n} over ${m}`); }); });
+  return out;
+});
+const openCourse = async (p, name) => { await p.getByRole('button', { name: 'Race', exact: true }).click(); await p.locator('.course', { has: p.locator('b', { hasText: name }) }).click(); await p.getByRole('button', { name: 'Fly', exact: true }).click(); };
+const saved = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('fpv-school-v1') ?? '{}'));
+/** The demo pilot flies laps of the course until a condition is true. */
+const race = (p, test) => p.evaluate((t) => { const ok = new Function('s', `return ${t}`); for (let i = 0; i < 1500; i++) { if (ok(window.__fpv.state().race)) return; window.__fpv.skip(0.2); } throw new Error(`never: ${t}`); }, test);
 const fits = async (viewport) => {
       const p = await page({ viewport, hasTouch: true, isMobile: true }), size = `${viewport.width}x${viewport.height}`;
-      for (const t of ['Free flight', 'Jobs and games', 'Controller', 'Settings', 'India rules', 'Lessons']) { await p.getByRole('button', { name: t, exact: true }).click(); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('.scroll').scrollWidth <= innerWidth), `${t} ${size}`); }
+      for (const t of ['Race', 'Free flight', 'Jobs and games', 'Controller', 'Settings', 'India rules', 'Lessons']) { await p.getByRole('button', { name: t, exact: true }).click(); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('.scroll').scrollWidth <= innerWidth), `${t} ${size}`); }
       for (const [name, go] of [['What each stick does', openLesson], ['Point the nose', openLesson], ['Emergencies', openLesson], ['Map a village', openJob], ['Inspect line insulators', openJob], ['Parcel onto the school roof', openJob], ['Search the earthquake zone', openJob]]) {
         if (go === openLesson) await p.getByRole('button', { name: 'Lessons', exact: true }).click();
         await go(p, name); await p.waitForTimeout(120);
-        const bad = await p.evaluate(() => {
-          const seen = [...document.querySelectorAll('.task, .stick, .touchbar button, .osd, .demo-tag')].filter((e) => e.offsetParent !== null || getComputedStyle(e).position === 'fixed').filter((e) => e.getClientRects().length && getComputedStyle(e).display !== 'none');
-          const box = seen.map((e) => [e.className || e.textContent, e.getBoundingClientRect()]), out = [];
-          box.forEach(([n, a], i) => { if (a.left < -1 || a.top < -1 || a.right > innerWidth + 1 || a.bottom > innerHeight + 1) out.push(`${n} off screen`); box.slice(i + 1).forEach(([m, b]) => { if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) out.push(`${n} over ${m}`); }); });
-          return out;
-        });
+        const bad = await overlaps(p);
         assert.deepEqual(bad, [], `${name} ${size}`);
         await p.locator('.touchbar').getByRole('button', { name: 'Menu' }).tap(); await p.getByRole('button', { name: 'Leave' }).tap();
       }
+      await openCourse(p, 'Race track'); await p.waitForTimeout(120); assert.deepEqual(await overlaps(p), [], `race ${size}`);
 };
 // Longest first, so that the parallel workers finish together.
 const tests = {
@@ -185,9 +192,22 @@ const tests = {
     await openLesson(p, 'Fly out and stop'); assert.equal((await state(p)).camera, 'chase'); await p.keyboard.press('c'); await p.keyboard.press('c'); assert.equal((await state(p)).camera, 'fpv');
     await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave' }).click(); await openLesson(p, 'Point the nose'); assert.equal((await state(p)).camera, 'los');
   },
+  async 'Race: an old lap is kept, a better one replaces it, and each course has its own'() {
+    const p = await page(); await p.evaluate(() => localStorage.setItem('fpv-school-v1', JSON.stringify({ laps: { race: 12.5 } }))); await p.reload();
+    await p.getByRole('button', { name: 'Race', exact: true }).click(); await p.locator('.course', { hasText: 'Race track' }).getByText('Best lap: 12.50 s').waitFor();
+    await openCourse(p, 'Race track'); await p.getByText('Fly through gate 1 to start the clock').waitFor(); await race(p, 's.last > 0'); assert.equal((await saved(p)).laps.race, 12.5);
+    await p.evaluate(() => { localStorage.setItem('fpv-school-v1', JSON.stringify({ laps: { race: 999 } })); }); await p.reload();
+    await openCourse(p, 'Race track'); await race(p, 's.last > 0'); await p.locator('.osd-warn', { hasText: 'Best lap' }).waitFor(); const { laps } = await saved(p); assert.ok(laps.race > 10 && laps.race < 200, JSON.stringify(laps)); assert.equal(laps.house, undefined);
+    await openMenuFrom(p); await p.getByRole('heading', { name: 'Race track' }).waitFor(); await p.getByText('Your best lap').waitFor();
+  },
+  async 'A map can suggest a drone, and the pilot can change it'() {
+    const p = await page(), map = (n) => p.locator('.map', { has: p.locator('b', { hasText: new RegExp(`^${n}$`) }) }).click(), on = () => p.locator('.field', { hasText: 'Drone' }).locator('button[aria-pressed=true]').textContent();
+    await p.getByRole('button', { name: 'Free flight', exact: true }).click(); assert.equal(await on(), '5-inch trainer'); await map('House and garden'); assert.equal(await on(), 'Tiny whoop'); await p.getByText('tiny whoop suits this place').waitFor();
+    await map('Farm'); assert.equal(await on(), '5-inch trainer'); await map('House and garden'); await p.getByRole('button', { name: '5-inch racer' }).click(); assert.equal(await on(), '5-inch racer'); await map('Farm'); assert.equal(await on(), '5-inch racer');
+  },
   async 'Every map opens in free flight'() {
     const p = await page();
-    for (const m of ['School ground', 'Race track', 'Unfinished building', 'Mountain valley', 'Farm', 'Village', 'Power station', 'Warehouse', 'Earthquake zone', 'Fairground']) { await p.getByRole('button', { name: 'Free flight', exact: true }).click(); await p.locator('.map', { has: p.locator('b', { hasText: new RegExp(`^${m}$`) }) }).click(); await p.getByRole('button', { name: 'Fly', exact: true }).click(); await p.waitForTimeout(60); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave' }).click(); }
+    for (const m of ['School ground', 'Race track', 'Unfinished building', 'Mountain valley', 'Farm', 'Village', 'Power station', 'Warehouse', 'House and garden', 'Earthquake zone', 'Fairground']) { await p.getByRole('button', { name: 'Free flight', exact: true }).click(); await p.locator('.map', { has: p.locator('b', { hasText: new RegExp(`^${m}$`) }) }).click(); await p.getByRole('button', { name: 'Fly', exact: true }).click(); await p.waitForTimeout(60); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave' }).click(); }
   },
 };
 // Three at a time keeps a small laptop responsive.
