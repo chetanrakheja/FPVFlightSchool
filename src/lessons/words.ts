@@ -1,3 +1,5 @@
+import { done, lang, t as tr } from '../lang';
+
 /** What the pilot is holding. Lesson text uses tokens like {y+} so it can name the real stick, key or button. */
 export interface Hands { source: 'controller' | 'keyboard' | 'touch'; radio: boolean; mode: 1 | 2; armSwitch: boolean; releaseSwitch?: boolean; /** What tilts the camera of a camera drone. */ tilt?: 'dial' | 'pair' | 'step' }
 
@@ -40,9 +42,20 @@ function phrase(token: string, h: Hands): string {
   return `push the ${left ? 'left' : 'right'} stick ${dir}`;
 }
 
+/** The same control word in another language. {t+~} is a gentle push and {t+.} a small one, see lang/book.ts. */
+function phraseIn(token: string, how: string, h: Hands) {
+  const w = phrase(token[0].toLowerCase() + token.slice(1), h); if (!how) return tr(w);
+  return tr(how === '.' ? `${w} a little` : h.source === 'keyboard' ? `${w.replace(/^hold/, 'tap')} a few times` : `${w} gently`);
+}
+
 /** Replace {t+} {y-} {arm} ... with words for these hands. A capital first letter, {T+}, starts a sentence. */
-export const speak = (text: string, h: Hands) => text.replace(/\{([a-zA-Z]+[+-]?)\}( slowly| gently)?/g, (_, t: string, how = '') => {
+export function speak(text: string, h: Hands) {
+  const other = lang() === 'en' ? text : tr(text);
+  // A line without a translation is spoken in English as a whole. One that is only a control word is the same in both.
+  if (other !== text || lang() !== 'en' && !/[A-Za-z]/.test(text.replace(/\{[^}]*\}/g, ''))) return done(other.replace(/\{([a-zA-Z]+[+-]?)([~.]?)\}/g, (_, t: string, how: string) => phraseIn(t, how, h)));
+  return text.replace(/\{([a-zA-Z]+[+-]?)\}( slowly| gently)?/g, (_, t: string, how = '') => {
   // A key is down or up. Several short taps are the gentle way.
   const w = phrase(t[0].toLowerCase() + t.slice(1), h), s = how && h.source === 'keyboard' ? `${w.replace(/^hold/, 'tap')} a few times` : w + how;
   return t[0] === t[0].toUpperCase() ? s[0].toUpperCase() + s.slice(1) : s;
 });
+}
