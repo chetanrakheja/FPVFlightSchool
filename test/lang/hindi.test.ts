@@ -3,6 +3,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Book } from '../../src/lang/book';
 import hi from '../../src/lang/hi';
 import { lang, missing, setLang, t } from '../../src/lang';
+import { CONTRACTS, terms } from '../../src/career/contracts';
+import { begin, finish, LEVELS } from '../../src/career/rules';
 import { canChoose } from '../../src/lessons/acro';
 import { ACTIVITIES, ACTIVITY_MODULES } from '../../src/lessons/activities';
 import { LESSONS, MODULES } from '../../src/lessons/curriculum';
@@ -63,6 +65,17 @@ describe('what the game says while it runs', () => {
     for (const id of MAP_IDS) { t(getMap(id).name); t(getMap(id).blurb); } for (const d of Object.values(DRONES)) { t(d.name); t(d.note); } for (const k of TRICKS) t(k.name);
     for (const d of FIRST_WORDS) t(d); expect(missing()).toEqual([]);
   });
+  it('the career: every customer, what they ask for, and every receipt', () => {
+    const bad: string[] = [], hear = (line: string) => { const to = t(line); if (!clean(to)) bad.push(`${line} => ${to}`); };
+    for (const c of CONTRACTS) {
+      const s = begin(3), ask = terms(c); [c.who, c.why, `${c.who}: `, `Fly for: ${c.who}`, `Your customer: ${c.who}. Take your time.`, `Your customer wants: ${ask.join('. ')}.`, `${c.who}: “Not what we agreed.” `].forEach((l) => l !== 'Your customer wants: .' && hear(l));
+      const r = finish(s, c, { time: 500, crashes: 1, restarts: 0 }); [...ask, ...r.missed.map((m) => `${m} `), ...r.rows.map(([a]) => a)].forEach(hear);
+    }
+    for (const l of LEVELS) hear(l.name);
+    for (const id of ['trainer', 'racer', 'tiny whoop', 'camera drone', 'heavy lifter', 'big battery']) for (const l of ['You need the #', 'You need the #.', 'Repair the # first.', 'You bought the #.', 'Buy the #', 'The # needs a repair.', 'Better customers will also ask for: #, racer.']) hear(l.replace('#', id));
+    for (const l of ['−Rs 40', 'Buy for Rs 14,000', 'Rs 6,200, reputation 50', 'It costs Rs 14,000, and you have Rs 6,200. Choose another contract for now.']) hear(l);
+    expect(bad).toEqual([]); expect(t('−Rs 40')).toBe('−Rs 40'); expect(t('Your customer wants: Under 90 seconds. No crash or restart.')).toBe('आपके ग्राहक की शर्तें: 90 सेकंड से कम। कोई क्रैश या दोबारा शुरुआत नहीं।');
+  });
   // A pilot who is thrown to random places hears nearly every coaching line there is.
   it('coaching from everywhere, in self-level and acro', () => {
     const lines = new Map<string, string>(), r = seeded(7);
@@ -98,7 +111,7 @@ describe('how a line is found', () => {
 describe('the rules never see a translation', () => {
   it('only the places that show text ask for one', () => {
     const files = ['lessons', 'sim', 'race', 'progress', 'friends', 'modes', 'input'].flatMap((d) => (readdirSync(`src/${d}`, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts')).map((f) => `${d}/${f}`));
-    expect(files.filter((f) => /from '[./]*\/lang'/.test(readFileSync(`src/${f}`, 'utf8')))).toEqual(['lessons/words.ts', 'modes/draw.ts']);
+    expect(files.filter((f) => /from '[./]*\/lang'/.test(readFileSync(`src/${f}`, 'utf8')))).toEqual(['lessons/words.ts', 'modes/career-page.ts', 'modes/draw.ts']);
   });
   it('and going back to English gives the English line', async () => {
     const h: Hands = { source: 'keyboard', radio: false, mode: 2, armSwitch: false };

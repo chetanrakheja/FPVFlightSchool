@@ -1,4 +1,5 @@
 import build from './build';
+import career from './career';
 import coach from './coach';
 import control from './control';
 import controller from './controller';
@@ -15,4 +16,4 @@ import rules from './rules';
 const [first, second] = ['Morning Happy Royal Sunny Purple Lucky Silver Golden Green Red Blue Early Bright Jolly Clever Brave', 'Mango Kite Peacock Monsoon Tiger Lotus Rickshaw Cricket Banyan River Falcon Lantern Coconut Chilli Elephant Comet'].map((l) => l.split(' ') as (keyof typeof race)[]);
 const days = Object.fromEntries(first.flatMap((a) => second.map((b) => [`${a} ${b}`, `${race[a]} ${race[b]}`])));
 
-export default { ...days, ...lessons, ...control, ...coach, ...jobs, ...menu, ...modes, ...race, ...friends, ...build, ...controller, ...rules };
+export default { ...days, ...lessons, ...control, ...coach, ...jobs, ...menu, ...modes, ...race, ...friends, ...build, ...controller, ...rules, ...career };

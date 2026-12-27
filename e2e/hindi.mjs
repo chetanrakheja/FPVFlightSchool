@@ -16,7 +16,16 @@ const crash = async (p) => {
   await fly(lesson('Hold a hover'), 9)(p);
   await p.evaluate(() => { const f = window.__fpv, d = f.drone; d.freeze = 0; d.vel.set(3, 1, -5); f.input.poll = () => {}; Object.assign(f.input.sticks, { roll: 0.3, pitch: 0.5, yaw: 0, throttle: 0.15 }); for (let i = 0; i < 9000 && !d.crashed; i++) f.fly(); }); await p.locator('.offer').waitFor();
 };
+/** The Career at some moment. `steps` are clicks on from there. */
+const YOUNG = { money: 500, rep: 0 }, BUSY = { money: 6200, rep: 50, flights: 14, finished: 12, owned: ['whoop', 'camera'], damage: { camera: 1 }, offers: ['medicine-fast', 'tank-roof', 'jeep-film'] };
+const career = (data, ...steps) => async (p) => { await p.evaluate((c) => { const k = 'fpv-school-v1', s = JSON.parse(localStorage.getItem(k)); s.modes = { career: { v: 1, seed: 5, ...c } }; localStorage.setItem(k, JSON.stringify(s)); }, data); await p.reload(); await p.waitForSelector('.panel'); await tab(p, 'Challenges'); await pick(p, '.map', 'Career'); for (const s of steps) await s(p); };
+const deal = (name) => (p) => pick(p, '.offer-card', name), go = (seconds) => async (p) => { await tab(p, 'Fly this contract'); await p.evaluate((s) => window.__fpv.skip(s), seconds); await p.waitForTimeout(300); }, down = (y) => (p) => p.evaluate((y) => document.querySelector('.scroll').scrollTo(0, y), y);
+/** One crash before the demo pilot goes on. */
+const slip = async (p) => { await tab(p, 'Fly this contract'); await p.evaluate(() => { const f = window.__fpv, d = f.drone, poll = f.input.poll; d.freeze = 0; d.arm(0); d.pos.y += 9; d.vel.set(0, -14, 0); f.input.poll = () => {}; for (let i = 0; i < 9000 && !d.crashed; i++) f.fly(); f.input.poll = poll; f.skip(120); }); await p.waitForTimeout(300); };
 const S = {
+  career: [career(YOUNG), desk], 'career-small': [career(BUSY), small], 'career-shop': [career(BUSY, down(900)), small], 'career-contract': [career(BUSY, deal('Medicine to the health post')), desk], 'career-contract-small': [career(BUSY, deal('Medicine to the health post')), small],
+  'career-need': [career(BUSY, deal('Water tank to the roof')), small], 'career-end': [career(BUSY, deal('Medicine to the health post'), go(100)), desk], 'career-end-small': [career(BUSY, deal('Medicine to the health post'), slip), small],
+  'career-leave': [career(BUSY, deal('Medicine to the health post'), go(3), async (p) => { await p.evaluate(() => window.__fpv.input.onAction('pause')); await p.locator('.card').waitFor(); }), small],
   start: [async () => {}, desk], 'start-small': [async () => {}, small], lesson: [lesson('Point the nose'), desk], 'lesson-phone': [lesson('Take off and land'), phone],
   flight: [fly(lesson('Take off and land'), 4), desk], 'flight-phone': [fly(lesson('Pitch and roll'), 8), phone], 'flight-small': [fly(lesson('Take off and land'), 4), small], 'flight-wide': [fly(job('Your first pick-up'), 7), wide],
   quiz: [async (p) => { await lesson('Pre-flight checks and the law')(p); await tab(p, 'Start'); await p.locator('.answers button').nth(1).click(); await p.waitForTimeout(200); }, phone],
