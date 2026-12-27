@@ -4,7 +4,7 @@
 
 **Fly now: https://fpv.chetanrakheja.com/**
 
-A browser simulator that teaches FPV drone flying, from the first take-off to racing. It has 30 lessons, 40 jobs and games on 15 maps, races, and a knock-out cup. The jobs include deliveries on a line, mapping, crop spraying, inspection, search, filming, landing on a moving trolley and drone football. It works with RadioMaster and other EdgeTX/OpenTX radios, other USB joysticks, game controllers, a keyboard, or touch.
+A browser simulator that teaches FPV drone flying, from the first take-off to racing. It has 30 lessons, 44 jobs and games on 15 maps, races, and a knock-out cup. The jobs include deliveries on a line, mapping, crop spraying, inspection, search, filming, landing on a moving trolley and drone football. It works with RadioMaster and other EdgeTX/OpenTX radios, other USB joysticks, game controllers, a keyboard, or touch.
 
 ## Run it
 
@@ -54,6 +54,10 @@ Lesson text uses tokens such as `{y+}` (`src/lessons/words.ts`), which become "p
 
 - **Pilot log** (on the Lessons page): a rank and 16 badges for lessons, jobs, races, tricks and the cup. **Jobs and games** also has a job of the day.
 
+- **Crash replay**: after a crash in a lesson, job, free flight or solo race, a small card names the reason and offers the last seconds from outside, slowly before the impact (V, a tap, or the right stick held to the right). The flight still starts again by itself.
+- **Coach**: small counts of what goes wrong lead to one suggested lesson at a time, which can be dismissed.
+- **Flight mode**: five games can also be flown in Horizon or Acro, each with its own best time.
+
 There is no server of ours: lap times, ghosts and courses stay on the device. The only thing ever asked on the network is one public STUN server, `stun.cloudflare.com`, and only after somebody presses Host or Join. Friends who connect can see each other's network address, and the page says so.
 
 ## How it is built
@@ -69,6 +73,8 @@ There is no server of ours: lap times, ghosts and courses stay on the device. Th
 - `src/modes`: the challenges. The rules (`delivery.ts`, `survival.ts`, `explore.ts`, `precision.ts`) hold no drawing. `places.ts` lists the hidden stones by map, and `tight.ts` the precision courses.
 - `src/progress`: the pilot log and the job of the day, worked out from the saved progress.
 - `src/friends`: flying together. `code.ts` squeezes a WebRTC description into a short code, `wire.ts` holds every message and checks what arrives, `room.ts` is the room and the race (no browser code), `smooth.ts` draws steady movement from 20 places a second, `rtc.ts` is the connection.
+- `src/race/replay.ts`: the last ten seconds of flight and the reason for a crash. `src/progress/coach.ts`: the counts and the suggestion.
+- `src/lessons/missions/drills.ts` and `src/lessons/trouble.ts`: emergency drills. A step with `trouble` gets a weak motor, a gust or a lost picture.
 - `src/render/ghost.ts`: a see-through drone with a colour and a name.
 - `src/input`: controller detection, mapping and the setup wizard.
 - `src/render`, `src/ui`: three.js scene, HUD and menus.

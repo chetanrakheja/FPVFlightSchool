@@ -18,7 +18,7 @@ Branch `round-three`. Nobody pushes, opens a PR, or touches `main`. The owner is
 ## Checks (this computer has 4 cores and other agents are using it)
 - `ln -s /home/chetanrakheja/.t3/projects/fpv/node_modules node_modules` in a new worktree. Never commit that link.
 - `npx tsc --noEmit`; `npx vitest run <name> --maxWorkers=2` while working; the full `npx vitest run --testTimeout=30000 --maxWorkers=2` once at the end.
-- `npx vite build`, then `node e2e/run.mjs "words|of tests"` for the tests you touch, and the three `Jobs all finish` parts if you added missions. Drawing is slow here (software): 0.7 s a frame.
+- `npx vite build`, then `node e2e/run.mjs "words|of tests"` for the tests you touch, and the `Jobs all finish` parts if you added missions. Drawing is slow here (software): 0.7 s a frame.
 - Every mission must be flown by the demo pilot with no crash and under 80% of `par` (`lessonSuite` checks it). Every challenge needs tests of its rules, and a test that a scripted pilot can score.
 - Add pictures of your screens to `e2e/round3.mjs`, run it for them, and LOOK at each picture. Fix what looks wrong. They go to `.screenshots/round3/` in your own worktree.
 - Commit in small steps with plain messages. Do not raise timeouts or weaken a test to get it green.

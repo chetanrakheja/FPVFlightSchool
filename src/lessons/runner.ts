@@ -5,8 +5,10 @@ import { getMap } from '../sim/maps';
 import { chargerAt, recharge, type Charger } from '../sim/chargers';
 import type { Cargo, Load } from '../sim/load';
 import { lessonGates } from './curriculum';
+import { inAcro } from './acro';
 import { makeJob, type Job, type JobEvent } from './jobs';
 import { LOST, PATIENCE, Signal, WEAK } from './signal';
+import { against, trouble } from './trouble';
 import type { Axis, Lesson, Step } from './types';
 
 export type RunnerEvent = 'step' | 'gate' | 'crash' | 'retry' | 'done' | 'missed' | JobEvent;
@@ -97,6 +99,9 @@ export class LessonRunner {
   /** The charging pads that work in this lesson, and the video signal if it can be lost. */
   readonly pads: Charger[];
   readonly signal: Signal | null;
+  /** The picture from the camera is gone for a moment. */
+  blind = false;
+  private readonly rough: boolean;
   private readonly benchPose = { x: 0, y: 0, z: 0 };
   private crashAt = 0;
   private touched = false;
@@ -107,7 +112,7 @@ export class LessonRunner {
   private lastStart: Spawn;
 
   constructor(readonly lesson: Lesson, readonly drone: Drone, private emit: (e: RunnerEvent) => void = () => {}) {
-    const map = getMap(lesson.map);
+    const map = getMap(lesson.map); this.rough = lesson.steps.some((s) => s.trouble);
     // The race map already contains its own gates.
     this.world = new World(map, lesson.map === 'race' ? [] : lessonGates(lesson));
     drone.spec = DRONES[lesson.drone ?? 'trainer']; drone.load = null;
@@ -136,7 +141,7 @@ export class LessonRunner {
     if (s.start) { this.lastStart = s.start; this.drone.spawn(s.start, this.world); }
     this.drone.shake = s.kind === 'disarm' ? s.shake ?? 0 : 0;
     this.gateWatch.reset(); this.tricks.reset(this.drone);
-    this.job = makeJob(this, s);
+    this.job = makeJob(this, s); if (this.rough) trouble(this);
   }
 
   note(e: JobEvent) { this.emit(e); }
@@ -184,6 +189,7 @@ export class LessonRunner {
     if (this.carrying && this.load) { this.drone.load = this.load; this.load.hang(this.drone); }
     // Against the clock, a restart means starting the task again. Otherwise finished work is kept.
     if (s.limit) this.job = makeJob(this, s); else this.job?.respawn();
+    if (this.rough) trouble(this);
   }
 
   /** Bearing to a point relative to the nose: 0 ahead, positive to the right. */
@@ -241,6 +247,7 @@ export class LessonRunner {
     return v < 1.4 ? '{P+} gently through the gap.' : 'Good. Keep going.';
   }
 
+  /** Shown instead of the coaching for four seconds. */
   say(text: string) { this.notice = text; this.noticeUntil = this.time + 4; }
 
   private retry(why: string) { this.retries++; this.say(why); this.respawn(); this.emit('retry'); }
@@ -272,6 +279,7 @@ export class LessonRunner {
     if (s.limit && this.stepTime > s.limit) return this.retry('Out of time. Try again.');
     if (this.breach()) return;
     if (this.signal && !SHOWN.includes(s.kind) && this.signal.gone > PATIENCE) return this.retry('No picture for too long. Turn back or climb as soon as it gets noisy.');
+    if (this.rough) trouble(this, dt);
 
     // In the air, unarmed, with nowhere to go: treat it as a restart, not a puzzle.
     if (!d.armed && d.onGround && this.stepTime > 4 && this.lastStart.air && s.kind !== 'land' && s.kind !== 'charge' && s.kind !== 'disarm') return this.retry('You landed. Starting again from the last point.');
@@ -308,7 +316,7 @@ export class LessonRunner {
         this.coach = d.onGround ? (d.armed ? '{T+} to lift off.' : 'Motors are off. {Arm}.')
           : s.drill ? this.row(g, s.drill === 'limbo')
           : Math.abs(turn) > 50 && far > 3 ? `The next one is to the ${turn > 0 ? 'right' : 'left'}: ${turn > 0 ? '{y+}' : '{y-}'} to turn.`
-          : dy > g.h * 0.8 ? 'You are high. {T-} a little.' : dy < -g.h * 0.8 ? 'You are low. {T+} a little.' : this.job === null && (this.signal || this.lesson.steps.some((x) => x.kind === 'inspect')) ? this.through(g) : '';
+          : dy > g.h * 0.8 ? 'You are high. {T-} a little.' : dy < -g.h * 0.8 ? 'You are low. {T+} a little.' : this.job === null && (this.signal || this.rough || this.lesson.steps.some((x) => x.kind === 'inspect')) ? this.through(g) : '';
         const r = this.gateWatch.update(g, d);
         if (r === 'back') { this.say('That was the red side. Turn round and come back through the green side.'); this.emit('missed'); }
         if (r === 'miss') { this.say('Missed it. Go round and enter from the green side.'); this.emit('missed'); }
@@ -364,6 +372,8 @@ export class LessonRunner {
     // Losing the picture comes before everything else, except in the steps that are about it.
     if (this.signal && !this.done && this.step === s && !SHOWN.includes(s.kind) && !d.onGround && this.signal.value < WEAK)
       this.coach = `${this.signal.value < LOST ? 'No picture!' : 'The picture is going.'} {T+} to climb above the building.`;
+    if (d.weak && (s.kind === 'hover' || s.kind === 'land')) this.coach = against(this.coach, d, { x: s.at[0], z: s.kind === 'land' ? s.at[1] : s.at[2] });
+    if (d.mode === 'acro') this.coach = inAcro(this.coach, d);
   }
 
   /** On a long way to a pad, stay above what stands between. */

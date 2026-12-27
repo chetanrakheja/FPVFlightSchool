@@ -24,6 +24,10 @@ function phrase(token: string, h: Hands): string {
     if (!h.releaseSwitch) return 'hold steady, and it lets go by itself';
     return h.radio ? 'use your release switch' : 'press B or Circle to let go';
   }
+  if (token === 'replay') {
+    if (h.source === 'keyboard') return 'press V to watch it';
+    return h.source === 'touch' ? 'tap to watch it' : 'let go of the right stick, then hold it to the right to watch it';
+  }
   if (h.source === 'keyboard') return KEYS[token];
   const left = axis === 'y' || (axis === 't') === (h.mode === 2) && axis !== 'r';
   const dir = axis === 'y' || axis === 'r' ? (sign === '+' ? 'right' : 'left') : sign === '+' ? 'up' : 'down';

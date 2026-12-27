@@ -12,6 +12,9 @@ import { ACTIVITIES, ACTIVITY_MODULES } from './lessons/activities';
 import { LESSONS, lessonGates, MODULES } from './lessons/curriculum';
 import { Cover, type Inspect, type Search } from './lessons/jobs';
 import { LessonRunner, type RunnerEvent } from './lessons/runner';
+import { bestKey, canChoose, modeFor } from './lessons/acro';
+import { noHabits, Watcher } from './progress/coach';
+import { adviceCard } from './ui/advice';
 import type { Lesson, Look, StickHint } from './lessons/types';
 import { speak, type Hands } from './lessons/words';
 import { trick, TrickCounter } from './race/tricks';
@@ -50,6 +53,7 @@ import { RacePages } from './ui/race';
 import { tricksPage } from './ui/tricks';
 import { rulesPage } from './ui/rules';
 import { MODES } from './modes';
+import { Replay } from './ui/replay';
 import type { ModeFlight, ModeHost, ModeView, Play } from './modes/types';
 import { ModeBar } from './ui/modebar';
 import { Noise } from './ui/noise';
@@ -86,6 +90,7 @@ const say = (t: string, sec = 2.5) => { message = t; messageUntil = clock + sec;
 const hands = (): Hands => ({ source: input.source, radio: !!input.map && !input.map.sprung, mode: store.settings.stickMode, armSwitch: !!input.map?.arm, releaseSwitch: !!input.map?.release });
 /** Before the first touch of a stick on a phone, speak about touch anyway. */
 const reading = (t: string) => speak(t, touchDevice && !input.pad ? { ...hands(), source: 'touch' } : hands());
+let habits = new Watcher(store.coach);
 const flying = () => session.kind !== 'menu' && !paused;
 const nextOf = (all: Lesson[]) => all.find((l) => !store.stars[l.id]) ?? all[all.length - 1];
 const isJob = (l: Lesson) => ACTIVITIES.includes(l), listOf = (l: Lesson) => (isJob(l) ? ACTIVITIES : LESSONS), tabOf = (l: Lesson): Tab => (isJob(l) ? 'jobs' : 'lessons');
@@ -96,7 +101,7 @@ function applySettings() { drone.rates = structuredClone(RATE_PRESETS[store.sett
 function openMenu(t: Tab = tab, draw = true) {
   if (session?.kind === 'free') session.cup?.dispose();
   if (session?.kind === 'free' && session.mates) { friends.landed(); endFriends(); }
-  if (tab !== t) ui.querySelector('.scroll')?.scrollTo(0, 0);
+  replay.begin(false); if (tab !== t) ui.querySelector('.scroll')?.scrollTo(0, 0);
   tab = t; paused = false; document.body.classList.remove('flying', 'crashed', 'quiz', 'carry'); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); hud.clear();
   endPlay();
   if (t === 'free') backdrop(freeMap(), store.free.time); else backdrop('field');
@@ -120,12 +125,21 @@ function showBehind() {
   const l = session.runner.lesson; drawn = behind;
   view.setWorld(getMap(l.map), behindTime, store.settings.quality); view.setLesson(l, l.map === 'race' ? getMap('race').circuit! : lessonGates(l)); mission.clear();
 }
+/** Watch the last crash again. Not in cups, with friends, in challenges or in demos. */
+const replay: Replay = new Replay({
+  drone, view, ui, world: () => (session.kind === 'free' ? session.fly.world : session.runner.world), speak: (t) => reading(t),
+  hold: () => { paused = true; hud.clear(); },
+  // Held in the air, the pilot gets the whole "get ready" time again, and the clock is put back to match.
+  go: () => { if (session.kind === 'menu') return; paused = false; if (drone.freeze > 0) { if (session.kind === 'lesson') session.runner.time -= 2 - drone.freeze; drone.freeze = 2; } },
+});
+/** Offer the replay, and count the reason for the coach. */
+function crashed() { const why = replay.crashed(input.sticks); if (why) { habits.crash(why.id, drone.mode); save(); } }
 function endPlay() { if (session?.kind === 'free' && session.play) { view.scene.remove(session.play.view.root); session.play.view.dispose(); delete session.play; } }
 
 function startLesson(lesson: Lesson, demo = false) {
   friends.busy(); endPlay(); endFriends();
   applySettings();
-  const runner = new LessonRunner(lesson, drone, onLesson);
+  const runner = new LessonRunner(lesson, drone, onLesson); drone.mode = modeFor(lesson, store.gameMode);
   session = { kind: 'lesson', lesson, day: isJob(lesson) ? jobDay(lesson) : undefined, runner, demo: demo ? new DemoPilot() : null };
   view.setWorld(getMap(lesson.map), lesson.time ?? 'day', store.settings.quality);
   view.setLesson(lesson, lesson.map === 'race' ? getMap('race').circuit! : lessonGates(lesson));
@@ -196,7 +210,8 @@ function onFree(e: FreeEvent) {
     if (e.t === 'crash') say('Crash. Back to your last gate.');
     if (e.t === 'lap') { say('Lap: ' + seconds(e.time)); return; }
   }
-  if (e.t === 'crash') { sound.crash(); buzz(120); }
+  if (e.t === 'crash') { sound.crash(); buzz(120); crashed(); }
+  if (e.t === 'miss' && session.fly.laps && !session.cup) habits.missed(drone.mode);
   if (e.t === 'trick') { const first = countTrick(e.id); sound.beep(first ? [660, 880, 1320] : [880, 1180], 0.07); buzz(25); if (first) say(`First ${trick(e.id)!.name.toLowerCase()}!`, 2); }
   if (e.t === 'bank') { const best = recordTricks(e.tricks, e.score); flyBar?.result(`${e.score} points${best ? '. Best score!' : ''}`, clock); if (best && e.tricks.length > 1) sound.beep([660, 990, 1320], 0.1); }
   if (e.t === 'trick') flyBar?.badges();
@@ -211,7 +226,7 @@ function beginFlight() {
   // The sticks still hold what the menu's flying drone needed.
   Object.assign(input.sticks, { roll: 0, pitch: 0, yaw: 0, throttle: 0 });
   paused = false; message = ''; clock = 0; messageUntil = 0;
-  mission.clear();
+  mission.clear(); habits = new Watcher(store.coach); replay.begin(session.kind === 'lesson' ? !session.demo : session.kind === 'free' && !session.mates && !session.cup && !session.play);
   document.body.classList.add('flying'); document.body.classList.remove('quiz', 'carry'); (document.activeElement as HTMLElement)?.blur();
   if (touchDevice && !input.pad) input.source = 'touch';
   document.body.classList.toggle('touch', input.source === 'touch');
@@ -241,7 +256,9 @@ function onLesson(e: RunnerEvent) {
   if (e === 'release') { sound.beep([660, 440]); buzz(30); say('Let go', 1); }
   if (e === 'step') { sound.beep([660, 990]); buzz(25); say('Well done', 1.1); }
   if (e === 'retry' || e === 'missed' || e === 'scare') sound.beep([330, 220], 0.12);
-  if (e === 'crash') { sound.crash(); buzz(120); }
+  if (e === 'crash') { sound.crash(); buzz(120); crashed(); }
+  if (e === 'missed' && !session.demo) habits.missed(drone.mode);
+  if (e === 'retry' && !session.demo && session.runner.notice.startsWith('The battery was empty')) habits.empty();
   if (e === 'done') { sound.beep([660, 880, 1320], 0.12); finishLesson(); }
 }
 
@@ -253,12 +270,12 @@ function finishLesson() {
   if (session.day && !store.jobDays.includes(session.day)) store.jobDays.push(session.day);
   store.deliveries = deliveries(store) + drops(lesson);
   store.stars[lesson.id] = Math.max(store.stars[lesson.id] ?? 0, r.stars);
-  store.best[lesson.id] = Math.min(store.best[lesson.id] ?? Infinity, r.time); save();
+  const key = bestKey(lesson, drone.mode); store.best[key] = Math.min(store.best[key] ?? Infinity, r.time); habits.done(lesson.id); save();
   const clean = r.slips === 0, all = listOf(lesson), next = all[all.indexOf(lesson) + 1];
   const line = (ok: boolean, a: string, b: string) => h('li', { class: ok ? '' : 'no' }, h('span', {}, `${ok ? '★' : '☆'} ${a}`), h('span', {}, b));
   showModal(
     h('h2', {}, lesson.title), starRow(r.stars), badgeNotice(),
-    h('ul', { class: 'checks' }, line(true, 'Finished', ''), line(clean, 'No crash or restart', clean ? '' : `${r.slips}`), line(r.time <= lesson.par, `Under ${lesson.par} seconds`, `${r.time.toFixed(0)} s`)),
+    h('ul', { class: 'checks' }, line(true, 'Finished', ''), line(clean, 'No crash or restart', clean ? '' : `${r.slips}`), line(r.time <= lesson.par, `Under ${lesson.par} seconds`, `${r.time.toFixed(0)} s`)), adviceCard(brief, lesson),
     h('div', { class: 'row' },
       next && h('button', { class: 'btn go', onclick: () => brief(next) }, `Next: ${next.title}`),
       h('button', { class: 'btn', onclick: () => startLesson(lesson) }, 'Fly it again'), h('button', { class: 'btn', onclick: () => openMenu(tabOf(lesson)) }, isJob(lesson) ? 'All jobs and games' : 'All lessons')));
@@ -281,6 +298,7 @@ function pauseCard(why: string) {
       h('button', { class: 'btn', onclick: () => (s.kind === 'lesson' ? openMenu(tabOf(s.lesson)) : s.back()) }, 'Leave')),
     s.kind === 'free' && !!s.fly.tricks && h('button', { class: 'link mt', onclick: () => tricksPage({ shell: showModal, back: () => pauseCard(why) }) }, 'See the tricks'),
     s.kind === 'lesson' && !s.demo && !s.lesson.bench && h('p', { class: 'mt' }, 'Stuck? ', h('button', { class: 'link', onclick: () => startLesson(s.lesson, true) }, 'Watch the demo of this lesson')),
+    replay.clip && h('button', { class: 'link mt', onclick: () => { ui.querySelector('.modal')?.remove(); replay.play(() => pauseCard(why)); } }, 'Watch the last crash'),
     camera === 'fpv' && h('div', { class: 'pick mt' }, h('span', {}, 'Crosshair'), crossPicker()),
     input.source !== 'touch' && h('p', { class: 'small muted mt' }, ([
       ...(input.source === 'keyboard' ? [['Space', 'motors'], ['W', 'up'], ['S', 'down'], ['A', 'turn left'], ['D', 'turn right'], ['Arrows', 'move'], ['Shift', 'move faster']] : []), ['R', 'restart'], ['C', 'camera'],
@@ -295,10 +313,12 @@ function showModal(...kids: (Node | string | false | null | undefined)[]) {
 
 /* ------------------------------------------------------------------ controls */
 input.onAction = (a: Action) => {
+  if (replay.playing) return replay.stop();
   if (a === 'pause' && session?.kind === 'free' && (session.cup?.flight.result || session.play?.over)) return;
   if (a === 'pause' && paused && ui.querySelector('.card .tricks')) return pauseCard('Paused');
   if (a === 'pause') return paused && ui.querySelector('.modal') && session.kind === 'lesson' && session.runner.done ? undefined : paused ? resume() : pause();
   if (!flying()) return;
+  if (a === 'replay') return replay.ask();
   if (a === 'camera') return setCamera(camera === 'fpv' ? 'chase' : camera === 'chase' ? 'los' : 'fpv');
   if (session.kind === 'lesson' && session.demo) return;
   if (a === 'reset') { if (session.kind === 'lesson') session.runner.again(); else if (session.kind === 'free') session.fly.reset(); }
@@ -325,7 +345,7 @@ function setCamera(v: ViewMode) {
 }
 const showView = () => { ui.querySelectorAll('.viewbtn').forEach((t) => { t.textContent = `View: ${VIEWS.find(([v]) => v === camera)![1]}`; }); ui.querySelectorAll('.views button:not(.menu)').forEach((b, i) => b.setAttribute('aria-pressed', String(VIEWS[i][0] === camera))); };
 function setMode(m: FlightMode) { if (drone.mode === m) return; drone.mode = m; store.free.mode = m; save(); say(`${m[0].toUpperCase()}${m.slice(1)} mode`, 1.4); }
-input.onLost = () => { if (flying()) pause('Controller lost'); };
+input.onLost = () => { replay.stop(); if (flying()) pause('Controller lost'); };
 input.onFound = () => { document.body.classList.remove('touch'); if (session?.kind === 'menu') renderMenu(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 // iOS Safari ignores user-scalable=no; a pinch or a double tap must not zoom the cockpit.
@@ -371,11 +391,11 @@ function renderFlight() {
       answers.style.display = st.kind === 'quiz' ? '' : 'none'; coach.style.display = st.kind === 'quiz' ? 'none' : '';
       prog.style.display = r.job || ['hover', 'recover', 'stick', 'gates', 'charge', 'signal'].includes(st.kind) ? '' : 'none';
     }
-    set(coach, drone.freeze > 0 ? `Get ready${who.radio && who.source === 'controller' ? ': throttle a little below the middle' : ''}. ${Math.ceil(drone.freeze)}` : r.time < r.noticeUntil && r.notice ? r.notice : store.settings.hints || drone.onGround ? speak(r.coach, who) : '');
+    set(coach, drone.freeze > 0 ? `Get ready${who.radio && who.source === 'controller' ? ': throttle a little below the middle' : ''}. ${Math.ceil(drone.freeze)}` : r.time < r.noticeUntil && r.notice ? speak(r.notice, who) : store.settings.hints || drone.onGround ? speak(r.coach, who) : '');
     // Green means carry on, orange means do something.
     if (stepShown !== r.index) { stepShown = r.index; openUntil = clock + 6; }
     const mini = who.source === 'touch' && st.kind !== 'quiz' && !st.alarm && clock > openUntil; task.classList.toggle('mini', mini); task.classList.toggle('silent', !coach.textContent);
-    coach.classList.toggle('good', /^(Good|Hooked|Climbing\. Good)/.test(r.coach) || (r.ok && !/\{[tpyr][+-]\}/i.test(r.coach))); set(data, mini ? r.status.split('   ').slice(0, 2).join('   ') : r.status); data.style.display = r.status ? '' : 'none';
+    coach.classList.toggle('good', !(r.time < r.noticeUntil && r.notice) && (/^(Good|Hooked|Climbing\. Good)/.test(r.coach) || (r.ok && !/\{[tpyr][+-]\}/i.test(r.coach)))); set(data, mini ? r.status.split('   ').slice(0, 2).join('   ') : r.status); data.style.display = r.status ? '' : 'none';
     // Offer a demonstration to somebody who has been trying the same thing for a while.
     help.style.display = !s.demo && !s.lesson.bench && st.kind !== 'quiz' && (r.crashes + r.retries >= 3 || r.stepTime > (r.job ? s.lesson.par : 45)) ? '' : 'none';
     set(left, st.alarm ? `${st.alarm}${r.timeLeft === null ? '' : `  ${Math.ceil(r.timeLeft)} s`}` : r.timeLeft === null ? '' : `${Math.ceil(r.timeLeft)} s`);
@@ -474,9 +494,10 @@ function lessonsPage() {
     h('section', { class: 'next' }, h('p', { class: 'muted' }, done ? `${done} of ${LESSONS.length} lessons done. Next:` : `${LESSONS.length} lessons, from first take-off to racing. Start with:`),
       h('h2', {}, next.title), h('p', {}, next.goal), h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => brief(next) }, 'Open lesson')),
       h('p', { class: 'more' }, 'Can you take off and hover already? Then try ', h('button', { class: 'link', onclick: () => openMenu('jobs') }, 'jobs and games'), ': deliveries, mapping, rescue, balloons.'),
+      h('p', { class: 'more' }, 'Rolls, flips and full control: that is ', h('b', {}, 'acro mode'), '. Start with ', h('button', { class: 'link', onclick: () => brief(LESSONS.find((l) => l.id === 'acrohover')!) }, 'Acro: hold it level'), '.'),
       !done && h('p', { class: 'more' }, 'FPV means first person view: you fly by the picture from the camera on the drone.'),
       done > 0 && h('p', { class: 'more' }, "Today's course: ", h('button', { class: 'link', onclick: () => { openMenu('race'); race.course(today()); } }, today().name), `, ${today().gates.length} gates against the clock.`)),
-    logCard(openLog), ...modules(MODULES));
+    adviceCard(brief), logCard(openLog), ...modules(MODULES));
 }
 function modules(list: typeof MODULES) {
   let n = 0;
@@ -486,7 +507,7 @@ function modules(list: typeof MODULES) {
 function jobsPage() {
   const next = nextOf(ACTIVITIES), done = ACTIVITIES.filter((l) => store.stars[l.id]).length, fresh = !LESSONS.some((l) => store.stars[l.id]) && !done;
   shell(statusBar(), dailyJob(brief),
-    h('section', { class: 'next' }, h('p', { class: 'muted' }, done ? `${done} of ${ACTIVITIES.length} done. Next:` : `${ACTIVITIES.length} real jobs and games. The drone levels itself in all of them. Start with:`),
+    h('section', { class: 'next' }, h('p', { class: 'muted' }, done ? `${done} of ${ACTIVITIES.length} done. Next:` : `${ACTIVITIES.length} real jobs and games. The drone levels itself, and in five games you can also choose acro. Start with:`),
       h('h2', {}, next.title), h('p', {}, next.goal), h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => brief(next) }, 'Open next job'), logLink(openLog)),
       h('p', { class: 'more' }, 'The numbers are a good order, but nothing is locked. For quick fun, go to the games at the end.', fresh && ' If you have never flown, do ', fresh && h('button', { class: 'link', onclick: () => brief(LESSONS.find((l) => l.id === 'takeoff')!) }, 'Take off and land'), fresh && ' first.')),
     ...modules(ACTIVITY_MODULES));
@@ -506,14 +527,15 @@ function brief(l: Lesson) {
   tab = tabOf(l); if (session.kind !== 'menu') openMenu(tab);
   // The place this mission is flown in, with the demo pilot already at work. The first lesson has nothing to show from the air.
   backdrop(l.map, l.time, l.bench || l.steps.some((s) => s.kind === 'quiz') ? undefined : l);
-  const best = store.best[l.id], before = LESSONS.concat(ACTIVITIES).find((x) => x.id === l.after);
-  shell(h('img', { class: 'place', src: mapPicture(l.map), alt: `Map: ${getMap(l.map).name}` }), h('p', { class: 'muted' }, `${isJob(l) ? 'Number' : 'Lesson'} ${listOf(l).indexOf(l) + 1}${isJob(l) ? `, ${getMap(l.map).name}` : ''}. ${{ angle: 'The drone levels itself', horizon: 'Horizon mode', acro: 'Acro: you level the drone' }[l.mode]}, ${l.view === 'los' ? 'starting from the ground view' : 'through the camera'}`),
+  const mode = modeFor(l, store.gameMode), best = store.best[bestKey(l, mode)], before = LESSONS.concat(ACTIVITIES).find((x) => x.id === l.after);
+  shell(h('img', { class: 'place', src: mapPicture(l.map), alt: `Map: ${getMap(l.map).name}` }), h('p', { class: 'muted' }, `${isJob(l) ? 'Number' : 'Lesson'} ${listOf(l).indexOf(l) + 1}${isJob(l) ? `, ${getMap(l.map).name}` : ''}. ${{ angle: 'The drone levels itself', horizon: 'Horizon mode', acro: 'Acro: you level the drone' }[mode]}, ${l.view === 'los' ? 'starting from the ground view' : 'through the camera'}`),
     h('h2', {}, l.title), h('p', {}, h('strong', {}, l.goal)), ...l.brief.map((b) => h('p', {}, ...rich(reading(b)))),
+    canChoose(l) && field('Flight mode', { angle: 'The drone levels itself.', horizon: 'It levels itself, but a full stick flips it.', acro: 'You level the drone. Best times are kept apart.' }[mode], modeHost.seg(mode, [['angle', 'Self-level'], ['horizon', 'Horizon'], ['acro', 'Acro']], (m) => { const at = ui.querySelector('.scroll')!.scrollTop; store.gameMode[l.id] = m; save(); brief(l); ui.querySelector('.scroll')!.scrollTop = at; })),
     l.watch && h('h3', {}, isJob(l) ? 'Watch out for' : 'Common mistakes'), l.watch && h('ul', { class: 'watch' }, l.watch.map((w) => h('li', {}, w))),
     touchDevice && !input.pad && h('p', { class: 'small muted turn-phone' }, 'Turn your phone sideways for a wider view.'),
     h('div', { class: 'row mt' }, h('button', { class: 'btn go', onclick: () => startLesson(l) }, 'Start'), !['sticks', 'preflight'].includes(l.id) && h('button', { class: 'btn', onclick: () => startLesson(l, true) }, 'Show me first'), h('button', { class: 'btn', onclick: () => openMenu(tabOf(l)) }, 'Back')),
     before && !store.stars[before.id] && h('p', { class: 'small mt' }, 'It helps to do this first: ', h('button', { class: 'link', onclick: () => brief(before) }, before.title)),
-    h('p', { class: 'small muted mt' }, `Three stars: finish, no crash or restart, under ${l.par} seconds.${l.whole ? ' This is one flight: after a crash it starts again from the beginning.' : ''}${best ? ` Your best: ${best.toFixed(0)} s.` : ''}`),
+    h('p', { class: 'small muted mt' }, `Three stars: finish, no crash or restart, under ${l.par} seconds.${l.whole ? ' This is one flight: after a crash it starts again from the beginning.' : ''}${best ? ` Your best${mode === l.mode ? '' : ` in ${mode}`}: ${best.toFixed(0)} s.` : ''}`),
     l.dgca && h('p', { class: 'small muted' }, `Similar to DGCA syllabus exercise ${l.dgca}.`));
 }
 
@@ -573,7 +595,7 @@ function settingsPage() {
     field('India height reminder', 'Warns above 120 m in free flight.', seg(s.rules, onOff, (v) => (s.rules = v))),
     field('Graphics', 'Choose Low on a slow computer.', seg(s.quality, [['high', 'High'], ['low', 'Low']], (v) => { s.quality = v; drawn = ''; })),
     h('h3', {}, 'Progress'), h('p', { class: 'small muted' }, 'Stars, lap times and controller setups are saved in this browser only.'),
-    h('button', { class: 'btn', onclick: () => { if (confirm('Delete all stars, best times, challenge scores, ghosts, tricks, medals, cup results, pilot log and job days?')) { store.deliveries = 0; store.scores = {}; store.modes = {}; store.medals = {}; store.cup = {}; store.badges = []; store.jobDays = []; store.stars = {}; store.best = {}; store.laps = {}; store.streak = { last: '', run: 0, best: 0 }; store.tricks = { count: {}, best: 0, of: [] }; dropGhosts(); save(); renderMenu(); } } }, 'Delete my stars and times'));
+    h('button', { class: 'btn', onclick: () => { if (confirm('Delete all stars, best times, challenge scores, ghosts, tricks, medals, cup results, pilot log and job days?')) { store.deliveries = 0; store.scores = {}; store.modes = {}; store.coach = noHabits(); store.medals = {}; store.cup = {}; store.badges = []; store.jobDays = []; store.stars = {}; store.best = {}; store.laps = {}; store.streak = { last: '', run: 0, best: 0 }; store.tricks = { count: {}, best: 0, of: [] }; dropGhosts(); save(); renderMenu(); } } }, 'Delete my stars and times'));
   ui.querySelector('.scroll')!.scrollTop = top;
 }
 
@@ -588,7 +610,7 @@ function keepUp(now: number, dt: number) {
   if (now - slowSince > 3000) { slowSince = now; average = 1 / 60; view.easeOff(); }
 }
 /** With a load, FPV pilots also need to see what is under the drone. */
-const downBox = () => ((session.kind === 'lesson' ? ['pickup', 'drop'].includes(session.runner.step.kind) : playing()?.lookDown) && camera === 'fpv' && !drone.crashed && sideBox(input.source === 'touch').w >= 44 ? sideBox(input.source === 'touch') : null);
+const downBox = () => (!replay.playing && (session.kind === 'lesson' ? ['pickup', 'drop'].includes(session.runner.step.kind) : playing()?.lookDown) && camera === 'fpv' && !drone.crashed && sideBox(input.source === 'touch').w >= 44 ? sideBox(input.source === 'touch') : null);
 function draw() { view.render(); const b = downBox(); if (b) mission.lookDown(view.renderer, view.scene, drone, b); }
 function frame(now: number) {
   requestAnimationFrame(frame);
@@ -618,21 +640,23 @@ function frame(now: number) {
   const seen = !noRender && (!menu || (innerWidth > 720 && innerHeight > 480 && !ui.querySelector('.builder'))); if (menu && seen) showBehind();
   const tilt = session.kind === 'lesson' ? session.runner.step.tilt ?? session.lesson.tilt : store.settings.tilt, mode = menu ? 'chase' : camera;
   const shift = menu && innerWidth > 900 ? 360 : 0;
-  if (shift) view.camera.setViewOffset(innerWidth, innerHeight, -shift, 0, innerWidth, innerHeight); else if (view.camera.view) view.camera.clearViewOffset();
+  if (shift || replay.playing) view.camera.setViewOffset(innerWidth, innerHeight, -shift, replay.lift, innerWidth, innerHeight); else if (view.camera.view) view.camera.clearViewOffset();
   view.guides = store.settings.guides && !menu;
-  view.update(drone, mode, (session.kind === 'lesson' && session.lesson.eye) || map.pilot, tilt, store.settings.fov, dt, world.heightAt(drone.pos.x, drone.pos.z));
+  if (flying()) replay.watch(dt, input.sticks, input.source === 'controller');
+  if (replay.playing) replay.draw(dt); else view.update(drone, mode, (session.kind === 'lesson' && session.lesson.eye) || map.pilot, tilt, store.settings.fov, dt, world.heightAt(drone.pos.x, drone.pos.z));
   showGhost();
   const arm = session.kind === 'free' && (session.cup || session.mates) ? speak('{Arm} now.', hands()) : '';
   if (session.kind === 'free') session.cup?.draw(view.camera, arm);
   if (session.kind === 'free' && session.mates) { const m = session.mates; m.send(now, drone.pos, drone.q, drone.crashed); m.draw(now, view.camera); m.text(now, drone.armed, arm); }
   if (session.kind === 'free') session.play?.view.update(dt, view.camera);
-  noise.update(dt, session.kind === 'lesson' && session.runner.signal && camera !== 'los' ? (1 - session.runner.signal.value) * (camera === 'fpv' ? 1 : 0.75) : 0);
+  noise.update(dt, !replay.playing && session.kind === 'lesson' && session.runner.signal && camera !== 'los' ? (1 - session.runner.signal.value) * (camera === 'fpv' ? 1 : 0.75) : 0);
   mission.update(session.kind !== 'free' && (!menu || seen) ? session.runner : null, dt);
   // On a phone, upright or sideways, the panel covers everything, and the course builder always does, so there is nothing to draw behind it.
   if (seen) { draw(); keepUp(now, dt); }
   sound.update(drone.power, flying(), mode === 'fpv' ? 0 : drone.pos.distanceTo(view.camera.position), drone.spec.id === 'whoop' ? 1.9 : 1);
-  if (!menu) drawHud(map.heightAt, tilt);
-  document.body.classList.toggle('crashed', !menu && drone.crashed && camera === 'fpv');
+  if (!menu && !replay.playing) drawHud(map.heightAt, tilt);
+  document.body.classList.toggle('blind', blind());
+  document.body.classList.toggle('crashed', !menu && !replay.playing && drone.crashed && camera === 'fpv');
   if (flying()) live?.();
 }
 
@@ -652,11 +676,11 @@ function tick() {
   if (session.kind === 'lesson') {
     const { runner: r, demo } = session;
     if (demo) return flyDemo(demo, r);
-    drone.step(STEP, input.sticks, r.world); r.update(STEP, input.sticks);
+    drone.step(STEP, input.sticks, r.world); replay.record(input.sticks); r.update(STEP, input.sticks); habits.see(r, STEP);
     return;
   }
   if (session.mates?.room.waiting) return;
-  session.fly.tick(input.sticks);
+  session.fly.tick(input.sticks); replay.record(input.sticks);
   finishCup(); finishPlay();
 }
 function finishCup() {
@@ -664,6 +688,8 @@ function finishCup() {
   paused = true; sound.beep([660, 880, 1320], 0.12); race.cup.results(session.cup.flight);
 }
 
+/** A drill without a picture. Looking at the drone itself, from the ground, still works. */
+const blind = () => session.kind === 'lesson' && session.runner.blind && camera !== 'los' && !replay.playing && !session.runner.done;
 function drawHud(heightAt: (x: number, z: number) => number, tilt: number) {
   const p = drone.pos, agl = Math.max(0, p.y - 0.05 - heightAt(p.x, p.z));
   let quiet = false, plan: HudState['plan'] = null, focus: HudState['focus'] = null, name: string | undefined;
@@ -697,7 +723,7 @@ function drawHud(heightAt: (x: number, z: number) => number, tilt: number) {
   const quiz = session.kind === 'lesson' && session.runner.step.kind === 'quiz';
   if (input.source === 'touch') { showTouchHint(hint); if (session.kind === 'lesson' && session.demo) showDemoSticks(sticks); }
   if (quiz) return hud.clear();
-  hud.draw({ down: downBox(), plan, focus, map: goal && !drone.onGround ? { right: -gx * f.z + gz * f.x, ahead: gx * f.x + gz * f.z, r: goal.r, up: goal.at[1] - p.y, tall: goal.tall, ok: session.kind === 'lesson' && session.runner.ok } : null, keyboard: input.source === 'keyboard', touch: input.source === 'touch', drone, sticks, hint, stickMode: store.settings.stickMode, fpv: camera === 'fpv', gauge: camera !== 'fpv' && store.settings.guides, cross: CROSS[store.settings.cross] ?? CROSS.white, tilt, fov: store.settings.fov, target: at && t ? { ...t, quiet, label: name ?? look?.name, color: look?.color, dist: Math.hypot(at[0] - p.x, at[1] - p.y, at[2] - p.z) } : null, agl, time, extra, warn, home: session.kind === 'free' ? Math.hypot(p.x - session.fly.map.start.at[0], p.z - session.fly.map.start.at[2]) : Math.hypot(p.x, p.z) });
+  hud.draw({ down: downBox(), plan, focus, map: goal && !drone.onGround && !blind() ? { right: -gx * f.z + gz * f.x, ahead: gx * f.x + gz * f.z, r: goal.r, up: goal.at[1] - p.y, tall: goal.tall, ok: session.kind === 'lesson' && session.runner.ok } : null, keyboard: input.source === 'keyboard', touch: input.source === 'touch', drone, sticks, hint, stickMode: store.settings.stickMode, fpv: camera === 'fpv' && !blind(), gauge: camera !== 'fpv' && !blind() && store.settings.guides, cross: CROSS[store.settings.cross] ?? CROSS.white, tilt, fov: store.settings.fov, target: at && t && !blind() ? { ...t, quiet, label: name ?? look?.name, color: look?.color, dist: Math.hypot(at[0] - p.x, at[1] - p.y, at[2] - p.z) } : null, agl, time, extra, warn, home: session.kind === 'free' ? Math.hypot(p.x - session.fly.map.start.at[0], p.z - session.fly.map.start.at[2]) : Math.hypot(p.x, p.z) });
 }
 
 // Window for the browser tests. `skip` lets the demo pilot fly some seconds of the current lesson at once.
@@ -713,7 +739,7 @@ function skip(seconds: number, pace = 5) {
   const r = session.runner; if (helper.run !== r) { helper.run = r; helper.pilot = new DemoPilot(); }
   for (let i = 0; i < seconds / STEP && !r.done; i++) flyDemo(session.demo ?? helper.pilot, r);
 }
-if (params.has('test')) Object.assign(window, { __fpv: { tracks: builtIns().map((c) => c.name), jobs: ACTIVITIES.map((l) => l.title), modes: MODES.map((m) => m.title), mode: () => playing(), behind: () => { showBehind(); return { key: behind, drawn }; }, drone, input, view, draw, skip, friends, fly: tick, builder: () => race.builder, state: () => ({ kind: session.kind, paused, tab, camera, race: session.kind === 'free' && session.fly.laps ? { id: session.fly.course!.id, gates: session.fly.laps.gates.length, map: session.fly.map.id, gate: session.fly.laps.gate, last: session.fly.laps.last, ahead: session.fly.ahead, cup: session.cup?.flight.time, passes: session.cup?.flight.passes ?? session.mates?.room.passes ?? null, ghost: session.fly.ghost?.time ?? null, seen: rival.root.visible, going: session.fly.laps.start !== null } : null, runner: session.kind === 'free' ? null : { time: session.runner.time, par: session.runner.lesson.par, index: session.runner.index, gate: session.runner.gateIndex, done: session.runner.done, crashes: session.runner.crashes, stars: session.runner.stars, step: session.runner.step.kind, hold: session.runner.hold, retries: session.runner.retries, coach: session.runner.coach, status: session.runner.status } }) } });
+if (params.has('test')) Object.assign(window, { __fpv: { tracks: builtIns().map((c) => c.name), jobs: ACTIVITIES.map((l) => l.title), modes: MODES.map((m) => m.title), mode: () => playing(), behind: () => { showBehind(); return { key: behind, drawn }; }, drone, input, view, draw, skip, friends, fly: tick, builder: () => race.builder, state: () => ({ kind: session.kind, paused, tab, camera, race: session.kind === 'free' && session.fly.laps ? { id: session.fly.course!.id, gates: session.fly.laps.gates.length, map: session.fly.map.id, gate: session.fly.laps.gate, last: session.fly.laps.last, ahead: session.fly.ahead, cup: session.cup?.flight.time, passes: session.cup?.flight.passes ?? session.mates?.room.passes ?? null, ghost: session.fly.ghost?.time ?? null, seen: rival.root.visible, going: session.fly.laps.start !== null } : null, runner: session.kind === 'free' ? null : { time: session.runner.time, par: session.runner.lesson.par, index: session.runner.index, gate: session.runner.gateIndex, done: session.runner.done, crashes: session.runner.crashes, stars: session.runner.stars, step: session.runner.step.kind, hold: session.runner.hold, retries: session.runner.retries, coach: session.runner.coach, blind: session.runner.blind, status: session.runner.status } }) } });
 
 // The browser tests never ask a public server. They can name one of their own.
 if (params.has('test')) friends.stun = params.has('stun') ? [`stun:${params.get('stun')}`] : [];

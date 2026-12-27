@@ -18,6 +18,15 @@ const FPV = { view: 'fpv', quality: 'low' };
 const fly = (name, seconds) => async (p) => {
   await mission(name)(p); await tab(p, 'Start'); await p.evaluate((s) => window.__fpv.skip(s), seconds); await p.waitForTimeout(150);
 };
+const wide = { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true };
+/** Fly on with the demo pilot, then fall out of the sky. `play` opens the replay at this many seconds before the crash. */
+const fall = (name, play) => async (p) => {
+  await mission(name)(p); await tab(p, 'Start'); await p.waitForTimeout(300);
+  await p.evaluate(() => { const f = window.__fpv, d = f.drone; d.freeze = 0; d.vel.set(3, 1, -5); f.input.poll = () => {}; Object.assign(f.input.sticks, { roll: 0.3, pitch: 0.5, yaw: 0, throttle: 0.15 }); for (let i = 0; i < 9000 && !d.crashed; i++) f.fly(); });
+  if (play === undefined) return; await p.getByRole('button', { name: 'Watch the replay' }).click(); await p.waitForTimeout(play);
+};
+const drill = (name, seconds) => async (p) => { await mission(name)(p); await tab(p, 'Start'); await p.evaluate((s) => window.__fpv.skip(s), seconds); };
+const chosen = (name, mode) => async (p) => { await mission(name)(p); await tab(p, mode); };
 const S = {
   delivery: [then(mode('Delivery rush'), hold([-9, 9, 14], 5))], 'delivery-page': [card('Delivery rush')], 'delivery-fpv': [then(mode('Delivery rush'), hold([-9, 2.6, 4], 0, 'fpv'))],
   'delivery-carry': [then(mode('Delivery rush'), hold([20, 14, -20], 0, 'chase', carry))], 'delivery-phone': [then(mode('Delivery rush'), hold([-9, 9, 14], 5)), small],
@@ -30,6 +39,12 @@ const S = {
   fire: [fly('Fire watch', 4), {}, FPV], 'fire-high': [fly('Fire watch', 4), {}, { ...FPV, quality: 'high' }], hotspot: [fly('Fire watch', 70), {}, FPV], wildlife: [fly('Wildlife count', 2.5), {}, FPV],
   'signal-bad': [fly('Lost signal', 14.5), {}, FPV], 'signal-good': [fly('Lost signal', 30), {}, FPV], bridge: [fly('Bridge check', 4), {}, FPV], patrol: [fly('Night patrol', 4.5), {}, FPV], 'patrol-door': [fly('Night patrol', 33), {}, FPV],
   'patrol-phone': [fly('Night patrol', 4.5), phone, FPV], 'signal-small': [fly('Lost signal', 14.5), { ...phone, viewport: { width: 320, height: 568 } }, FPV],
+  'crash-offer': [fall('balloons')], 'crash-offer-small': [fall('balloons'), small], 'crash-offer-wide': [fall('balloons'), wide], replay: [fall('balloons', 2600)], 'replay-small': [fall('balloons', 2600), small], 'replay-wide': [fall('balloons', 2600), wide],
+  'acro-page': [chosen('Slalom', 'Acro')], 'acro-page-small': [chosen('Slalom', 'Acro'), small], 'acro-flight': [async (p) => { await chosen('Slalom', 'Acro')(p); await tab(p, 'Start'); await p.evaluate(() => window.__fpv.skip(4)); }], 'acro-flight-wide': [async (p) => { await chosen('Slalom', 'Acro')(p); await tab(p, 'Start'); await p.evaluate(() => window.__fpv.skip(4)); }, wide],
+  drills: [async (p) => { await tab(p, 'Jobs and games'); await p.getByRole('heading', { name: 'Emergency drills' }).scrollIntoViewIfNeeded(); await p.evaluate(() => document.querySelector('.scroll').scrollBy(0, 420)); }],
+  'drill-motor': [drill('Weak motor', 15)], 'drill-gust': [drill('Sudden gust', 6)], 'drill-battery': [drill('Low battery', 6)], 'drill-picture': [drill('Lost picture', 11)], 'drill-picture-wide': [drill('Lost picture', 11), wide],
+  coach: [async (p) => { await p.evaluate(() => localStorage.setItem('fpv-school-v1', JSON.stringify({ stars: { hover: 2 }, coach: { n: { gates: 5 } } }))); await p.reload(); }, { keep: true }], 'coach-small': [async (p) => { await p.evaluate(() => localStorage.setItem('fpv-school-v1', JSON.stringify({ stars: { hover: 2 }, coach: { n: { gates: 5 } } }))); await p.reload(); }, { ...small, keep: true }],
+  'coach-after': [async (p) => { await p.evaluate(() => localStorage.setItem('fpv-school-v1', JSON.stringify({ coach: { n: { gates: 5 } } }))); await p.reload(); await p.locator('.lesson', { hasText: 'Take off and land' }).click(); await tab(p, 'Start'); await p.evaluate(() => window.__fpv.skip(40)); await p.locator('.card').waitFor(); }, { keep: true }],
   home: [async () => {}], search: [mission('Search the earthquake')], coins: [mission('Coin rush')], stock: [mission('Stock check')], phone: [mission('Coin rush'), phone],
   valley: [async (p) => { await tab(p, 'Free flight'); await p.locator('.map', { hasText: 'Mountain valley' }).click(); }],
   night: [async (p) => { await tab(p, 'Free flight'); await tab(p, 'Night'); }],
@@ -42,10 +57,10 @@ const only = process.argv.slice(2), queue = Object.entries(S).filter(([n]) => !o
 const { url, browser, close } = await open(); let bad = 0;
 await Promise.all([0, 1, 2].map(async () => {
   for (let s; (s = queue.shift()); ) {
-    const [name, [go, opts, settings = { view: 'chase' }]] = s, ctx = await browser.newContext({ viewport: { width: 1100, height: 620 }, ...opts }), errors = [];
+    const [name, [go, { keep, ...opts } = {}, settings = { view: 'chase' }]] = s, ctx = await browser.newContext({ viewport: { width: 1100, height: 620 }, ...opts }), errors = [];
     try {
       const p = await ctx.newPage(); p.setDefaultTimeout(10000); p.on('pageerror', (e) => errors.push(e.message));
-      await p.addInitScript((settings) => localStorage.setItem('fpv-school-v1', JSON.stringify({ settings })), settings);
+      if (!keep) await p.addInitScript((settings) => localStorage.setItem('fpv-school-v1', JSON.stringify({ settings })), settings);
       await p.goto(`${url}&norender`); await go(p); await p.waitForTimeout(1200);
       const key = await p.evaluate(() => { window.requestAnimationFrame = () => 0; const b = window.__fpv.behind(); window.__fpv.draw(); return b.key; });
       await p.screenshot({ path: `${out}${name}.jpg`, type: 'jpeg', quality: 80 }); if (errors.length) throw new Error(errors.join('; ')); console.log('saved', name, key);

@@ -96,6 +96,10 @@ const fits = async (viewport) => {
       await button(p, 'Start motors'); await race(p, 's.passes >= 2'); await p.waitForTimeout(80);
       assert.deepEqual(await overlaps(p), [], `cup ${size}`);
 };
+/** Drop the drone hard on the ground, or against what is ahead of it. */
+const smash = (p) => p.evaluate(() => { const { drone: d, fly } = window.__fpv; d.freeze = 0; d.armed = true; d.onGround = false; d.crashed = false; d.pos.y += 6; for (let i = 0; i < 100; i++) fly(); d.vel.set(0, -14, 0); for (let i = 0; i < 1500 && !d.crashed; i++) fly(); if (!d.crashed) throw new Error('no crash'); });
+/** The replay offer and the replay itself stay on the screen, and off the sticks and buttons. */
+const clear = (p, what) => p.evaluate((q) => { const a = document.querySelector(q).getBoundingClientRect(), out = []; if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight) out.push('off screen'); for (const e of document.querySelectorAll('.task, .stick, .touchbar button, .osd, .views')) { const b = e.getBoundingClientRect(); if (b.width && getComputedStyle(e).display !== 'none' && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) out.push(e.className || e.textContent); } return out; }, what);
 // Longest first, so that the parallel workers finish together.
 const tests = {
   'Phone 375x667: every page fits and nothing overlaps': () => fits({ width: 375, height: 667 }),
@@ -105,9 +109,10 @@ const tests = {
   'Lessons 1 to 15 open without an error': () => sweep(0, 15),
   'Lessons 16 to 30 open without an error': () => sweep(15, 30),
   // Reading one pixel makes the page wait for its own drawing, so no frames pile up.
-  'Jobs all finish and save their stars, part 1': () => jobs(0, 3),
-  'Jobs all finish and save their stars, part 2': () => jobs(1, 3),
-  'Jobs all finish and save their stars, part 3': () => jobs(2, 3),
+  'Jobs all finish and save their stars, part 1': () => jobs(0, 4),
+  'Jobs all finish and save their stars, part 2': () => jobs(1, 4),
+  'Jobs all finish and save their stars, part 3': () => jobs(2, 4),
+  'Jobs all finish and save their stars, part 4': () => jobs(3, 4),
   'Phone 320x568: every page fits and nothing overlaps': () => fits({ width: 320, height: 568 }),
   'Phone 568x320: every page fits and nothing overlaps': () => fits({ width: 568, height: 320 }),
   async 'Keyboard stick labels follow the vertical axes and the tricks list keeps the flight paused'() {
@@ -461,6 +466,56 @@ const tests = {
     const middle = () => p.evaluate(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); const c = document.getElementById('hud'), k = c.width / innerWidth; return [...c.getContext('2d').getImageData(Math.round(innerWidth / 2 * k), Math.round(innerHeight / 2 * k), 1, 1).data].slice(0, 3); });
     assert.deepEqual(await middle(), [255, 250, 240]); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'pink', exact: true }).click(); await p.getByRole('button', { name: 'Continue' }).click(); assert.deepEqual(await middle(), [255, 95, 210]);
     await p.reload(); await p.getByRole('button', { name: 'Settings', exact: true }).click(); assert.equal(await p.getByRole('button', { name: 'pink', exact: true }).getAttribute('aria-pressed'), 'true');
+  },
+  async 'Replay: offered after a crash, never in the way, watched with a key, and it ends by itself'() {
+    const p = await page(); await button(p, 'Free flight'); await p.locator('.launch .btn').click(); await smash(p);
+    await p.locator('.offer', { hasText: 'It came down too fast' }).getByText('Press V').waitFor(); assert.equal((await state(p)).paused, false);
+    // Nobody touches anything: the flight starts again as always, and flying takes the offer away.
+    await p.waitForFunction(() => !window.__fpv.drone.crashed); assert.equal(await p.locator('.offer').count(), 1); await p.keyboard.press('Space'); await p.locator('.offer').waitFor({ state: 'detached' });
+    await p.keyboard.press('v'); assert.equal(await p.locator('.replay').count(), 0);
+    await smash(p); await p.keyboard.press('v'); await p.locator('.replay', { hasText: 'Slow motion' }).waitFor(); assert.equal((await state(p)).paused, true); assert.equal(await p.locator('.views').isVisible(), false);
+    await p.locator('.replay').waitFor({ state: 'detached', timeout: 20000 }); assert.equal((await state(p)).paused, false); await p.waitForFunction(() => !window.__fpv.drone.crashed);
+    // Later it is still in the menu, and goes back there.
+    await p.keyboard.press('Escape'); await button(p, 'Watch the last crash'); await p.locator('.replay').getByRole('button', { name: 'Back' }).click(); await p.getByRole('heading', { name: 'Paused' }).waitFor(); assert.equal((await state(p)).paused, true);
+    await button(p, 'Leave'); assert.equal((await saved(p)).coach.n.descent, 2);
+  },
+  async 'Replay: a radio pilot watches it with the stick, and holding on during the crash does not count'() {
+    const p = await page({}, RADIO), roll = (v) => p.evaluate((x) => { window.pad.axes[0] = x; }, v); await openLesson(p, 'Hold a hover'); await roll(1); await p.waitForTimeout(100);
+    await smash(p); await p.locator('.offer', { hasText: 'let go of the right stick' }).or(p.locator('.offer', { hasText: 'Let go of the right stick' })).waitFor(); await p.waitForTimeout(900); assert.equal(await p.locator('.replay').count(), 0);
+    await roll(0); await p.waitForTimeout(250); await roll(1); await p.locator('.replay').waitFor(); await roll(0);
+    await p.evaluate(() => { window.pad.axes[4] = 1; }); await p.locator('.replay').waitFor({ state: 'detached' }); assert.equal((await state(p)).paused, false);
+  },
+  async 'Replay: not in a demo, a cup or a challenge'() {
+    const p = await page(); await p.locator('.lesson', { has: p.locator('b', { hasText: 'Hold a hover' }) }).click(); await button(p, 'Show me first'); await smash(p); assert.equal(await p.locator('.offer').count(), 0); await openMenuFrom(p);
+    await button(p, 'Challenges'); await p.locator('.map', { hasText: 'Landing roulette' }).click(); await button(p, 'Start'); await smash(p); assert.equal(await p.locator('.offer').count(), 0); await openMenuFrom(p);
+    await enterCup(p);
+    // The drone is held still until the countdown is over.
+    await p.waitForFunction(() => window.__fpv.state().race.cup > 0); await smash(p); assert.equal(await p.locator('.offer').count(), 0);
+  },
+  async 'Phone: the replay, its offer and the flight mode fit every screen'() {
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 780 }, { width: 568, height: 320 }, { width: 844, height: 390 }]) {
+      const p = await page({ viewport, hasTouch: true, isMobile: true }), size = `${viewport.width}x${viewport.height}`; await openJob(p, 'Slalom'); await smash(p);
+      await p.locator('.offer').waitFor(); assert.deepEqual(await clear(p, '.offer'), [], `offer ${size}`); assert.ok(await p.locator('.osd .mode').isVisible()); await p.getByRole('button', { name: 'Watch the replay' }).tap();
+      await p.locator('.replay').waitFor(); assert.deepEqual(await clear(p, '.replay'), [], `replay ${size}`); await p.getByRole('button', { name: 'Fly on' }).tap(); await p.locator('.replay').waitFor({ state: 'detached' });
+    }
+  },
+  async 'Coach: one suggestion with a reason, on the Lessons page and once after a mission, and it can be dismissed'() {
+    const p = await page(); assert.equal(await p.locator('.advice').count(), 0);
+    await p.evaluate(() => localStorage.setItem('fpv-school-v1', JSON.stringify({ stars: { hover: 2 }, coach: { n: { gates: 5, side: 4 } } }))); await p.reload();
+    assert.equal(await p.locator('.advice').count(), 1); await p.locator('.advice', { hasText: 'You often miss rings and gates.' }).getByText('Smooth turns').waitFor();
+    for (const n of [1, 0]) { await openLesson(p, 'Take off and land'); await until(p, 's.done'); assert.equal(await p.locator('.card .advice').count(), n); await button(p, 'All lessons'); assert.equal(await p.locator('.advice').count(), 1); }
+    await p.locator('.advice').getByRole('button', { name: 'Not now' }).click(); assert.equal(await p.locator('.advice').count(), 0); await p.reload(); assert.equal(await p.locator('.advice').count(), 0);
+  },
+  async 'Acro: named on the start page, chosen for a game, shown in flight, and with its own best time'() {
+    const p = await page(); await button(p, 'Acro: hold it level'); await p.getByRole('heading', { name: 'Acro: hold it level' }).waitFor(); assert.equal(await p.locator('.seg').count(), 0);
+    await openJob(p, 'Coin rush'); await p.locator('.osd .mode', { hasText: 'Self-level' }).waitFor(); await until(p, 's.done'); await button(p, 'All jobs and games');
+    await p.locator('.lesson', { hasText: 'Coin rush' }).click(); await button(p, 'Acro'); await p.getByText('Acro: you level the drone').waitFor(); assert.equal(await p.getByText('Your best').count(), 0);
+    await button(p, 'Start'); await p.locator('.osd .mode[data-mode=acro]', { hasText: 'Acro' }).waitFor(); await until(p, 's.done'); await button(p, 'All jobs and games'); const s = await saved(p); assert.ok(s.best.coins > 0 && s.best['coins:acro'] > 0 && s.best.coins !== s.best['coins:acro']);
+    await p.reload(); await button(p, 'Jobs and games'); await p.locator('.lesson', { hasText: 'Coin rush' }).click(); await p.getByText('Your best in acro').waitFor(); await button(p, 'Back'); await p.locator('.lesson', { hasText: 'Bullseye' }).click(); assert.equal(await p.locator('.seg').count(), 0);
+  },
+  async 'Drill: the picture goes, the height stays, and the ground view still works'() {
+    const p = await page(); await openJob(p, 'Lost picture'); await until(p, 's.index === 1 && s.hold > 0'); await p.evaluate(() => { const f = window.__fpv; for (let i = 0; i < 99 && !document.body.dataset.x; i++) { f.skip(0.1); if (f.state().runner.blind) document.body.dataset.x = 1; } });
+    await p.waitForFunction(() => document.body.classList.contains('blind')); assert.ok(await p.locator('.osd.bl').isVisible()); await p.keyboard.press('c'); await p.keyboard.press('c'); await p.waitForFunction(() => !document.body.classList.contains('blind'));
   },
   async 'Every map opens in free flight'() {
     const p = await page();

@@ -19,6 +19,7 @@ export interface HudState {
   touch: boolean; keyboard: boolean;
   agl: number; time: number; extra: string; warn: string; home: number;
 }
+export const MODE_NAME = { angle: 'Self-level', horizon: 'Horizon', acro: 'Acro' };
 export interface Box { x: number; y: number; w: number; h: number }
 /** Free space at the left for a plan or a second picture, clear of the readings and the sticks. */
 export function sideBox(touch: boolean, W = innerWidth, H = innerHeight): Box {
@@ -55,12 +56,12 @@ export function drawSticks(c: CanvasRenderingContext2D, cx: number, y: number, s
 export class Hud {
   private readonly c: CanvasRenderingContext2D;
   private readonly cells = {
-    alt: h('b'), speed: h('b'), volts: h('b'), time: h('b'), mode: h('b'), home: h('b'), warn: h('div', { class: 'osd-warn' }), extra: h('b'),
+    alt: h('b'), speed: h('b'), volts: h('b'), time: h('b'), mode: h('span', { class: 'mode' }), motors: h('b'), home: h('b'), warn: h('div', { class: 'osd-warn' }), extra: h('b'),
   };
   constructor(private readonly canvas: HTMLCanvasElement, readonly root: HTMLElement) {
     this.c = canvas.getContext('2d')!;
     const cell = (cls: string, label: string, b: HTMLElement) => h('div', { class: `osd ${cls}` }, h('span', {}, label), b);
-    root.append(cell('bl', 'height', this.cells.alt), cell('br', 'speed', this.cells.speed), cell('tl', 'battery', this.cells.volts), cell('tr', 'time', this.cells.time), cell('bl2', 'mode', this.cells.mode), cell('br2', 'home', this.cells.home), this.cells.warn);
+    root.append(cell('bl', 'height', this.cells.alt), cell('br', 'speed', this.cells.speed), cell('tl', 'battery', this.cells.volts), h('div', { class: 'osd tr' }, this.cells.mode, this.cells.time), cell('bl2', 'motors', this.cells.motors), cell('br2', 'home', this.cells.home), this.cells.warn);
     this.resize();
   }
   resize() { const r = Math.min(devicePixelRatio, 2); this.canvas.width = innerWidth * r; this.canvas.height = innerHeight * r; this.c.setTransform(r, 0, 0, r, 0, 0); }
@@ -71,7 +72,7 @@ export class Hud {
     this.clear();
     set(this.cells.alt, `${s.agl.toFixed(1)} m`); set(this.cells.speed, `${(d.speed * 3.6).toFixed(0)} km/h`);
     set(this.cells.volts, `${d.cellVolts.toFixed(2)} V`); set(this.cells.time, `${Math.floor(s.time / 60)}:${String(Math.floor(s.time % 60)).padStart(2, '0')}${s.extra}`);
-    set(this.cells.mode, `${{ angle: 'self-level', horizon: 'horizon', acro: 'acro' }[d.mode]}, ${d.crashed ? 'crashed' : d.armed ? 'motors on' : 'motors off'}`); set(this.cells.home, `${s.home.toFixed(0)} m`);
+    set(this.cells.mode, MODE_NAME[d.mode]); this.cells.mode.dataset.mode = d.mode; set(this.cells.motors, d.crashed ? 'crashed' : d.armed ? 'on' : 'off'); set(this.cells.home, `${s.home.toFixed(0)} m`);
     set(this.cells.warn, s.warn);
 
     if (s.fpv) this.horizon(d, s.tilt, s.fov, W, H, s.cross);

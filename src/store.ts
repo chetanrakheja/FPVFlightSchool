@@ -2,6 +2,7 @@ import type { DeviceMap } from './input/mapping';
 import type { Course } from './race/course';
 import type { Draft } from './race/edit';
 import type { Streak } from './race/daily';
+import { noHabits, type Habits } from './progress/coach';
 import { dropGhosts } from './race/ghost';
 
 export const CROSS = { white: '#fffaf0', yellow: '#ffe14a', green: '#4dff88', pink: '#ff5fd2', blue: '#4fd8ff', black: '#101512' };
@@ -30,6 +31,8 @@ export interface Tricks { count: Record<string, number>; best: number; of: strin
 interface Saved {
   /** Best scores of the modes, and anything else a mode keeps under its own name. */
   scores: Record<string, number>; modes: Record<string, unknown>;
+  /** What goes wrong often, and the flight mode chosen for a game. */
+  coach: Habits; gameMode: Record<string, string>;
   deliveries: number; medals: Record<string, string>;
   cup: Record<string, number>; badges: string[]; jobDays: string[];
   tricks: Tricks; streak: Streak;
@@ -44,12 +47,12 @@ const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)'
 const defaults: Saved = {
   settings: { rates: 'gentle', tilt: 20, fov: 95, volume: 0.5, stickMode: 2, ghost: true, hints: true, guides: true, cross: 'white', rules: true, battery: true, quality: phone ? 'low' : 'high', view: 'fpv' },
   free: { map: 'field', drone: 'trainer', mode: 'angle', time: 'day', wind: 0 },
-  scores: {}, modes: {}, deliveries: 0, medals: {}, cup: {}, badges: [], jobDays: [], stars: {}, best: {}, laps: {}, devices: {}, tricks: { count: {}, best: 0, of: [] }, streak: { last: '', run: 0, best: 0 }, courses: [], draft: null,
+  scores: {}, modes: {}, coach: noHabits(), gameMode: {}, deliveries: 0, medals: {}, cup: {}, badges: [], jobDays: [], stars: {}, best: {}, laps: {}, devices: {}, tricks: { count: {}, best: 0, of: [] }, streak: { last: '', run: 0, best: 0 }, courses: [], draft: null,
 };
 function load(): Saved {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    return { ...defaults, ...s, settings: { ...defaults.settings, ...s.settings }, free: { ...defaults.free, ...s.free }, tricks: { ...defaults.tricks, ...s.tricks }, streak: { ...defaults.streak, ...s.streak } };
+    return { ...defaults, ...s, settings: { ...defaults.settings, ...s.settings }, free: { ...defaults.free, ...s.free }, coach: { ...defaults.coach, ...s.coach }, tricks: { ...defaults.tricks, ...s.tricks }, streak: { ...defaults.streak, ...s.streak } };
   } catch { return structuredClone(defaults); }
 }
 export const store = load();

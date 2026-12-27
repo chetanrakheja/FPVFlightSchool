@@ -55,6 +55,9 @@ export const liftThrottle = (d: Drone, y: number) => {
 
 export interface Spawn { at: V3; heading: number; air?: boolean; roll?: number; pitch?: number; speed?: number }
 
+/** What the drone was doing at the moment it crashed, just before the bounce. */
+export interface Crash { ground: boolean; /** Points away from the thing it hit. */ normal: Vector3; vel: Vector3; up: Vector3; heading: number }
+
 export class Drone {
   spec: DroneSpec;
   rates: Rates = structuredClone(RATE_PRESETS.gentle.rates);
@@ -83,9 +86,12 @@ export class Drone {
   gust = 0;
   /** Emergency lesson: the drone shakes as if a prop is damaged. */
   shake = 0;
+  /** Drill: a weak motor, -1..1. Above 0 it is on the left, so the drone leans and pulls to the left. */
+  weak = 0;
   /** Cargo on a line, or lying where it was let go. Null for all ordinary flying. */
   load: Load | null = null;
   lastImpact = 0;
+  crash: Crash | null = null;
   time = 0;
 
   readonly up = new Vector3(0, 1, 0);
@@ -109,7 +115,7 @@ export class Drone {
     this.armed = !!s.air;
     this.power = s.air ? hoverThrottle(this.spec) : 0;
     this.freeze = s.air ? 2 : 0;
-    this.shake = 0;
+    this.shake = this.weak = 0; this.crash = null;
     this.axes();
   }
 
@@ -117,6 +123,9 @@ export class Drone {
   pose(pitchUp: number, yawLeft: number, rollLeft: number) {
     this.q.setFromEuler(this.e.set(pitchUp, yawLeft, rollLeft, 'YXZ')); this.vel.set(0, 0, 0); this.omega.set(0, 0, 0); this.onGround = false; this.axes();
   }
+
+  /** Put the drone somewhere, only to be looked at. Used by the replay. */
+  show(pos: Vector3, q: Quaternion) { this.pos.copy(pos); this.q.copy(q); this.axes(); }
 
   /** Returns why arming was refused, or null when armed. The same check a real flight controller makes. */
   arm(throttle: number): string | null {
@@ -191,7 +200,7 @@ export class Drone {
       this.charge = Math.max(0, this.charge - ((this.drain * dt) / (this.spec.hoverMinutes * 60)) * (this.power / hover) ** 1.6);
     }
     const sag = !this.batteryOn ? 1 : this.charge <= 0 ? 0.55 : MathUtils.lerp(0.82, 1, Math.min(1, this.charge * 2));
-    const thrust = G * this.spec.twr * thrustCurve(this.power) * sag;
+    const thrust = G * this.spec.twr * thrustCurve(this.power) * sag * (1 - 0.06 * Math.abs(this.weak));
 
     const target = this.targetRates(sticks, this.tmp2);
     const grounded = this.onGround && thrust < G * 1.02;
@@ -200,6 +209,8 @@ export class Drone {
       this.omega.x += lim((target.x - this.omega.x) / 0.035, 160) * dt;
       this.omega.z += lim((target.z - this.omega.z) / 0.035, 160) * dt;
       this.omega.y += lim((target.y - this.omega.y) / 0.06, 60) * dt;
+      // The flight controller holds against the weak side, but not all the way: about 8 degrees of lean are left.
+      if (this.weak) { const k = (this.power / hoverThrottle(this.spec)) * dt; this.omega.z += this.weak * 28 * k; this.omega.x -= Math.abs(this.weak) * 3 * k; }
     } else if (!this.crashed) this.omega.multiplyScalar(Math.exp(-(grounded ? 20 : 0.6) * dt));
     else this.omega.multiplyScalar(Math.exp(-1.5 * dt));
 
@@ -238,16 +249,17 @@ export class Drone {
       const vn = this.vel.dot(normal);
       if (vn >= 0) return;
       const flatTop = normal.y > 0.9 && this.up.y > 0.7;
-      this.impact(-vn, flatTop ? 3.5 : 3);
+      this.impact(-vn, flatTop ? 3.5 : 3, normal, false);
       this.vel.addScaledVector(normal, -vn * 1.3);
       this.vel.multiplyScalar(this.crashed ? 0.8 : 0.96);
     });
   }
 
-  private impact(v: number, limit: number) {
+  private impact(v: number, limit: number, normal: Vector3, ground: boolean) {
     if (v < limit) return;
     this.lastImpact = v;
     if (this.crashed) return;
+    this.crash = { ground, normal: normal.clone(), vel: this.vel.clone(), up: this.up.clone(), heading: this.heading };
     this.crashed = true;
     this.armed = false;
     this.omega.set(Math.sin(this.time * 50) * 9, 3, Math.cos(this.time * 40) * 9);
@@ -262,8 +274,8 @@ export class Drone {
     const vn = this.vel.dot(n);
     const slide = Math.sqrt(Math.max(0, this.vel.lengthSq() - vn * vn));
     if (vn < 0) {
-      this.impact(-vn, 3.5);
-      if (!this.crashed && !this.onGround && (this.up.dot(n) < 0.6 || slide > 7)) this.impact(Math.max(4, slide), 0);
+      this.impact(-vn, 3.5, n, true);
+      if (!this.crashed && !this.onGround && (this.up.dot(n) < 0.6 || slide > 7)) this.impact(Math.max(4, slide), 0, n, true);
       this.vel.addScaledVector(n, -vn * (this.crashed ? 1.35 : 1));
     }
     this.onGround = true;
