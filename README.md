@@ -56,6 +56,8 @@ Lesson text uses tokens such as `{y+}` (`src/lessons/words.ts`), which become "p
 
 - **Challenges**: longer games with their own rules. Landing roulette, Delivery rush (choose orders, carry parcels, plan the charging), Battery run (small tasks in growing wind), Explore (five hidden stones on every map), Precision (pipes, windows, train carriages, the house), Cinematic (film three shots smoothly with the camera drone) and Kite festival (film marked kites without touching a string).
 
+- **Career** (on the Challenges page): a small drone business in rupees. Customers order missions that already exist, sometimes with weather, a time limit or no crash allowed. Money buys drones, a big battery and repairs, and reputation brings better customers. It locks nothing outside itself, and its flights give the usual stars. All prices are game values.
+
 - **Pilot log** (on the Lessons page): a rank and 16 badges for lessons, jobs, races, tricks and the cup. **Jobs and games** also has a job of the day.
 
 - **Crash replay**: after a crash in a lesson, job, free flight or solo race, a small card names the reason and offers the last seconds from outside, slowly before the impact (V, a tap, or the right stick held to the right). The flight still starts again by itself.
@@ -76,6 +78,7 @@ There is no server of ours: lap times, ghosts and courses stay on the device. Th
 - `src/race`: courses, lap timing, ghosts, tricks, the course of the day, and the rules of the course builder and its links. No drawing here. Everything that flies gates uses the same small `Course` (`course.ts`). A daily course depends on the maps, so changing a map can change the course of a day. New maps join only from a fixed later date (`STRICT` in `daily.ts`).
 - `src/race/cup.ts` and `medals.ts`: the rules of the cup and the medal times.
 - `src/modes`: the challenges. The rules (`delivery.ts`, `survival.ts`, `explore.ts`, `precision.ts`) hold no drawing. `places.ts` lists the hidden stones by map, and `tight.ts` the precision courses.
+- `src/career`: the Career mode. `contracts.ts` lists every contract as data, and `rules.ts` holds money, repairs, reputation and offers. No browser code. The pages are in `src/modes/career-page.ts`. A mission flown for somebody is an `Order` (`src/modes/types.ts`), and `main.ts` only reports to it.
 - `src/progress`: the pilot log and the job of the day, worked out from the saved progress.
 - `src/friends`: flying together. `code.ts` squeezes a WebRTC description into a short code, `wire.ts` holds every message and checks what arrives, `room.ts` is the room and the race (no browser code), `smooth.ts` draws steady movement from 20 places a second, `rtc.ts` is the connection.
 - `src/race/replay.ts`: the last ten seconds of flight and the reason for a crash. `src/progress/coach.ts`: the counts and the suggestion.

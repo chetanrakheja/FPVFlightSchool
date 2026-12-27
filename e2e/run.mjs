@@ -100,6 +100,7 @@ const fits = async (viewport) => {
 const smash = (p) => p.evaluate(() => { const { drone: d, fly } = window.__fpv; d.freeze = 0; d.armed = true; d.onGround = false; d.crashed = false; d.pos.y += 6; for (let i = 0; i < 100; i++) fly(); d.vel.set(0, -14, 0); for (let i = 0; i < 1500 && !d.crashed; i++) fly(); if (!d.crashed) throw new Error('no crash'); });
 /** The replay offer and the replay itself stay on the screen, and off the sticks and buttons. */
 const clear = (p, what) => p.evaluate((q) => { const a = document.querySelector(q).getBoundingClientRect(), out = []; if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight) out.push('off screen'); for (const e of document.querySelectorAll('.task, .stick, .touchbar button, .osd, .views')) { const b = e.getBoundingClientRect(); if (b.width && getComputedStyle(e).display !== 'none' && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) out.push(e.className || e.textContent); } return out; }, what);
+const career = async (p) => { await button(p, 'Challenges'); await p.locator('.map', { hasText: 'Career' }).click(); await p.getByRole('heading', { name: 'Career', exact: true }).waitFor(); };
 // Longest first, so that the parallel workers finish together.
 const tests = {
   'Phone 375x667: every page fits and nothing overlaps': () => fits({ width: 375, height: 667 }),
@@ -537,6 +538,35 @@ const tests = {
     await p.evaluate(() => { const { drone: d, fly } = window.__fpv; d.pos.set(15, 2.6, 8); d.vel.set(0, 0, 0); for (let i = 0; i < 6750; i++) { d.freeze = 9; fly(); } }); await p.getByText('Look out: train!').waitFor();
     await openMenuFrom(p); await p.reload(); await button(p, 'Free flight'); assert.equal(await p.getByRole('button', { name: 'Rain', exact: true }).getAttribute('aria-pressed'), 'true');
     await button(p, 'Race'); await p.waitForTimeout(100); await button(p, 'Lessons'); await openLesson(p, 'Take off and land'); await p.waitForTimeout(300); const lesson = await seen(); assert.ok(!lesson.wet && lesson.wind === 0 && lesson.fog < 0.003);
+  },
+  async 'Career: a contract pays, a crash needs a repair, leaving costs reputation, and the mission itself stays free'() {
+    const p = await page(), saved = () => p.evaluate(() => JSON.parse(localStorage.getItem('fpv-school-v1')).modes.career), at = async (offers, more = {}) => { await p.evaluate(([offers, more]) => { const k = 'fpv-school-v1', s = JSON.parse(localStorage.getItem(k) ?? '{}'); s.modes = { ...s.modes, career: { v: 1, seed: 5, money: 500, rep: 30, offers, ...more } }; localStorage.setItem(k, JSON.stringify(s)); }, [offers, more]); await p.reload(); await career(p); };
+    await career(p); await p.getByText('What to do now').waitFor(); assert.equal(await p.locator('.offer-card').count(), 3); await at(['medicine-fast', 'spot-show', 'tank-roof']);
+    // Watching costs nothing.
+    await p.locator('.offer-card', { hasText: 'Medicine' }).click(); await p.getByText('Under 90 seconds').waitFor(); await button(p, 'Show me first'); await openMenuFrom(p); assert.equal((await saved()).flights, 0);
+    await p.locator('.offer-card', { hasText: 'Medicine' }).click(); await button(p, 'Fly this contract'); await p.evaluate(() => window.__fpv.skip(100)); await p.getByText('Very good work').waitFor(); assert.equal(await p.locator('.card .stars i.on').count(), 3);
+    await button(p, 'Back to my business'); let s = await saved(); assert.deepEqual([s.money, s.rep, s.flights, s.offers.length], [1100, 33, 1, 3]); assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('fpv-school-v1')).stars.medicine), 3);
+    // A crash is written down at once, also when the page is closed.
+    await at(['medicine-fast', 'spot-show', 'tank-roof']); await p.locator('.offer-card', { hasText: 'Medicine' }).click(); await button(p, 'Fly this contract'); await smash(p); assert.equal((await saved()).damage.trainer, 1);
+    await openMenuFrom(p); s = await saved(); assert.deepEqual([s.money, s.rep, s.flights], [500, 28, 1]); await p.getByRole('heading', { name: 'Repair the trainer' }).waitFor(); await button(p, 'Repair for Rs 120'); await p.getByText('is repaired').waitFor(); assert.equal((await saved()).money, 380);
+    // Without money there is still a way on, and a drone that is missing is explained.
+    await at(['spot-show', 'medicine-post', 'tank-roof'], { money: 0, damage: { trainer: 3 } }); await button(p, 'Repair for free'); await p.locator('.offer-card', { hasText: 'Water tank' }).click(); await p.getByText('You need the heavy lifter', { exact: true }).waitFor(); assert.equal(await p.getByRole('button', { name: 'Fly this contract' }).count(), 0);
+    await openJob(p, 'Water tank to the roof'); assert.equal((await state(p)).kind, 'lesson'); await openMenuFrom(p); assert.equal((await saved()).flights, 0);
+  },
+  async 'Career: damaged data, starting again, and delete progress'() {
+    const p = await page(), put = async (modes) => { await p.evaluate((m) => localStorage.setItem('fpv-school-v1', JSON.stringify({ stars: { spot: 2 }, modes: m })), modes); await p.reload(); await career(p); }, saved = () => p.evaluate(() => JSON.parse(localStorage.getItem('fpv-school-v1')));
+    for (const bad of [null, 5, { career: 'x' }, { career: { v: 1, money: 'a', offers: [1, 'no'], owned: 3, damage: null } }]) { await put(bad); assert.equal(await p.locator('.offer-card').count(), 3); }
+    await put({ career: { v: 1, seed: 3, money: 9000, rep: 50, flights: 12, owned: ['whoop'] } }); await p.getByRole('button', { name: 'Buy the camera drone' }).last().click(); await p.getByText('You bought the camera drone').waitFor(); assert.equal((await saved()).modes.career.money, 2000);
+    p.once('dialog', (d) => d.accept()); await button(p, 'Start the career again'); await p.getByText('A new career begins').waitFor(); let s = await saved(); assert.deepEqual([s.modes.career.money, s.modes.career.owned, s.stars.spot], [500, [], 2]);
+    await put({ career: { v: 1, seed: 3, money: 9000, rep: 50, flights: 12 } }); await button(p, 'Settings'); p.once('dialog', (d) => { assert.match(d.message(), /your career/); return d.accept(); }); await button(p, 'Delete my stars and times'); s = await saved(); assert.deepEqual([s.modes, s.stars], [{}, {}]);
+  },
+  async 'Career: the pages and a flight fit small phones'() {
+    for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
+      const p = await page({ viewport, hasTouch: true, isMobile: true }), fits = async (what) => assert.ok(await p.evaluate(() => { const s = document.querySelector('.scroll'); return s.scrollWidth <= s.clientWidth && document.documentElement.scrollWidth <= innerWidth; }), `${what} ${viewport.width}`);
+      await p.evaluate(() => localStorage.setItem('fpv-school-v1', JSON.stringify({ modes: { career: { v: 1, seed: 5, money: 104500, rep: 60, flights: 30, owned: ['whoop', 'camera'], damage: { camera: 2 }, offers: ['medicine-fast', 'jeep-film', 'village-map'] } } }))); await p.reload(); await career(p); await fits('home');
+      await p.locator('.offer-card', { hasText: 'Map a village' }).click(); await fits('contract'); await button(p, 'Back'); await p.locator('.offer-card', { hasText: 'Medicine' }).click(); await button(p, 'Fly this contract'); await p.waitForTimeout(150); assert.deepEqual(await overlaps(p), []);
+      await p.evaluate(() => window.__fpv.skip(100)); await p.getByRole('button', { name: 'Back to my business' }).waitFor(); assert.ok(await p.evaluate(() => document.querySelector('.card').scrollWidth <= innerWidth));
+    }
   },
   async 'Every map opens in free flight'() {
     const p = await page();

@@ -1,5 +1,6 @@
 import type { Object3D, PerspectiveCamera } from 'three';
 import { FreeFlight, type FreeEvent } from '../race/free';
+import type { Lesson } from '../lessons/types';
 import type { Drone, FlightMode, Sticks } from '../sim/drone';
 import type { MapDef, V3 } from '../sim/world';
 
@@ -69,7 +70,25 @@ export interface Play {
   done?(f: ModeFlight): void;
 }
 type Kid = Node | string | false | null | undefined;
+/** A mission flown for somebody, on their terms. The mission and its stars stay as they are; whoever ordered it hears how the flight went. */
+export interface Order {
+  /** The mission itself, whose stars and best time count. */
+  base: Lesson;
+  /** Said at the start: what was agreed. */
+  ask: string;
+  /** Shown before the pilot leaves. */
+  leaving: string;
+  crashed(): void; restarted(): void;
+  /** Called once at the end. Gives what to show under the stars, with the buttons. */
+  done(time: number): Kid[];
+  /** The pilot left before the end. `flown` is false when only the demo was watched. */
+  left(flown: boolean): void;
+}
 export interface ModeHost {
+  /** Fly this mission, as it is or changed, for an order. */
+  fly(l: Lesson, o: Order, demo?: boolean): void;
+  /** Turns tokens such as {t+} into words for the controls in use. */
+  read(t: string): string;
   shell(...kids: Kid[]): void; field(name: string, help: string, control: Node): HTMLElement;
   /** Buttons for one choice. Draw the page again in `pick`. */
   seg<T extends string | number>(value: T, options: [T, string][], pick: (v: T) => void): HTMLElement;
