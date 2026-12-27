@@ -10,6 +10,7 @@ import { getMap, MAP_IDS, type MapId } from '../sim/maps';
 import { save, store } from '../store';
 import { passOn } from './copy';
 import { h } from './dom';
+import { needsNet } from './offline';
 import { coursePicture } from './plan';
 
 type Kid = Node | string | false | null | undefined;
@@ -51,7 +52,7 @@ export class FriendsPages {
   /** For the Race page. */
   card() {
     const r = this.room;
-    return h('section', { class: 'module' }, h('h3', {}, 'Fly with friends'), h('p', { class: 'muted' }, r ? `You are in a room with ${r.others.map((p) => p.name).join(', ') || 'nobody else yet'}.` : 'Up to four pilots, each on their own phone or computer. Fly around together or race.'),
+    return h('section', { class: 'module' }, h('h3', {}, 'Fly with friends'), h('p', { class: 'muted' }, r ? `You are in a room with ${r.others.map((p) => p.name).join(', ') || 'nobody else yet'}.` : 'Up to four pilots, each on their own phone or computer. Fly around together or race.'), needsNet(),
       h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => this.open() }, r ? 'Back to the room' : 'Fly with friends')));
   }
   open() { if (this.room) this.page(); else this.start(); }
@@ -70,7 +71,7 @@ export class FriendsPages {
   private start(message = '') {
     this.parts = null; const name = this.nameBox(), link = h('input', { type: 'text', class: 'name', placeholder: 'Paste the invite link here', 'aria-label': 'Invite link', maxlength: 4000, autocomplete: 'off' });
     const open = () => { const s = read(link.value); if (s?.kind === 'invite') this.invited(s); else this.host.modal(h('h2', {}, s ? 'That is a reply code' : 'No invite in this text'), h('p', {}, s ? 'You need the invite link from the host. A reply code is what you send back.' : 'Part of the link may be missing. Ask your friend to send it again, and copy all of it.'), h('button', { class: 'btn go', onclick: () => this.host.close() }, 'OK')); };
-    this.host.shell(h('p', { class: 'muted' }, 'Race'), h('h2', {}, 'Fly with friends'), message && h('p', { class: 'warnbox' }, message),
+    this.host.shell(h('p', { class: 'muted' }, 'Race'), h('h2', {}, 'Fly with friends'), message && h('p', { class: 'warnbox' }, message), needsNet(),
       h('p', {}, 'One of you is the host. The host invites the others, one by one, and chooses what to fly. Only connect with people you know: they can see your network address. Read more at the end of this page.'),
       this.host.field('Your name', `Friends see it over your drone. Up to ${NAME} letters. Use a nickname, not your full name. It is kept on this device.`, name),
       h('h3', {}, 'Host'), h('p', { class: 'muted' }, 'You get a link to send to a friend.'), h('button', { class: 'btn go', onclick: () => { const n = this.takeName(name); if (n) this.begin(n); } }, 'Host a room'),
@@ -82,7 +83,7 @@ export class FriendsPages {
   invited(s: Signal) {
     if (this.room && !this.room.over) return this.host.modal(h('h2', {}, 'You are already in a room'), h('p', {}, 'Leave that room first, then open the invite again.'), h('button', { class: 'btn go', onclick: () => { this.host.close(); this.page(); } }, 'OK'));
     this.parts = null; const name = this.nameBox();
-    this.host.shell(h('p', { class: 'muted' }, 'Fly with friends'), h('h2', {}, `${s.name} invites you to fly`), h('p', {}, `You will get a reply code to send back. Then you are connected. Only join if you know ${s.name}: friends can see each other's network address.`),
+    this.host.shell(h('p', { class: 'muted' }, 'Fly with friends'), h('h2', {}, `${s.name} invites you to fly`), needsNet(), h('p', {}, `You will get a reply code to send back. Then you are connected. Only join if you know ${s.name}: friends can see each other's network address.`),
       this.host.field('Your name', `Friends see it over your drone. Up to ${NAME} letters. Use a nickname, not your full name.`, name),
       h('div', { class: 'row mt' }, h('button', { class: 'btn go', onclick: () => { const n = this.takeName(name); if (n) void this.join(s, n); } }, 'Join'), h('button', { class: 'btn', onclick: () => this.host.home() }, 'Not now')), this.privacy());
   }

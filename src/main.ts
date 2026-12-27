@@ -1,3 +1,4 @@
+import './offline/start';
 import '@fontsource/barlow/400.css';
 import '@fontsource/barlow/500.css';
 import '@fontsource/barlow/600.css';
@@ -44,6 +45,8 @@ import { ControllerPage } from './ui/controller';
 import { h, rich, starRow } from './ui/dom';
 import { FriendsPages } from './ui/friends';
 import { Mates } from './ui/mates';
+import { startOffline } from './offline/page';
+import { offlineFields } from './ui/offline';
 import { FlyBar } from './ui/flybar';
 import { tiltPad } from './ui/tiltpad';
 import { Hud, sideBox, type HudState } from './ui/hud';
@@ -602,6 +605,7 @@ function settingsPage() {
     field('Battery runs down', 'In free flight.', seg(s.battery, onOff, (v) => (s.battery = v))),
     field('India height reminder', 'Warns above 120 m in free flight.', seg(s.rules, onOff, (v) => (s.rules = v))),
     field('Graphics', 'Choose Low on a slow computer.', seg(s.quality, [['high', 'High'], ['low', 'Low']], (v) => { s.quality = v; drawn = ''; })),
+    ...offlineFields(field),
     h('h3', {}, 'Progress'), h('p', { class: 'small muted' }, 'Stars, lap times and controller setups are saved in this browser only.'),
     h('button', { class: 'btn', onclick: () => { if (confirm('Delete all stars, best times, challenge scores, ghosts, tricks, medals, cup results, pilot log and job days?')) { store.deliveries = 0; store.scores = {}; store.modes = {}; store.coach = noHabits(); store.medals = {}; store.cup = {}; store.badges = []; store.jobDays = []; store.stars = {}; store.best = {}; store.laps = {}; store.streak = { last: '', run: 0, best: 0 }; store.tricks = { count: {}, best: 0, of: [] }; dropGhosts(); save(); renderMenu(); } } }, 'Delete my stars and times'));
   ui.querySelector('.scroll')!.scrollTop = top;
@@ -756,5 +760,5 @@ if (params.has('test')) Object.assign(window, { __fpv: { tracks: builtIns().map(
 
 // The browser tests never ask a public server. They can name one of their own.
 if (params.has('test')) friends.stun = params.has('stun') ? [`stun:${params.get('stun')}`] : [];
-restoreLog(); openMenu('lessons'); fromLink();
+restoreLog(); openMenu('lessons'); fromLink(); startOffline(() => session.kind !== 'menu');
 requestAnimationFrame(frame);
