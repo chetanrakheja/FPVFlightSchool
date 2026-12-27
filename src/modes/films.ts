@@ -29,7 +29,7 @@ export const FILMS: Film[] = [
   { id: 'village', name: 'Village morning', about: 'A temple, a school and a water tower.', map: 'village', time: 'day', shots: [
     { name: 'Slow reveal', how: REVEAL, subject: [45, 8, -85], what: 'temple', path: line([45, 11, -58], [45, 24, -22]), speed: [1.5, 4], place: [0, 0] },
     { name: 'Fly past the school', how: PASS, subject: [-45, 5, -62], what: 'school', path: line([-14, 8, -36], [-72, 8, -36]), speed: [2, 4.5], place: [0, 0] },
-    { name: 'Round the water tower', how: CIRCLE, subject: [tx, 24, tz], what: 'water tower', path: arc([tx, 0, tz], 24, 23, 90, 270), speed: [2, 4.5], place: [0, 0] }] },
+    { name: 'Round the water tower', how: CIRCLE, subject: [tx, 30, tz], what: 'water tower', path: arc([tx, 0, tz], 27, 25, 90, 270), speed: [2, 4.5], place: [0, 0] }] },
   { id: 'energy', name: 'Power of the wind', about: 'A tall turbine and a line of steel towers.', map: 'energy', time: 'dusk', shots: [
     { name: 'Slow reveal', how: REVEAL, subject: turbine, what: 'turbine', path: line([4, 24, -26], [10, 44, 12]), speed: [1.5, 4], place: [0, 0] },
     { name: 'Round the turbine', how: CIRCLE, subject: turbine, what: 'turbine', path: arc(turbine, 36, 38, 180, 330), speed: [2, 5], place: [0, 0] },

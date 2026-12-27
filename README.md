@@ -4,7 +4,7 @@
 
 **Fly now: https://fpv.chetanrakheja.com/**
 
-A browser simulator that teaches FPV drone flying, from the first take-off to racing. It has 30 lessons, 40 jobs and games on 15 maps, races, and a knock-out cup. The jobs include deliveries on a line, mapping, crop spraying, inspection, search, filming, landing on a moving trolley and drone football. It works with RadioMaster and other EdgeTX/OpenTX radios, other USB joysticks, game controllers, a keyboard, or touch.
+A browser simulator that teaches FPV drone flying, from the first take-off to racing. It has 30 lessons, 43 jobs and games on 15 maps, races, and a knock-out cup. The jobs include deliveries on a line, mapping, crop spraying, inspection, search, filming, landing on a moving trolley and drone football. It works with RadioMaster and other EdgeTX/OpenTX radios, other USB joysticks, game controllers, a keyboard, or touch.
 
 ## Run it
 
@@ -50,7 +50,9 @@ Lesson text uses tokens such as `{y+}` (`src/lessons/words.ts`), which become "p
 
 - **Race > Fly with friends**: up to four pilots fly around together or race, each on their own device. The host sends an invite link, the friend sends a reply code back, and the browsers connect directly (WebRTC). It nearly always works on the same Wi-Fi. Between other networks it depends on the network, because there is no relay (TURN) server.
 
-- **Challenges**: longer games with their own rules. Landing roulette, Delivery rush (choose orders, carry parcels, plan the charging), Battery run (small tasks in growing wind), Explore (five hidden stones on every map) and Precision (pipes, windows, train carriages, the house).
+- **Drones**: besides the FPV drones there is a camera drone (keeps its place, camera tilts with Q and Z, the direction pad, two screen buttons, or a knob from the setup wizard) and a heavy lifter for the large loads in Deliveries.
+
+- **Challenges**: longer games with their own rules. Landing roulette, Delivery rush (choose orders, carry parcels, plan the charging), Battery run (small tasks in growing wind), Explore (five hidden stones on every map), Cinematic (film three shots smoothly with the camera drone) and Precision (pipes, windows, train carriages, the house).
 
 - **Pilot log** (on the Lessons page): a rank and 16 badges for lessons, jobs, races, tricks and the cup. **Jobs and games** also has a job of the day.
 
@@ -69,6 +71,8 @@ There is no server of ours: lap times, ghosts and courses stay on the device. Th
 - `src/modes`: the challenges. The rules (`delivery.ts`, `survival.ts`, `explore.ts`, `precision.ts`) hold no drawing. `places.ts` lists the hidden stones by map, and `tight.ts` the precision courses.
 - `src/progress`: the pilot log and the job of the day, worked out from the saved progress.
 - `src/friends`: flying together. `code.ts` squeezes a WebRTC description into a short code, `wire.ts` holds every message and checks what arrives, `room.ts` is the room and the race (no browser code), `smooth.ts` draws steady movement from 20 places a second, `rtc.ts` is the connection.
+- `src/sim/fleet.ts`: the drones and everything that depends on which one it is (weight, look, sound, line, camera). `hold.ts` is the position hold of the camera drone, `gimbal.ts` its camera, and `src/render/drones.ts` draws each shape.
+- `src/modes/films.ts` holds the shots of the Cinematic challenge, and `reel.ts` its scoring.
 - `src/render/ghost.ts`: a see-through drone with a colour and a name.
 - `src/input`: controller detection, mapping and the setup wizard.
 - `src/render`, `src/ui`: three.js scene, HUD and menus.

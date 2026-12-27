@@ -17,10 +17,10 @@ export function drawFinder(c: CanvasRenderingContext2D, f: Finder, fov: number, 
   const bx = f.box * a, by = f.box * b, m = f.ok ? bx : bx * 0.35, q = f.ok ? by : by * 0.35;
   both(2, col, () => { for (const s of [-1, 1]) for (const t of [-1, 1]) { const x = px + s * bx, y = py + t * by; c.moveTo(x - s * m, y); c.lineTo(x, y); c.lineTo(x, y - t * q); } });
   const text = (t: string, x: number, y: number, style: string, align: CanvasTextAlign, bold = true) => { c.font = `${bold ? 600 : 400} 13px Barlow, sans-serif`; c.textAlign = align; c.lineWidth = 3.5; c.strokeStyle = DARK; c.strokeText(t, x, y); c.fillStyle = style; c.fillText(t, x, y); };
-  text(f.name, px, py + by + 16, col, 'center');
-  const s = Math.floor(f.rec ?? 0), rx = W / 2 + a - 10;
-  text(f.rec === null ? 'READY' : `REC ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, rx, H / 2 + 5, PAPER, 'right');
-  if (f.rec !== null && f.rec % 1 < 0.65) { c.fillStyle = '#ff3b30'; c.beginPath(); c.arc(rx - 68, H / 2, 5, 0, 7); c.fill(); }
+  // Above the box: the lower corners belong to the sticks and the readings.
+  const s = Math.floor(f.rec ?? 0), title = `${f.rec === null ? 'READY' : `REC ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`}  ${f.name}`;
+  text(title, px, py - by - 8, col, 'center');
+  if (f.rec !== null && f.rec % 1 < 0.65) { c.fillStyle = '#ff3b30'; c.beginPath(); c.arc(px - c.measureText(title).width / 2 - 11, py - by - 12, 5, 0, 7); c.fill(); }
   // Outside the film: an arrow at its edge, the shortest way to turn.
   const { at } = f; if (!at.front || Math.max(Math.abs(at.x), Math.abs(at.y)) > 1) {
     const turn = at.front ? Math.atan2(-at.y * b, at.x * a) : at.side > 0 ? 0 : Math.PI, x = W / 2 + Math.cos(turn) * a * 0.82, y = H / 2 + Math.sin(turn) * b * 0.7;

@@ -351,7 +351,7 @@ export class View {
 
   /** Gates, zones and markers for a lesson, or the gates of a race circuit. */
   setLesson(l: Lesson | null, gates: Gate[]) {
-    this.clear(this.lesson); this.gates = []; this.shown = null;
+    this.clear(this.lesson); this.gates = []; this.shown = null; this.hoverBox.visible = this.pad.visible = this.arrow.visible = false;
     powerPads(this.pads, l?.pads); if (this.panes) this.panes.emissiveIntensity = l?.dark ? 0 : 0.5;
     // Clear all the landing and cargo circles before take-off, including later ones.
     const grass = this.tufts;

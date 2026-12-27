@@ -99,7 +99,7 @@ export class Cinematic extends ModeFlight {
   private start() {
     const { path } = this.shot, a = path[this.point], b = path[Math.min(path.length - 1, this.point + 4)], f = headingVec(this.drone.heading), x = b[0] - a[0], z = b[2] - a[2], ahead = x * f.x + z * f.z, right = -x * f.z + z * f.x, up = b[1] - a[1];
     const go = Math.abs(ahead) > Math.abs(right) ? (ahead > 0 ? '{P+}' : '{P-}') : right > 0 ? '{R+}' : '{R-}';
-    return `Rolling! ${go} gently${up > 0.4 ? ', and {t+} a little' : ''}.`;
+    return `Rolling! ${go}${up > 0.4 ? ', and {t+} a little' : ''}. Stay under ${this.shot.speed[1]} m/s.`;
   }
   private cut() {
     const r = this.reel!; this.reels.push(r); this.reel = null; this.stage = 'cut'; this.wait = 3.5; this.goal = null; this.sound('great');
