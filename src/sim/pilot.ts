@@ -77,7 +77,7 @@ export class DemoPilot {
       }
       case 'pickup': {
         if (run.load!.held) return this.goto(d, new Vector3(run.load!.pos.x, to.y, run.load!.pos.z), 1, d.heading);
-        if (flat > 0.7) to.y = Math.max(2.5, Math.min(d.pos.y, 6));
+        if (flat > 0.7) to.y = s.at[1] + Math.max(2.5, Math.min(d.pos.y - s.at[1], 6));
         return this.goto(d, to, pace, flat > 3 ? this.bearing(d, to) : d.heading);
       }
       case 'drop':
