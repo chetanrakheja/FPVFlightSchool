@@ -12,4 +12,4 @@ export const NOT_TEXT: (string | RegExp)[] = [
  * Files whose texts may still wait for their Hindi: their list is printed, and the test stays green. Paths inside src.
  * Empty when everything is translated.
  */
-export const LATER: string[] = ['career/', 'modes/career-page'];
+export const LATER: string[] = [];

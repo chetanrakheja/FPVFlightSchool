@@ -1,9 +1,10 @@
 import { contract, droneOf, lessonOf, missionOf, terms, type Contract } from '../career/contracts';
 import { begin, buy, canBuy, canFly, canRepair, COSTS, crash, damaged, finish, giveUp, goal, has, ITEMS, levelOf, LEVELS, missing, next, payOf, repair, repairCost, REPAIR, restore, SHOP, type Career, type Item } from '../career/rules';
+import { t as tr } from '../lang';
 import { DRONES } from '../sim/drone';
 import { getMap } from '../sim/maps';
 import { save, store } from '../store';
-import { h, rich } from '../ui/dom';
+import { h, remade, rich } from '../ui/dom';
 import type { Mode, ModeHost, Order } from './types';
 
 const rs = (n: number) => `${n < 0 ? '−' : ''}Rs ${Math.abs(n).toLocaleString('en-IN')}`;
@@ -53,7 +54,7 @@ export function careerHome(host: ModeHost, said = '') {
     later.length > 0 && h('p', { class: 'muted' }, `Better customers will also ask for: ${later.map(named).join(', ')}.`),
     h('p', { class: 'small muted mt' }, 'Prices, pay and repairs are made up for this game. They are not advice for a real business. Real work with drones in India needs the right papers: see India rules.'),
     h('p', { class: 'small muted' }, 'Nothing else changes: every mission, drone and map stays free to fly.'),
-    h('div', { class: 'row mt' }, h('button', { class: 'btn', onclick: () => host.home() }, 'All challenges'), s.flights + s.owned.length + Object.keys(s.damage).length > 0 && h('button', { class: 'link', onclick: () => { if (confirm('Start your career again? Your money, drones and reputation here are lost. Your stars and best times stay.')) { keep(begin(seed())); careerHome(host, 'A new career begins.'); top(); } } }, 'Start the career again')));
+    h('div', { class: 'row mt' }, h('button', { class: 'btn', onclick: () => host.home() }, 'All challenges'), s.flights + s.owned.length + Object.keys(s.damage).length > 0 && h('button', { class: 'link', onclick: () => { if (confirm(tr('Start your career again? Your money, drones and reputation here are lost. Your stars and best times stay.'))) { keep(begin(seed())); careerHome(host, 'A new career begins.'); top(); } } }, 'Start the career again')));
 }
 
 function contractPage(host: ModeHost, c: Contract) {
@@ -68,7 +69,7 @@ function contractPage(host: ModeHost, c: Contract) {
     times > 0 && pay < c.pay && h('p', { class: 'small muted' }, 'You have done this mission before, so it pays less than the first time.'),
     w && h('p', { class: 'need' }, `${w}.`, m ? (canBuy(s, m) ? '' : ` It costs ${rs(SHOP[m].price)}, and you have ${rs(s.money)}. Choose another contract for now.`) : ''),
     h('div', { class: 'row mt' }, h('button', { class: 'btn', onclick: () => host.fly(l, o, true) }, 'Show me first'), h('button', { class: 'btn', onclick: back }, 'Back')),
-    h('h3', {}, 'How to fly it'), ...base.brief.map((b) => h('p', {}, ...rich(host.read(b)))), base.watch && h('ul', { class: 'watch' }, base.watch.map((x) => h('li', {}, x))),
+    h('h3', {}, 'How to fly it'), ...base.brief.map((b) => remade(h('p'), () => rich(host.read(b)))), base.watch && h('ul', { class: 'watch' }, base.watch.map((x) => h('li', {}, x))),
     h('p', { class: 'small muted mt' }, `This flight also gives the usual stars. The third one needs less than ${base.par} seconds.`));
   // The next thing to do is always on the screen, as on the Free flight page.
   const go = (text: string, run: () => void) => h('button', { class: 'btn go', onclick: run }, text), price = Math.min(s.money, repairCost(s, d));
