@@ -2,6 +2,7 @@ import type { MapId } from '../sim/maps';
 import type { FlightMode, Spawn } from '../sim/drone';
 import type { Cargo } from '../sim/load';
 import type { Rect } from '../sim/sites';
+import type { Weather } from '../sim/weather';
 import type { Gate, V3 } from '../sim/world';
 
 export type Axis = 'throttle' | 'yaw' | 'pitch' | 'roll';
@@ -59,6 +60,8 @@ export type Step = StepBase & (
   | { kind: 'signal'; up: number; hold: number }
   /** Stay with something that moves round a loop. With `film` it must also be in the picture. */
   | { kind: 'follow'; what: 'jeep' | 'firefly'; path: V3[]; speed: number; near: number; far: number; hold: number; film: boolean; y: number }
+  /** Fly beside the train of the map, at this x and height, with it in the picture. The lesson needs `traffic`. */
+  | { kind: 'film'; x: number; y: number; near: number; far: number; hold: number }
   | { kind: 'trolley'; speed: number }
   | { kind: 'football'; goals: number }
   /** Touch every one, in any order. */
@@ -96,6 +99,10 @@ export interface Lesson {
   par: number;
   time?: 'day' | 'dusk' | 'night';
   wind?: { x: number; z: number; gust: number };
+  /** Only a picture: rain in a lesson brings no wind of its own, so give it `wind` too. */
+  weather?: Weather;
+  /** Trains, cars and birds of the map. They are solid. The number is the second of their timetable at which the lesson starts. */
+  traffic?: number;
   /** Battery at the start, 0..1. With this the battery runs down, and empty means starting again. */
   battery?: number;
   /** How many times faster than normal the battery runs down, so that a small map can stand for a long trip. */

@@ -53,6 +53,10 @@ import { MODES } from './modes';
 import type { ModeFlight, ModeHost, ModeView, Play } from './modes/types';
 import { ModeBar } from './ui/modebar';
 import { Noise } from './ui/noise';
+import { TrafficView } from './render/traffic';
+import { WeatherView } from './render/weather';
+import { Traffic } from './sim/traffic';
+import { WEATHER, type Weather } from './sim/weather';
 import { homeFlight } from './lessons/home';
 
 type Tab = 'lessons' | 'jobs' | 'modes' | 'race' | 'free' | 'controller' | 'settings' | 'rules';
@@ -72,7 +76,7 @@ try { view = new View($<HTMLCanvasElement>('scene')); } catch (e) {
   throw e;
 }
 
-const noise = new Noise(); $('hud').before(noise.root);
+const noise = new Noise(); const sky = new WeatherView(view), lively = new TrafficView(view.scene); $('hud').before(noise.root, sky.wet.root);
 const mission = new MissionView(); view.scene.add(mission.root);
 const rival = new GhostDrone(), rivalPos = new Vector3(), rivalTurn = new Quaternion(); view.scene.add(rival.root);
 /** The best lap, at the same moment of the lap as the pilot is now. */
@@ -99,18 +103,18 @@ function openMenu(t: Tab = tab, draw = true) {
   if (tab !== t) ui.querySelector('.scroll')?.scrollTo(0, 0);
   tab = t; paused = false; document.body.classList.remove('flying', 'crashed', 'quiz', 'carry'); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); hud.clear();
   endPlay();
-  if (t === 'free') backdrop(freeMap(), store.free.time); else backdrop('field');
+  if (t === 'free') backdrop(freeMap(), store.free.time, undefined, store.free.weather); else backdrop('field');
   if (draw) renderMenu();
 }
 
 const freeMap = () => (MAP_IDS.includes(store.free.map as MapId) ? store.free.map : 'field') as MapId;
 /** What the demo pilot flies behind the menu, and the map and light it needs. The scene is only built when it can be seen. */
-let behind = '', drawn = '', behindTime: Free['time'] = 'day';
-function backdrop(map: MapId, time: Free['time'] = 'day', lesson: Lesson = homeFlight(map)) {
-  const key = `${lesson.id}|${map}|${time}`;
+let behind = '', drawn = '', behindTime: Free['time'] = 'day', behindSky: Weather = 'clear';
+function backdrop(map: MapId, time: Free['time'] = 'day', lesson: Lesson = homeFlight(map), weather: Weather = lesson.weather ?? 'clear') {
+  const key = `${lesson.id}|${map}|${time}${weather === 'clear' ? '' : `|${weather}`}`;
   if (session?.kind === 'menu' && behind === key) return;
   if (session?.kind !== 'menu') drawn = '';
-  behind = key; behindTime = time; endPlay();
+  behind = key; behindTime = time; behindSky = weather; endPlay();
   drone.rates = structuredClone(RATE_PRESETS.gentle.rates); drone.disarm();
   session = { kind: 'menu', runner: new LessonRunner(lesson, drone), pilot: new DemoPilot() };
 }
@@ -118,7 +122,7 @@ function backdrop(map: MapId, time: Free['time'] = 'day', lesson: Lesson = homeF
 function showBehind() {
   if (session.kind !== 'menu' || drawn === behind) return;
   const l = session.runner.lesson; drawn = behind;
-  view.setWorld(getMap(l.map), behindTime, store.settings.quality); view.setLesson(l, l.map === 'race' ? getMap('race').circuit! : lessonGates(l)); mission.clear();
+  view.setWorld(getMap(l.map), behindTime, store.settings.quality); sky.set(behindSky, behindTime, store.settings.quality === 'low'); view.setLesson(l, l.map === 'race' ? getMap('race').circuit! : lessonGates(l)); mission.clear();
 }
 function endPlay() { if (session?.kind === 'free' && session.play) { view.scene.remove(session.play.view.root); session.play.view.dispose(); delete session.play; } }
 
@@ -127,7 +131,7 @@ function startLesson(lesson: Lesson, demo = false) {
   applySettings();
   const runner = new LessonRunner(lesson, drone, onLesson);
   session = { kind: 'lesson', lesson, day: isJob(lesson) ? jobDay(lesson) : undefined, runner, demo: demo ? new DemoPilot() : null };
-  view.setWorld(getMap(lesson.map), lesson.time ?? 'day', store.settings.quality);
+  view.setWorld(getMap(lesson.map), lesson.time ?? 'day', store.settings.quality); sky.set(lesson.weather ?? 'clear', lesson.time ?? 'day', store.settings.quality === 'low');
   view.setLesson(lesson, lesson.map === 'race' ? getMap('race').circuit! : lessonGates(lesson));
   camera = lesson.view === 'los' ? 'los' : store.settings.view; beginFlight();
 }
@@ -145,13 +149,13 @@ function startCup(c: Cup, rivals: Rival[]) {
   flyFree(courseMap(c.course), c.course, { drone: droneFor(c).id, mode: store.free.mode, time: 'day', wind: 0 },
     () => race.cup.start(firstRound(c.course, c.level)), back, false, undefined, { c, rivals });
 }
-function flyFree(map: MapDef, course: Course | null, o: Pick<Free, 'drone' | 'mode' | 'time' | 'wind'>, again: () => void, back: () => void, tricks = false, mates?: Mates, round?: { c: Cup; rivals: Rival[] }) {
+function flyFree(map: MapDef, course: Course | null, o: Pick<Free, 'drone' | 'mode' | 'time' | 'wind'> & { weather?: Weather }, again: () => void, back: () => void, tricks = false, mates?: Mates, round?: { c: Cup; rivals: Rival[] }) {
   if (!mates) friends.busy(); endFriends(); endPlay(); applySettings();
   drone.spec = DRONES[o.drone] ?? DRONES.trainer; drone.mode = o.mode; drone.batteryOn = store.settings.battery && !(mates && course); drone.load = null;
-  drone.wind.set(o.wind * 0.85, 0, o.wind * 0.5); drone.gust = o.wind * 0.25;
-  const fly = round ? new CupFlight(round.c, round.rivals, drone, onFree) : mates ? new FriendFlight(map, course, drone, onFree) : new FreeFlight(map, course, drone, onFree, tricks ? new TrickCounter() : null); fly.ghost = course && !mates && !round ? loadGhost(course.id) : null;
+  const weather = o.weather ?? 'clear', wind = o.wind + WEATHER[weather].wind; drone.wind.set(wind * 0.85, 0, wind * 0.5); drone.gust = wind * 0.25;
+  const fly = round ? new CupFlight(round.c, round.rivals, drone, onFree) : mates ? new FriendFlight(map, course, drone, onFree) : new FreeFlight(map, course, drone, onFree, tricks ? new TrickCounter() : null); if (tricks) fly.traffic = new Traffic(map); fly.ghost = course && !mates && !round ? loadGhost(course.id) : null;
   session = { kind: 'free', fly, again, back, mates, cup: fly instanceof CupFlight ? new CupView(fly, view.scene, (n) => sound.beep(n)) : undefined };
-  view.setWorld(map, o.time, store.settings.quality); view.showStep(null, 0, 0, () => 0);
+  view.setWorld(map, o.time, store.settings.quality); sky.set(weather, o.time, store.settings.quality === 'low'); view.showStep(null, 0, 0, () => 0);
   camera = store.settings.view; beginFlight();
 }
 /** One game of the Challenges page. */
@@ -162,7 +166,7 @@ function startPlay(p: Play) {
   const fly = p.flight(drone, onFree), v = p.view(fly);
   fly.sound = (e) => { if (e === 'good') { sound.beep([880, 1180], 0.07); buzz(20); } if (e === 'great') { sound.beep([660, 880, 1320], 0.1); buzz(40); } if (e === 'bad') sound.beep([330, 220], 0.12); if (e === 'tick') sound.beep([780], 0.05); };
   session = { kind: 'free', fly, again: () => startPlay(p), back: () => openMenu('modes'), play: { p, view: v, over: false } };
-  view.setWorld(p.map, p.time, store.settings.quality); view.showStep(null, 0, 0, () => 0); view.scene.add(v.root);
+  view.setWorld(p.map, p.time, store.settings.quality); sky.set('clear', p.time, false); view.showStep(null, 0, 0, () => 0); view.scene.add(v.root);
   camera = store.settings.view; beginFlight();
 }
 const playing = () => (session.kind === 'free' && session.play ? (session.fly as ModeFlight) : null);
@@ -539,14 +543,15 @@ function trickList() {
 }
 function freePage() {
   const f = store.free, tip = suits(getMap((MAP_IDS.includes(f.map as MapId) ? f.map : 'field') as MapId));
-  const top = ui.querySelector('.scroll')?.scrollTop ?? 0; backdrop(freeMap(), f.time);
+  const top = ui.querySelector('.scroll')?.scrollTop ?? 0; backdrop(freeMap(), f.time, undefined, f.weather);
   shell(h('h2', {}, 'Free flight'), h('p', {}, 'No tasks. Pick a place and fly. Rolls, flips and loops are named and scored: ', h('button', { class: 'link', onclick: trickList }, 'see the tricks'), '.', store.tricks.best > 0 && ` Best trick score: ${store.tricks.best}.`),
     h('div', { class: 'maps' }, MAP_IDS.map((id) => { const m = getMap(id); return h('button', { class: 'map', 'aria-pressed': String(f.map === id), onclick: () => { pickMap(id); save(); renderMenu(); } }, h('img', { src: mapPicture(id), alt: '', loading: 'lazy' }), h('div', {}, h('b', {}, m.name), m.blurb, lapOf(id))); })),
     h('div', { class: 'mt' },
       field('Drone', tip ? `The ${DRONES[tip].name.toLowerCase()} suits this place best. ${f.drone === tip ? '' : 'You chose another one.'}` : DRONES[f.drone]?.note ?? '', seg(f.drone, Object.values(DRONES).map((d) => [d.id, d.name]), (v) => { f.drone = v; delete f.before; })),
       field('Mode', { angle: 'Levels itself. No rolls or flips.', horizon: 'Levels itself, but full stick flips.', acro: 'No levelling at all.' }[f.mode], seg<FlightMode>(f.mode, [['angle', 'Self-level'], ['horizon', 'Horizon'], ['acro', 'Acro']], (v) => (f.mode = v))),
       field('Time', '', seg(f.time, [['day', 'Day'], ['dusk', 'Dusk'], ['night', 'Night']], (v) => (f.time = v))),
-      field('Wind', '', seg(f.wind, [[0, 'None'], [3, 'Breeze'], [6, 'Strong']], (v) => (f.wind = v)))));
+      field('Wind', '', seg(f.wind, [[0, 'None'], [3, 'Breeze'], [6, 'Strong']], (v) => (f.wind = v))),
+      field('Weather', { clear: '', rain: 'A wet camera, and a little more wind.', fog: 'You see about 60 metres.' }[f.weather], seg<Weather>(f.weather, [['clear', 'Clear'], ['rain', 'Rain'], ['fog', 'Fog']], (v) => (f.weather = v)))));
   // Below the list, not in it: the way to start is always on the screen.
   ui.querySelector('.panel')!.append(h('div', { class: 'launch' }, h('div', {}, h('b', {}, getMap((MAP_IDS.includes(f.map as MapId) ? f.map : 'field') as MapId).name), h('span', {}, `${(DRONES[f.drone] ?? DRONES.trainer).name}, ${{ angle: 'self-level', horizon: 'horizon', acro: 'acro' }[f.mode]} mode`)), h('button', { class: 'btn go', onclick: startFree }, 'Fly')));
   ui.querySelector('.scroll')!.scrollTop = top;
@@ -578,6 +583,9 @@ function settingsPage() {
 }
 
 /* ------------------------------------------------------------------ main loop */
+/** What is about to drive into the drone. One short horn for each. */
+let horn = '';
+const trafficNow = () => (session.kind === 'lesson' ? session.runner.traffic : session.kind === 'free' ? session.fly.traffic : null);
 const params = new URLSearchParams(location.search), noRender = params.has('norender');
 let last = performance.now(), acc = 0;
 /** Watch the frame rate. Below about 28 frames a second for three seconds, make the picture simpler. */
@@ -622,6 +630,8 @@ function frame(now: number) {
   view.guides = store.settings.guides && !menu;
   view.update(drone, mode, (session.kind === 'lesson' && session.lesson.eye) || map.pilot, tilt, store.settings.fov, dt, world.heightAt(drone.pos.x, drone.pos.z));
   showGhost();
+  const moving = trafficNow(); lively.update(moving, (session.kind === 'lesson' ? session.lesson.time ?? 'day' : session.kind === 'free' ? store.free.time : 'day') !== 'day', drone.pos); sky.update(dt, world, drone.wind, !menu && mode === 'fpv');
+  if (!paused && (moving?.alert ?? '') !== horn) { horn = moving?.alert ?? ''; if (horn) sound.beep([392, 494], 0.16); }
   const arm = session.kind === 'free' && (session.cup || session.mates) ? speak('{Arm} now.', hands()) : '';
   if (session.kind === 'free') session.cup?.draw(view.camera, arm);
   if (session.kind === 'free' && session.mates) { const m = session.mates; m.send(now, drone.pos, drone.q, drone.crashed); m.draw(now, view.camera); m.text(now, drone.armed, arm); }
@@ -680,7 +690,7 @@ function drawHud(heightAt: (x: number, z: number) => number, tilt: number) {
       if (j instanceof Cover) plan = { id: j, version: j.version, nx: j.nx, nz: j.nz, good: j.good, some: j.n, area: j.s.area, way: j.way, leg: j.leg, dots: [], at: [j.spot.x, j.spot.z] };
       if (s.kind === 'search') { const q = j as Search; plan = { id: j, version: 0, nx: 0, nz: 0, good: null, some: null, area: s.area, way: q.way, leg: q.leg, dots: q.at.filter((_, i) => q.found[i]).map((t) => [t[0], t[2]]), at: [p.x, p.z] }; focus = { angle: 24, part: q.focus, ok: r.ok }; }
       if (s.kind === 'inspect') focus = { angle: 11, part: (j as Inspect).focus, ok: r.ok };
-      if (s.kind === 'follow' && s.film) focus = { angle: 27, part: r.hold, ok: r.ok };
+      if (s.kind === 'film' || (s.kind === 'follow' && s.film)) focus = { angle: 27, part: r.hold, ok: r.ok };
     }
   } else if (session.kind === 'free') {
     quiet = !!session.cup || clock < messageUntil;
@@ -691,7 +701,7 @@ function drawHud(heightAt: (x: number, z: number) => number, tilt: number) {
   }
   const t = at && view.project(...at);
   const low = drone.batteryOn && drone.charge < 0.2, high = session.kind === 'free' && store.settings.rules && agl > 110;
-  const warn = drone.charging ? `Charging ${Math.round(drone.charge * 100)}%` : session.kind === 'free' && session.cup?.flight.waiting ? '' : clock < messageUntil ? message : drone.crashed ? '' : high ? (agl > 120 ? 'Above 120 m: yellow airspace in India' : 'Close to the 120 m limit') : low ? (drone.charge <= 0 ? 'Battery empty' : 'Low battery: land soon')
+  const warn = drone.charging ? `Charging ${Math.round(drone.charge * 100)}%` : session.kind === 'free' && session.cup?.flight.waiting ? '' : clock < messageUntil ? message : drone.crashed ? '' : horn ? `Look out: ${horn}!` : high ? (agl > 120 ? 'Above 120 m: yellow airspace in India' : 'Close to the 120 m limit') : low ? (drone.charge <= 0 ? 'Battery empty' : 'Low battery: land soon')
     : session.kind === 'free' && !drone.armed && drone.onGround && !session.mates?.room.waiting ? speak(input.source === 'touch' ? '{Arm}, then {t+}' : '{Arm}', hands()) : '';
   const f = headingVec(drone.heading), gx = goal ? goal.at[0] - p.x : 0, gz = goal ? goal.at[2] - p.z : 0;
   const quiz = session.kind === 'lesson' && session.runner.step.kind === 'quiz';

@@ -1,6 +1,7 @@
 import { MathUtils, Vector3 } from 'three';
 import { RAILWAY, STADIUM } from '../sim/sites';
 import { Load } from '../sim/load';
+import { Loop } from '../sim/loop';
 import { headingVec, rad, type V3 } from '../sim/world';
 import { Herds, SCARE } from './wildlife';
 import type { LessonRunner } from './runner';
@@ -347,20 +348,6 @@ class Search extends Job {
   }
 }
 
-/** A closed loop that something drives round. Corners are rounded by averaging two points on the line. */
-export class Loop {
-  readonly length: number;
-  private readonly at: number[] = [0];
-  constructor(private readonly p: V3[], private readonly ease = 5) { p.forEach((a, i) => { const b = p[(i + 1) % p.length]; this.at.push(this.at[i] + Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])); }); this.length = this.at[p.length]; }
-  private raw(s: number, out: Vector3) {
-    s = ((s % this.length) + this.length) % this.length; let i = 0; while (this.at[i + 1] < s) i++;
-    const a = this.p[i], b = this.p[(i + 1) % this.p.length], t = (s - this.at[i]) / (this.at[i + 1] - this.at[i] || 1);
-    return out.set(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t);
-  }
-  private readonly u = new Vector3();
-  point(s: number, out = new Vector3()) { this.raw(s + this.ease / 2, out); return out.add(this.raw(s - this.ease / 2, this.u)).multiplyScalar(0.5); }
-}
-
 class Follow extends Job {
   readonly loop: Loop;
   gone = 0; readonly pos = new Vector3(); readonly vel = new Vector3(); private kept = 0; private moving = false;
@@ -505,10 +492,29 @@ export class Football extends Job {
   }
 }
 
+/** Keep beside the train while it drives and while it stands. It is the real, solid one of the map. */
+class Film extends Job {
+  readonly pos = new Vector3(); readonly vel = new Vector3(); private kept = 0;
+  constructor(run: LessonRunner, readonly s: Of<'film'>) { super(run); }
+  update(dt: number) {
+    const s = this.s, d = this.d, m = this.run.traffic!.movers[0], p = this.pos.copy(m.pos).setY(m.pos.y + 2), look = p.toArray(), dist = this.dist(look), off = this.offCentre(look); this.vel.copy(m.vel);
+    this.ok = !d.onGround && dist >= s.near && dist <= s.far && off < 27;
+    this.kept = clamp(this.kept + (this.ok ? dt : -dt * 0.3), 0, s.hold); this.progress = this.kept / s.hold; this.done = this.kept >= s.hold;
+    this.status = `Filmed ${Math.round(this.progress * 100)}%   distance ${dist.toFixed(0)} m (${s.near} to ${s.far})`;
+    this.guide = { at: [s.x, s.y, p.z], r: 4, tall: 1.6, look, label: 'TRAIN', heading: compass(p.x - s.x, 0) };
+    const dx = s.x - d.pos.x, dz = p.z - d.pos.z, vx = this.vel.x - d.vel.x, vz = this.vel.z - d.vel.z, turn = this.run.bearing(p.x, p.z), ax = dx + vx * 1.2, az = dz + vz * 1.2, side = Math.abs(ax) > Math.abs(az);
+    this.coach = this.ground() || this.height(s.y, 1.5)
+      || (Math.abs(turn) > 20 && Math.abs(dz) < 25 ? `The train is to the ${turn > 0 ? 'right' : 'left'}. ${turn > 0 ? '{Y+}' : '{Y-}'} to turn to it.` : '')
+      || (Math.max(Math.abs(ax), Math.abs(az)) > 2.5 ? `${side ? (ax * (p.x - s.x) > 0 ? 'Too far from it' : 'Too close to it') : Math.abs(dz) > 12 ? 'The train is getting away' : 'Stay beside it'}. ${side ? this.nudge(ax, 0) : this.nudge(0, az)} gently.` : 'Good. Match its speed.');
+  }
+}
+
+export { Loop };
 export type { Pickup, Drop, Inspect, Search, Follow, Collect, Orbit };
 /** The job for a step, or null for an ordinary flying step. */
 export function makeJob(run: LessonRunner, s: Step): Job | null {
   switch (s.kind) {
+    case 'film': return new Film(run, s);
     case 'football': return new Football(run, s); case 'trolley': return new Trolley(run, s);
     case 'pickup': return new Pickup(run, s); case 'drop': return new Drop(run, onTop(run, s)); case 'cover': return new Cover(run, s); case 'inspect': return new Inspect(run, s);
     case 'search': return new Search(run, s); case 'follow': return new Follow(run, s); case 'collect': return new Collect(run, s); case 'orbit': return new Orbit(run, s);

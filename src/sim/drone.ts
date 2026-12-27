@@ -244,7 +244,8 @@ export class Drone {
     });
   }
 
-  private impact(v: number, limit: number) {
+  /** A knock at `v` m/s. At `limit` or more it is a crash. */
+  impact(v: number, limit: number) {
     if (v < limit) return;
     this.lastImpact = v;
     if (this.crashed) return;

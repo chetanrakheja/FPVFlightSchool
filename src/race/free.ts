@@ -1,4 +1,5 @@
 import { STEP, type Drone, type Sticks } from '../sim/drone';
+import type { Traffic } from '../sim/traffic';
 import { World, type MapDef } from '../sim/world';
 import { recharge } from '../sim/chargers';
 import type { Course } from './course';
@@ -19,6 +20,8 @@ export class FreeFlight {
   /** The lap to fly against, and how far ahead of it the last gate was. */
   ghost: Ghost | null = null; ahead: number | null = null;
   private readonly record = new Recorder();
+  /** Things that drive about, in plain free flight only. Null in every race, cup and challenge. */
+  traffic: Traffic | null = null;
   protected crashAt = 0;
 
   /** `tricks` counts tricks. Races leave it out to keep the screen simple. */
@@ -34,7 +37,7 @@ export class FreeFlight {
   private against(i: number, time: number) { const s = this.ghost?.splits[i]; return s === undefined ? null : s - time; }
   tick(sticks: Sticks) {
     const d = this.drone;
-    d.step(STEP, sticks, this.world); recharge(this.map.chargers ?? [], d, STEP);
+    d.step(STEP, sticks, this.world); recharge(this.map.chargers ?? [], d, STEP); this.traffic?.step(STEP, d);
     for (const e of this.tricks?.update(STEP, d) ?? []) this.emit(e);
     if (d.crashed) {
       if (!this.crashAt) { this.crashAt = d.time; this.emit({ t: 'crash' }); } else if (d.time - this.crashAt > 1.8) this.reset();

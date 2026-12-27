@@ -95,10 +95,10 @@ export class View {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.sky = new Mesh(new SphereGeometry(1000, 32, 20), new ShaderMaterial({
       side: BackSide, depthWrite: false, fog: false,
-      uniforms: { top: { value: new Color() }, low: { value: new Color() }, sun: { value: new Color() }, dir: { value: new Vector3() }, stars: { value: 0 } },
+      uniforms: { top: { value: new Color() }, low: { value: new Color() }, sun: { value: new Color() }, dir: { value: new Vector3() }, stars: { value: 0 }, veil: { value: 0 } },
       vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: `
-        varying vec3 p; uniform vec3 top, low, sun, dir; uniform float stars;
+        varying vec3 p; uniform vec3 top, low, sun, dir; uniform float stars, veil;
         float h(vec2 c){ return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
         float n(vec2 c){ vec2 i = floor(c), f = fract(c); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
         void main(){
@@ -110,7 +110,7 @@ export class View {
           c = mix(c, mix(low, sun, .55), smoothstep(.52, .8, f) * smoothstep(.02, .3, y) * (.75 - stars * .6));
           vec2 g = d.xz / (y + .3) * 90.; float t = h(floor(g));
           c += stars * step(.9965, t) * smoothstep(.45, 0., length(fract(g) - .5)) * smoothstep(.02, .3, y);
-          gl_FragColor = vec4(c, 1.);
+          gl_FragColor = vec4(mix(c, low, veil), 1.);
           #include <colorspace_fragment>
         }`,
     }));
@@ -192,7 +192,7 @@ export class View {
     this.renderer.toneMappingExposure = env.expo;
     this.sun.shadow.mapSize.setScalar(2048);
     const u = this.sky.material.uniforms;
-    u.top.value.set(env.top); u.low.value.set(env.low); u.sun.value.set(env.sun); u.dir.value.set(...env.dir).normalize(); u.stars.value = env.stars;
+    u.top.value.set(env.top); u.low.value.set(env.low); u.sun.value.set(env.sun); u.dir.value.set(...env.dir).normalize(); u.stars.value = env.stars; u.veil.value = 0;
     this.scene.fog = new FogExp2(env.low, env.fog * (map.id === 'valley' ? 0.75 : 1));
     this.sun.color.set(env.sun); this.sun.intensity = env.light;
     this.hemi.color.set(env.sky); this.hemi.groundColor.set(env.ground); this.hemi.intensity = env.amb;
@@ -228,6 +228,12 @@ export class View {
     this.person = this.buildPerson(map.pilot, map.heightAt(map.pilot[0], map.pilot[2]));
     this.setLesson(null, map.circuit ?? []);
     this.resize();
+  }
+
+  /** Grey weather: one colour for the sky and the fog, and less light. `veil` hides the clouds, 0..1. */
+  mist(color: string, thick: number, light: number, veil: number) {
+    const u = this.sky.material.uniforms; u.low.value.set(color); u.top.value.set(color).multiplyScalar(0.9); u.sun.value.set(0); u.stars.value = 0; u.veil.value = veil;
+    this.scene.fog = new FogExp2(color, thick); this.sun.intensity *= light;
   }
 
   private ground(map: MapDef, high: boolean) {

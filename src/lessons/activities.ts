@@ -8,6 +8,7 @@ import { HARBOUR_GAMES, HARBOUR_INSPECTIONS } from './missions/harbour';
 import { BRIDGE_CHECK, LOST_SIGNAL, PATROL } from './missions/checks';
 import { LONG_HAUL, POWER_CUT } from './missions/deliveries';
 import { FIRE_WATCH, WILDLIFE } from './missions/lookout';
+import { MIST_TRAIN } from './missions/mist';
 import type { Lesson, Module, Part, Step } from './types';
 
 const air = (x: number, y: number, z: number, heading = 0) => ({ at: [x, y, z] as V3, heading, air: true });
@@ -236,7 +237,7 @@ export const ACTIVITY_MODULES: Module[] = [
         steps: [{ kind: 'search', start: air(-11.5, 18, 5), what: 'goat', targets: FORT.goats, one: 'a goat', area: FORT.area,
           y: 18, tall: 3, gap: 21, range: 36, pace: 5, text: 'Find all five goats. Stay above the walls.' }],
       }),
-      FIRE_WATCH, WILDLIFE, LOST_SIGNAL,
+      FIRE_WATCH, WILDLIFE, LOST_SIGNAL, MIST_TRAIN,
     ],
   },
   {
