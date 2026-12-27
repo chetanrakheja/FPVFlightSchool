@@ -103,3 +103,22 @@ export const HARBOUR = {
 };
 /** The middle of the roof of a container stack in the yard. */
 export const stackTop = (row: number, bay: number): V3 => [HARBOUR.rows[row], HARBOUR.high[row][bay] * HARBOUR.box.h, HARBOUR.bays[bay]];
+
+export const ROOFTOPS = {
+  market: { z0: -55.5, z1: -46 }, temple: [13.2, -89.5] as [number, number], mosque: [-35.5, -80.7] as [number, number], clock: [46.2, -50.7] as [number, number], gate: [-74, -50.7] as [number, number],
+  /** Open roofs for the delivery and the charging pad. The y value is the height of the roof. */
+  roofs: { sweets: [-31, 9.6, -63], grandmother: [40, 6.4, -23], chemist: [18, 12.8, -63], workshop: [-39.5, 6.4, -23], pad: [-18, 9.6, -40] } as Record<string, V3>,
+  /** Roofs where kite flyers stand. */
+  flyers: [[-53.8, 9.6, 4.3], [-31.2, 6.4, 4], [-18, 9.6, -22.8], [18.4, 6.4, -22.8], [53.7, 9.6, -39.8], [31.4, 9.6, 3.8], [-64.3, 6.4, -62.8], [-8.4, 9.6, -62.8], [53.9, 6.4, -80.8], [-64.1, 9.6, -98.8], [-18.4, 6.4, -98.8], [30.7, 9.6, -80.8], [31.3, 6.4, -98.8], [64.4, 9.6, 3.7]] as V3[],
+};
+
+export const FLOOD = {
+  /** Height of the water, and the z of the edge of the dry bank. */
+  water: -1.5, bank: -9,
+  /** Middle lines of the streets. All of them are open water, 8 m wide. */
+  xs: [-42, -14, 14, 42], zs: [-18, -42, -66, -90], wide: 8,
+  /** Where the rescue boat waits and brings people. */
+  home: [0, -18] as [number, number],
+  /** People who wait on roofs. The y value is the height of the roof. */
+  people: [[-24, 1.5, -31], [31, 1.5, -55], [-4, 1.5, -77]] as V3[],
+};

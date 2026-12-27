@@ -3,6 +3,7 @@ import { RAILWAY, STADIUM } from '../sim/sites';
 import { Load } from '../sim/load';
 import { headingVec, rad, type V3 } from '../sim/world';
 import { Herds, SCARE } from './wildlife';
+import { leadBoat } from './boat';
 import type { LessonRunner } from './runner';
 import { onTop, settle, slipped } from './stack';
 import type { Step } from './types';
@@ -505,10 +506,12 @@ export class Football extends Job {
   }
 }
 
+export type { LeadBoat } from './boat';
 export type { Pickup, Drop, Inspect, Search, Follow, Collect, Orbit };
 /** The job for a step, or null for an ordinary flying step. */
 export function makeJob(run: LessonRunner, s: Step): Job | null {
   switch (s.kind) {
+    case 'lead': return leadBoat(run, s);
     case 'football': return new Football(run, s); case 'trolley': return new Trolley(run, s);
     case 'pickup': return new Pickup(run, s); case 'drop': return new Drop(run, onTop(run, s)); case 'cover': return new Cover(run, s); case 'inspect': return new Inspect(run, s);
     case 'search': return new Search(run, s); case 'follow': return new Follow(run, s); case 'collect': return new Collect(run, s); case 'orbit': return new Orbit(run, s);

@@ -27,6 +27,8 @@ const fall = (name, play) => async (p) => {
 };
 const drill = (name, seconds) => async (p) => { await mission(name)(p); await tab(p, 'Start'); await p.evaluate((s) => window.__fpv.skip(s), seconds); };
 const chosen = (name, mode) => async (p) => { await mission(name)(p); await tab(p, mode); };
+const film = "const k = f.kites.all[f.target].pos; d.pos.set(k.x + 4.6, k.y + 1, k.z + 2.6); d.spawn({ at: d.pos.toArray(), heading: 300, air: true }, f.world); f.started = true;";
+const string = "const m = f.kites.all[3].line[5]; d.spawn({ at: [m.x + 2.6, m.y + 0.4, m.z + 0.4], heading: 280, air: true }, f.world); f.started = true;";
 const S = {
   delivery: [then(mode('Delivery rush'), hold([-9, 9, 14], 5))], 'delivery-page': [card('Delivery rush')], 'delivery-fpv': [then(mode('Delivery rush'), hold([-9, 2.6, 4], 0, 'fpv'))],
   'delivery-carry': [then(mode('Delivery rush'), hold([20, 14, -20], 0, 'chase', carry))], 'delivery-phone': [then(mode('Delivery rush'), hold([-9, 9, 14], 5)), small],
@@ -45,6 +47,10 @@ const S = {
   'drill-motor': [drill('Weak motor', 15)], 'drill-gust': [drill('Sudden gust', 6)], 'drill-battery': [drill('Low battery', 6)], 'drill-picture': [drill('Lost picture', 11)], 'drill-picture-wide': [drill('Lost picture', 11), wide],
   coach: [async (p) => { await p.evaluate(() => localStorage.setItem('fpv-school-v1', JSON.stringify({ stars: { hover: 2 }, coach: { n: { gates: 5 } } }))); await p.reload(); }, { keep: true }], 'coach-small': [async (p) => { await p.evaluate(() => localStorage.setItem('fpv-school-v1', JSON.stringify({ stars: { hover: 2 }, coach: { n: { gates: 5 } } }))); await p.reload(); }, { ...small, keep: true }],
   'coach-after': [async (p) => { await p.evaluate(() => localStorage.setItem('fpv-school-v1', JSON.stringify({ coach: { n: { gates: 5 } } }))); await p.reload(); await p.locator('.lesson', { hasText: 'Take off and land' }).click(); await tab(p, 'Start'); await p.evaluate(() => window.__fpv.skip(40)); await p.locator('.card').waitFor(); }, { keep: true }],
+  kites: [card('Kite festival')], 'kites-phone': [card('Kite festival'), small], 'kites-fly': [then(mode('Kite festival'), hold([10, 26, -40], 300))], 'kites-film': [then(mode('Kite festival'), hold([0, 25, 0], 0, 'fpv', film))], 'kites-string': [then(mode('Kite festival'), hold([0, 25, 0], 0, 'fpv', string)), small],
+  'kites-many': [async (p) => { await card('Kite festival')(p); await tab(p, '26 kites'); await tab(p, 'Start'); await p.waitForTimeout(400); await hold([-70, 34, 20], 60)(p); }],
+  'kites-sky': [async (p) => { await card('Kite festival')(p); await tab(p, '26 kites'); await tab(p, 'Start'); await p.waitForTimeout(400); await hold([-30, 15, -30], 80, 'fpv')(p); }],
+  sweets: [mission('Sweets over the roofs')], floodrescue: [mission('Flood rescue')], 'floodrescue-phone': [mission('Flood rescue'), small],
   home: [async () => {}], search: [mission('Search the earthquake')], coins: [mission('Coin rush')], stock: [mission('Stock check')], phone: [mission('Coin rush'), phone],
   valley: [async (p) => { await tab(p, 'Free flight'); await p.locator('.map', { hasText: 'Mountain valley' }).click(); }],
   night: [async (p) => { await tab(p, 'Free flight'); await tab(p, 'Night'); }],

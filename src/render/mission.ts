@@ -3,10 +3,11 @@ import {
   Mesh, MeshBasicMaterial, MeshStandardMaterial, NearestFilter, Object3D, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, Quaternion, RGBAFormat, RingGeometry, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3, type Material, type Scene, type WebGLRenderer,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Collect, Drop, Follow, Football, Inspect, Search, Trolley } from '../lessons/jobs';
+import type { LeadBoat, Collect, Drop, Follow, Football, Inspect, Search, Trolley } from '../lessons/jobs';
 import { Cover } from '../lessons/jobs';
 import type { LessonRunner } from '../lessons/runner';
 import type { Part, Step } from '../lessons/types';
+import { RescueView, waiting } from './boat';
 import { HALF } from '../lessons/stack';
 import { Load, type Cargo, type CargoKind } from '../sim/load';
 import type { Drone } from '../sim/drone';
@@ -18,7 +19,7 @@ const ORANGE = '#ff5a1f', GREEN = '#37b36b', PAPER = '#fffaf0', BLUE = '#58c4ff'
 const CARGO: Record<CargoKind, { size: V3; color: string; band: string }> = {
   crate: { size: [0.4, 0.34, 0.4], color: '#a8743c', band: '#6b4520' }, medicine: { size: [0.42, 0.32, 0.34], color: '#fbfaf5', band: '#d8301f' },
   parcel: { size: [0.42, 0.3, 0.34], color: '#c79a63', band: '#2b6fb5' }, relief: { size: [0.46, 0.32, 0.36], color: '#2f79c2', band: '#fffaf0' }, sandbag: { size: [0.4, 0.26, 0.3], color: '#d9b36a', band: '#ff5a1f' },
-  block: { size: [2 * HALF, 0.6, 2 * HALF], color: '#e8a13a', band: '#fffaf0' },
+  jackets: { size: [0.5, 0.26, 0.42], color: '#ff6a1a', band: '#f7e04a' }, block: { size: [2 * HALF, 0.6, 2 * HALF], color: '#e8a13a', band: '#fffaf0' },
 };
 const solid = (color: string, extra: object = {}) => new MeshStandardMaterial({ color, roughness: 0.75, ...extra });
 const flat = (color: string, opacity = 1) => new MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity >= 1, side: DoubleSide });
@@ -35,7 +36,7 @@ export class MissionView {
   private paint: { tex: DataTexture; data: Uint8Array; version: number } | null = null;
   private spot: Mesh | null = null; private drops: Points | null = null; private readonly fall: { p: Vector3; v: Vector3 }[] = [];
   private pops: { o: Object3D; t: number }[] = [];
-  private next = 0; private time = 0;
+  private next = 0; private time = 0; private rescue: RescueView | null = null;
   private smoke: ReturnType<typeof smoke> | null = null; private nilgai: NilgaiView | null = null; private light: Searchlight | null = null;
   private readonly v = new Vector3(); private readonly down = new Vector3(0, -1, 0); private readonly level = new Quaternion();
 
@@ -55,7 +56,7 @@ export class MissionView {
     g.clear();
   }
   clear() { this.shine(null); this.empty(this.scene); this.empty(this.cargo); this.loads.clear(); this.step = this.job = null; this.reset(); this.line.visible = false; }
-  private reset() { this.parts = []; this.paint = null; this.spot = null; this.drops = null; this.fall.length = 0; this.pops = []; this.smoke = this.nilgai = null; }
+  private reset() { this.parts = []; this.paint = null; this.spot = null; this.drops = null; this.fall.length = 0; this.pops = []; this.smoke = this.nilgai = this.rescue = null; }
   /** The searchlight stays on from step to step. */
   private shine(r: LessonRunner | null) {
     if (!!r?.lesson.searchlight !== !!this.light) { if (this.light) { this.root.remove(this.light.root); this.light.dispose(); this.light = null; } else this.root.add((this.light = new Searchlight()).root); }
@@ -70,6 +71,7 @@ export class MissionView {
     this.cargoes(r);
     const s = r.step, j = r.job;
     if (j instanceof Cover) this.cover(j, r, dt);
+    if (s.kind === 'lead') this.rescue?.update(j as LeadBoat, r.drone, dt);
     if (s.kind === 'trolley') {
       this.parts[0].position.copy((j as Trolley).pos);
       (this.parts[1] as Mesh<RingGeometry, MeshBasicMaterial>).material.color.set(r.ok ? GREEN : ORANGE);
@@ -95,7 +97,9 @@ export class MissionView {
       const { at } = (r.job as Drop).s;
       for (const [k, c] of [[1, ORANGE], [0.62, PAPER], [0.28, ORANGE]] as const) this.add(new RingGeometry(s.r * k - 0.16 * Math.min(1, s.r / 2.5), s.r * k, 48).rotateX(-Math.PI / 2), flat(c, 0.95), at[0], at[1] + 0.06, at[2]);
       this.add(new CircleGeometry(s.r, 48).rotateX(-Math.PI / 2), flat('#1b2723', 0.35), at[0], at[1] + 0.04, at[2]); arrow(at[0], at[1] + 5.5, at[2]);
-    } else if (s.kind === 'trolley') this.trolley();
+      r.lesson.people?.forEach((p, i) => this.scene.add(waiting(p, i)));
+    } else if (s.kind === 'lead') this.scene.add((this.rescue = new RescueView(r.job as LeadBoat)).root);
+    else if (s.kind === 'trolley') this.trolley();
     else if (s.kind === 'football') this.keeper();
     else if (s.kind === 'cover' && r.job instanceof Cover) this.plot(r.job);
     else if (s.kind === 'inspect') for (const p of s.parts) {

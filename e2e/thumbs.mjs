@@ -5,6 +5,8 @@ const out = new URL('../public/maps/', import.meta.url).pathname; mkdirSync(out,
 const measure = process.argv.includes('--measure'), only = process.argv.slice(2).filter(id => id !== '--measure');
 const cams = {
   harbour: [[-30, 21, 6], [16, 7, -30]],
+  flood: [[-25, 13, 6], [2, 0, -32]],
+  rooftops: [[-21, 21, 9], [6, 5, -46]],
   fort: [[-13, 23, 19], [13, 1, -23]],
   railway: [[-22, 13, 9], [2, 3, -24]],
   stadium: [[-28, 23, 22], [0, 2, -32]],

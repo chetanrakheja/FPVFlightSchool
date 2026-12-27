@@ -26,7 +26,7 @@ const TINT: Record<Material, string> = {
   mint: '#70c6ac', rose: '#e88279', gold: '#ffbf3a', blue: '#3272af', lake: '#388c94', road: '#777372', solar: '#ffffff',
   wheat: '#ffd15c', leaf: '#7cba3e', carton: '#ffffff', ceiling: '#dce4e8', pinkLight: '#ff397d', blueLight: '#36efff', amberLight: '#ffb323',
   concrete: '#c9c6be', plaster: '#efe6d2', brick: '#ffffff', metal: '#a9b2b6', wood: '#8a6238', white: '#f3f1ea', orange: '#e4521b', dark: '#2a2f31',
-  glass: '#4c6a78', roof: '#a5553a', containerA: '#c2502f', containerB: '#2f6f73', containerC: '#2f5fa8', containerD: '#d99a2b', sea: '#ffffff', stone: '#a29c90', led: '#fff6da',
+  glass: '#4c6a78', roof: '#a5553a', containerA: '#c2502f', containerB: '#2f6f73', containerC: '#2f5fa8', containerD: '#d99a2b', limewash: '#8db7d6', ochre: '#dfae6a', sea: '#ffffff', flood: '#ffffff', stone: '#a29c90', led: '#fff6da',
 };
 const ORANGE = 0xff5a1f, WHITE = 0xfffaf0, GREEN = 0x37b36b;
 
@@ -40,8 +40,9 @@ function boxGeometry(p: Extract<Prop, { t: 'box' }>) {
   }
   const [w, h, d] = p.s, g = new BoxGeometry(w, h, d), uv = g.attributes.uv as BufferAttribute;
   // Scale the texture to real size (2 m per tile) so walls give a true sense of distance.
-  const tile = p.m === 'sea' ? 24 : 2, f: [number, number][] = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  const tile = p.m === 'sea' || p.m === 'flood' ? 24 : 2, f: [number, number][] = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
   if (p.m !== 'carton' && p.m !== 'score' && p.m !== 'board') for (let i = 0; i < 24; i++) { const [a, b] = f[(i / 4) | 0]; uv.setXY(i, (uv.getX(i) * a) / tile, (uv.getY(i) * b) / tile); }
+  if (p.face !== undefined) g.setIndex(Array.from(g.index!.array).slice(p.face * 6, p.face * 6 + 6));
   if (p.roll) g.rotateZ(rad(p.roll));
   if (p.yaw) g.rotateY(-rad(p.yaw));
   return g.translate(...p.p);
@@ -200,13 +201,14 @@ export class View {
     if (map.id === 'stadium' && time !== 'day') {
       this.hemi.color.set(0xe1f2ff); this.hemi.groundColor.set(0x849a77); this.hemi.intensity = 2;
     }
+    if (map.steps && time === 'night') { this.hemi.color.set(0xb7c4e6); this.hemi.groundColor.set(0x6b5238); this.hemi.intensity = 1.7; }
     if (map.id === 'harbour' && time === 'night') { this.hemi.color.set(0x9db4dc); this.hemi.intensity = 1.3; }
     if (map.id === 'arena' && time === 'night') { this.hemi.color.set(0xc5cbff); this.hemi.intensity = 1.2; }
 
     this.well = map.id === 'fort';
     this.obstacles = [];
     this.chaseReady = false;
-    if (map.id === 'house' || map.id === 'warehouse' || map.cutout) {
+    if (map.id === 'house' || map.id === 'warehouse' || map.cutout || map.steps) {
       for (const p of map.props) if (p.t === 'box' && !p.ghost && !p.yaw && !p.roll) {
         this.obstacles.push(new Box3().setFromCenterAndSize(new Vector3(...p.p), new Vector3(...p.s)).expandByScalar(0.045));
       }
@@ -221,8 +223,8 @@ export class View {
       }
     }
     this.ground(map, high);
-    if ((map.id === 'arena' || map.id === 'harbour') && time !== 'day') this.fairLights(map);
-    this.solids(map.props, time, map.id === 'house' && !high ? 8 : 20);
+    if ((map.id === 'arena' || map.id === 'harbour' || map.steps) && time !== 'day') this.fairLights(map);
+    this.solids(map.props, time, map.id === 'house' && !high ? 8 : 20, map.steps);
     this.trees(map.props.filter((p) => p.t === 'tree'), high);
     this.world.add(this.pads = buildPads(map.chargers ?? [], (k) => this.texture(k), this.texture('glow'), time !== 'day'));
     this.person = this.buildPerson(map.pilot, map.heightAt(map.pilot[0], map.pilot[2]));
@@ -251,7 +253,7 @@ export class View {
       water.position.set(0, RIVER_Y, -100); water.receiveShadow = true; this.world.add(water);
     } else {
       // Large soft patches of lighter and darker ground hide the repeating texture.
-      const n = high ? 200 : 80;
+      const n = map.steps ? 60 : high ? 200 : 80;
       let g: BufferGeometry = new PlaneGeometry(1600, 1600, n, n).rotateX(-Math.PI / 2);
       if (map.cutout) {
         const { x0, x1, z0, z1 } = map.cutout;
@@ -270,7 +272,7 @@ export class View {
       if (map.id === 'field') this.fieldLines();
     }
     // Tufts of grass close to the ground are what make low flight feel fast.
-    if (map.ground === 'asphalt' || map.id === 'stadium' || !high) return;
+    if (map.ground === 'asphalt' || map.id === 'stadium' || map.steps || !high) return;
     // Both faces are listed, with normals pointing up, so a blade is lit like the ground from every side.
     const tri = [[-0.045, 0, 0], [0.045, 0, 0], [0.03, 0.26, 0.05], [0, 0, -0.045], [0, 0, 0.045], [-0.06, 0.2, 0]];
     const verts = [0, 1, 2, 2, 1, 0, 3, 4, 5, 5, 4, 3].flatMap((i) => tri[i]);
@@ -290,9 +292,9 @@ export class View {
     tufts.count = used; this.tufts = tufts; tufts.receiveShadow = true; this.world.add(tufts);
   }
 
-  private fairLights({ id, props, heightAt }: MapDef) {
+  private fairLights({ id, props, heightAt, steps }: MapDef) {
     // On the harbour the lamps hang high, and shine on the quay or on the water below them.
-    const lamps = props.filter((p) => p.t === 'box' && (id === 'harbour' ? p.m === 'led' && p.p[1] > 4 : (p.m.endsWith('Light') || p.m === 'led') && p.p[1] < 6 && p.s[1] > 0.2));
+    const lamps = props.filter((p) => p.t === 'box' && (id === 'harbour' || steps ? p.m === 'led' && p.p[1] > 4 : (p.m.endsWith('Light') || p.m === 'led') && p.p[1] < 6 && p.s[1] > 0.2));
     const mat = new MeshBasicMaterial({ map: this.texture('glow'), transparent: true, opacity: 0.55, depthWrite: false, blending: AdditiveBlending });
     const glow = new InstancedMesh(new PlaneGeometry(15, 15).rotateX(-Math.PI / 2), mat, lamps.length);
     lamps.forEach((p, i) => {
@@ -313,20 +315,29 @@ export class View {
     (flat(g, '#f4f1e8', 0.02, 0.8).material as MeshStandardMaterial).side = DoubleSide;
   }
 
+  /** Muddy water that takes on the colour of the sky where you look along it. */
+  private floodWater() {
+    const m = new MeshStandardMaterial({ map: this.texture('flood'), roughness: 0.3 });
+    m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, .72 * pow(1. - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.5));\n#include <fog_fragment>'); };
+    return m;
+  }
+
   private material(m: Material, night: boolean): ThreeMaterial {
     if (m === 'score' || m === 'board') return new MeshBasicMaterial({ map: this.texture(m), toneMapped: false });
+    if (m === 'flood') return this.floodWater();
     if (m === 'led' || m.endsWith('Light')) return new MeshBasicMaterial({ color: TINT[m], toneMapped: false, polygonOffset: m === 'led', polygonOffsetUnits: -2, polygonOffsetFactor: -1 });
-    const map = m === 'sandstone' || m === 'tile' || m === 'rug' || m === 'sea' ? m : m === 'wheat' || m === 'leaf' ? 'crop' : m === 'carton' || m === 'solar' || m === 'brick' ? m : m === 'concrete' || m === 'plaster' || m === 'stone' || m === 'roof' ? 'concrete' : m === 'metal' || m.startsWith('container') ? 'metal' : null;
+    const map = m === 'sandstone' || m === 'tile' || m === 'rug' || m === 'sea' ? m : m === 'wheat' || m === 'leaf' ? 'crop' : m === 'carton' || m === 'solar' || m === 'brick' ? m : m === 'concrete' || m === 'plaster' || m === 'stone' || m === 'roof' || m === 'limewash' || m === 'ochre' ? 'concrete' : m === 'metal' || m.startsWith('container') ? 'metal' : null;
     const out = new MeshStandardMaterial({ color: TINT[m], map: map && this.texture(map), roughness: m === 'glass' ? 0.2 : m === 'sea' ? 0.35 : 0.85, metalness: m === 'metal' ? 0.3 : 0, ...(m === 'glass' && night ? { emissive: new Color('#c98f3f'), emissiveIntensity: 0.5 } : {}) });
     if (m === 'glass' && night) this.panes = out;
     return out;
   }
 
-  private solids(props: Prop[], time: TimeOfDay, sides: number) {
-    const by = new Map<Material, BufferGeometry[]>();
+  private solids(props: Prop[], time: TimeOfDay, sides: number, city = false) {
+    const by = new Map<Material, BufferGeometry[]>(), deep = new Set<Material>();
     for (const p of props) {
       if (p.t === 'tree') continue;
-      const g = p.t === 'box' ? boxGeometry(p) : new CylinderGeometry(p.r, p.r, p.h, sides).translate(p.p[0], p.p[1] + p.h / 2, p.p[2]);
+      if (p.t === 'cyl' || p.face === undefined) deep.add(p.m);
+      const g = p.t === 'box' ? boxGeometry(p) : new CylinderGeometry(p.r, p.r, p.h, city && (p.r < 1 || !this.high) ? (this.high ? 12 : 7) : sides).translate(p.p[0], p.p[1] + p.h / 2, p.p[2]);
       if (p.t === 'cyl' && p.m === 'sandstone') {
         const uv = g.attributes.uv as BufferAttribute;
         for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.round(Math.PI * p.r), uv.getY(i) * p.h / 2);
@@ -334,7 +345,7 @@ export class View {
       const list = by.get(p.m); if (list) list.push(g); else by.set(p.m, [g]);
     }
     for (const [m, list] of by) {
-      const mesh = new Mesh(mergeGeometries(list)!, this.material(m, time !== 'day')); mesh.castShadow = m !== 'led' && !m.endsWith('Light') && m !== 'ceiling'; mesh.receiveShadow = true; this.world.add(mesh);
+      const mesh = new Mesh(mergeGeometries(list)!, this.material(m, time !== 'day')); mesh.castShadow = deep.has(m) && m !== 'led' && !m.endsWith('Light') && m !== 'ceiling'; mesh.receiveShadow = true; this.world.add(mesh);
       for (const g of list) g.dispose();
     }
   }

@@ -2,7 +2,7 @@ import { MathUtils, Vector3 } from 'three';
 import { G, type Drone } from './drone';
 import type { World } from './world';
 
-export type CargoKind = 'crate' | 'medicine' | 'parcel' | 'relief' | 'sandbag' | 'block';
+export type CargoKind = 'crate' | 'medicine' | 'parcel' | 'relief' | 'sandbag' | 'block' | 'jackets';
 export interface Cargo { what: CargoKind; name: string; grams: number; /** Half the height, when it is not the usual size. */ size?: number; color?: string }
 
 /** Something carried on a short line under the drone. The line can only pull, so the load swings and goes slack like a real one. */
