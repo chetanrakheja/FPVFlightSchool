@@ -343,6 +343,7 @@ export default {
   'tilt {1}°': 'झुकाव {1}°',
   'level': 'सीधा',
   'height': 'ऊँचाई',
+  '{1} m from start': 'शुरुआत से {1} m',
   'speed': 'रफ़्तार',
   'battery': 'बैटरी',
   'home': 'घर',

@@ -129,7 +129,7 @@ details summary { cursor: pointer; font-weight: 600; padding: 8px 0; } .launch .
 .flybar .combo b { font: 600 24px/1.15 var(--head); } .flybar .combo span { font: 700 16px var(--mono); color: #ffcf5a; } .flybar .combo .left { grid-column: 1 / -1; height: 4px; } .flybar .combo .left i { display: block; height: 100%; border-radius: 2px; background: #ffcf5a; }
 .flybar .how { font-weight: 600; font-size: 15.5px; text-shadow: 0 0 4px #0c1411, 0 1px 3px #0c1411; } .flybar .how:empty { display: none; }
 .osd { position: absolute; font: 400 13px var(--mono); color: #fffaf0; text-shadow: 0 0 4px #0c1411, 0 1px 3px #0c1411; }
-.osd.bl2 b { font-size: 16px; } .osd b { display: block; font-size: 21px; font-weight: 700; } .osd span { opacity: .85; }
+.osd.bl2 b { font-size: 16px; } .osd b { display: block; font-size: 21px; font-weight: 700; } .osd span { opacity: .85; } .osd small { position: absolute; left: 0; top: 100%; font-size: 12px; line-height: 1; white-space: nowrap; }
 .osd.tl { left: 24px; top: 20px; } .osd.tr { right: 24px; top: 20px; text-align: right; }
 .osd.bl { left: 24px; bottom: 76px; } .osd.bl2 { left: 24px; bottom: 18px; } .osd.br { right: 24px; bottom: 76px; text-align: right; } .osd.br2 { right: 24px; bottom: 18px; text-align: right; }
 .osd-warn { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); font: 700 20px var(--mono); color: #fffaf0; text-shadow: 0 0 5px #0c1411, 0 0 2px #0c1411; text-align: center; width: 90%; }

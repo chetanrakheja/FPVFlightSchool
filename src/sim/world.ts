@@ -51,7 +51,21 @@ export const headingVec = (deg: number, out = new Vector3()) => out.set(Math.sin
 
 type Collider =
   | { t: 'box'; x: number; y: number; z: number; hx: number; hy: number; hz: number; c: number; s: number; cr: number; sr: number }
-  | { t: 'cyl'; x: number; y0: number; y1: number; z: number; r: number };
+  | { t: 'cyl'; x: number; y0: number; y1: number; z: number; r: number; tree?: boolean };
+
+/** How far the skids are below the middle of a drone on the ground. */
+export const FOOT = 0.05;
+/** The top of a solid thing at one place on the map, or null beside it. */
+function topOf(c: Collider, x: number, z: number): number | null {
+  const dx = x - c.x, dz = z - c.z;
+  if (c.t === 'cyl') return Math.hypot(dx, dz) <= c.r ? c.y1 : null;
+  const u = c.c * dx - c.s * dz; if (Math.abs(c.s * dx + c.c * dz) > c.hz) return null;
+  if (Math.abs(c.sr) < 1e-6) return Math.abs(u) <= c.hx ? c.y + c.hy : null;
+  // A leaning box: where a plumb line leaves it, between its ends and between its faces.
+  const span = (mid: number, k: number, half: number): [number, number] => { if (Math.abs(k) < 1e-6) return Math.abs(mid) <= half ? [-Infinity, Infinity] : [1, 0]; const a = (-half - mid) / k, b = (half - mid) / k; return [Math.min(a, b), Math.max(a, b)]; };
+  const [a0, a1] = span(c.cr * u, c.sr, c.hx), [b0, b1] = span(-c.sr * u, c.cr, c.hy), low = Math.max(a0, b0), high = Math.min(a1, b1);
+  return low <= high ? c.y + high : null;
+}
 
 export interface Hit { normal: Vector3; depth: number }
 
@@ -114,9 +128,23 @@ export class World {
     } else {
       const [x, y, z] = p.p;
       const crown = p.h * (p.kind === 'pine' ? 0.15 : 0.26);
-      this.insert({ t: 'cyl', x, z, y0: y - 1, y1: y + p.h * 0.4, r: 0.2 }, x, z, 0.2, 0.2);
-      this.insert({ t: 'cyl', x, z, y0: y + p.h * 0.36, y1: y + p.h * 0.92, r: crown }, x, z, crown, crown);
+      this.insert({ t: 'cyl', x, z, y0: y - 1, y1: y + p.h * 0.4, r: 0.2, tree: true }, x, z, 0.2, 0.2);
+      this.insert({ t: 'cyl', x, z, y0: y + p.h * 0.36, y1: y + p.h * 0.92, r: crown, tree: true }, x, z, crown, crown);
     }
+  }
+
+  /**
+   * Metres of free air under a drone at `p`: down to the ground, or to a roof, deck or crate straight below. `r` is its radius.
+   * Zero when it stands on either. Trees, wires and posts count only just before it touches them, or the reading would jump about.
+   */
+  clearance(p: Vector3, r: number) {
+    let gap = p.y - FOOT - this.heightAt(p.x, p.z);
+    for (const c of this.grid.get(`${Math.floor(p.x / CELL)},${Math.floor(p.z / CELL)}`) ?? []) {
+      const top = topOf(c, p.x, p.z); if (top === null || top > p.y + 0.02) continue;
+      const free = p.y - r - top, thin = c.t === 'cyl' ? c.tree || c.r < 0.3 : Math.min(c.hx, c.hz) < 0.3;
+      if (free < gap && (!thin || free < 0.5)) gap = free;
+    }
+    return Math.max(0, gap);
   }
 
   private loose: Collider[] = []; private fresh: Collider[] | null = null;

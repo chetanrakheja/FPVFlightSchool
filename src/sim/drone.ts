@@ -3,7 +3,7 @@ import { actualRate, RATE_PRESETS, type Rates } from './rates';
 import type { Load } from './load';
 import { Hold } from './hold';
 import { DRONES, throttleForThrust, thrustCurve, type DroneSpec } from './fleet';
-import { headingVec, rad, type V3, type World } from './world';
+import { FOOT, headingVec, rad, type V3, type World } from './world';
 
 export const G = 9.81;
 export const STEP = 1 / 500;
@@ -98,7 +98,7 @@ export class Drone {
 
   spawn(s: Spawn, world: World) {
     const ground = world.heightAt(s.at[0], s.at[2]);
-    this.pos.set(s.at[0], s.air ? s.at[1] : Math.max(s.at[1], ground) + 0.05, s.at[2]);
+    this.pos.set(s.at[0], s.air ? s.at[1] : Math.max(s.at[1], ground) + FOOT, s.at[2]);
     this.e.set(rad(-(s.pitch ?? 0)), -rad(s.heading), -rad(s.roll ?? 0), 'YXZ');
     this.q.setFromEuler(this.e);
     headingVec(s.heading, this.vel).multiplyScalar(s.speed ?? 0);
@@ -275,8 +275,7 @@ export class Drone {
   }
 
   private touchGround(dt: number, world: World, thrust: number) {
-    const foot = 0.05;
-    const floor = world.heightAt(this.pos.x, this.pos.z) + foot;
+    const floor = world.heightAt(this.pos.x, this.pos.z) + FOOT;
     if (this.pos.y > floor + 0.02) { this.onGround = false; return; }
     if (this.pos.y < floor) this.pos.y = floor;
     const n = world.normalAt(this.pos.x, this.pos.z, this.tmp2);

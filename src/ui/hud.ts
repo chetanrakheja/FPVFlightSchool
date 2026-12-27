@@ -22,7 +22,7 @@ export interface HudState {
   /** Lines of a film camera, instead of the cross. */
   finder?: Finder | null;
   touch: boolean; keyboard: boolean;
-  agl: number; time: number; extra: string; warn: string; home: number;
+  /** Metres of free air straight below the drone. */ clear: number; /** Metres above the start. */ above: number; time: number; extra: string; warn: string; home: number;
 }
 export const MODE_NAME = { angle: 'Self-level', horizon: 'Horizon', acro: 'Acro' };
 export interface Box { x: number; y: number; w: number; h: number }
@@ -32,6 +32,14 @@ export function sideBox(touch: boolean, W = innerWidth, H = innerHeight): Box {
   return { x: touch ? 18 : 24, y, w: size, h: size };
 }
 const INK = 'rgba(12,20,17,.62)', PAPER = '#fffaf0', ORANGE = '#ff5a1f';
+
+/** Metres that the height bar shows above the drone, and below it. */
+export const BAR = 5;
+/** The part of the height bar that a goal fills, in metres from the drone. `off` is not 0 when the goal is beyond the bar. */
+export function heightBand(up: number, tall: number) {
+  const top = Math.min(BAR, up + tall), bottom = Math.max(-BAR, up - tall);
+  return { top, bottom, off: up - tall >= BAR ? 1 : up + tall <= -BAR ? -1 : 0 };
+}
 
 /** Draws two stick boxes. Also used on the controller page. */
 export function drawSticks(c: CanvasRenderingContext2D, cx: number, y: number, size: number, gap: number, s: Sticks, mode: 1 | 2, hint?: StickHint, keys = false) {
@@ -61,12 +69,12 @@ export function drawSticks(c: CanvasRenderingContext2D, cx: number, y: number, s
 export class Hud {
   private readonly c: CanvasRenderingContext2D;
   private readonly cells = {
-    alt: h('b'), speed: h('b'), volts: h('b'), time: h('b'), mode: h('span', { class: 'mode' }), motors: h('b'), home: h('b'), warn: h('div', { class: 'osd-warn' }), extra: h('b'),
+    above: h('small'), alt: h('b'), speed: h('b'), volts: h('b'), time: h('b'), mode: h('span', { class: 'mode' }), motors: h('b'), home: h('b'), warn: h('div', { class: 'osd-warn' }), extra: h('b'),
   };
   constructor(private readonly canvas: HTMLCanvasElement, readonly root: HTMLElement) {
     this.c = canvas.getContext('2d')!;
     const cell = (cls: string, label: string, b: HTMLElement) => h('div', { class: `osd ${cls}` }, h('span', {}, label), b);
-    root.append(cell('bl', 'height', this.cells.alt), cell('br', 'speed', this.cells.speed), cell('tl', 'battery', this.cells.volts), h('div', { class: 'osd tr' }, this.cells.mode, this.cells.time), cell('bl2', 'motors', this.cells.motors), cell('br2', 'home', this.cells.home), this.cells.warn);
+    root.append(h('div', { class: 'osd bl' }, h('span', {}, 'height'), this.cells.alt, this.cells.above), cell('br', 'speed', this.cells.speed), cell('tl', 'battery', this.cells.volts), h('div', { class: 'osd tr' }, this.cells.mode, this.cells.time), cell('bl2', 'motors', this.cells.motors), cell('br2', 'home', this.cells.home), this.cells.warn);
     this.resize();
   }
   resize() { const r = Math.min(devicePixelRatio, 2); this.canvas.width = innerWidth * r; this.canvas.height = innerHeight * r; this.c.setTransform(r, 0, 0, r, 0, 0); }
@@ -75,7 +83,9 @@ export class Hud {
   draw(s: HudState) {
     const c = this.c, d = s.drone, W = innerWidth, H = innerHeight, set = setText;
     this.clear();
-    set(this.cells.alt, `${s.agl.toFixed(1)} m`); set(this.cells.speed, `${(d.speed * 3.6).toFixed(0)} km/h`);
+    set(this.cells.alt, `${s.clear.toFixed(1)} m`);
+    // Over a roof or a hill the two heights differ. Tasks name the height above the start.
+    set(this.cells.above, Math.abs(s.above - s.clear) > 1 ? `${s.above.toFixed(0)} m from start` : ''); set(this.cells.speed, `${(d.speed * 3.6).toFixed(0)} km/h`);
     set(this.cells.volts, `${d.cellVolts.toFixed(2)} V`); set(this.cells.time, `${Math.floor(s.time / 60)}:${String(Math.floor(s.time % 60)).padStart(2, '0')}${s.extra}`);
     set(this.cells.mode, MODE_NAME[d.mode]); this.cells.mode.dataset.mode = d.mode; set(this.cells.motors, d.crashed ? 'crashed' : d.armed ? 'on' : 'off'); set(this.cells.home, `${s.home.toFixed(0)} m`);
     set(this.cells.warn, s.warn);
@@ -182,10 +192,15 @@ export class Hud {
     c.save(); c.beginPath(); c.arc(x, y, R - 1, 0, 7); c.clip();
     c.strokeStyle = col; c.lineWidth = 2.5; c.beginPath(); c.arc(gx, gy, m.r * k, 0, 7); c.stroke(); c.restore();
     c.fillStyle = PAPER; c.beginPath(); c.moveTo(x, y - 7); c.lineTo(x + 5, y + 5); c.lineTo(x - 5, y + 5); c.closePath(); c.fill();
-    // Height: the band is the goal, the white mark is the drone.
-    const h = (R * 0.42) / m.tall, by = Math.max(y - R + 6, Math.min(y + R - 6, y - m.up * h));
-    c.fillStyle = col; c.fillRect(x + R + 6, Math.max(y - R + 4, Math.min(y + R - 8, by - m.tall * h)), 12, Math.min(m.tall * h * 2, 2 * R - 8 - Math.abs(by - y) * 0.5));
-    c.fillStyle = PAPER; c.fillRect(x + R + 3, y - 1.5, 18, 3);
+    // Height: the band is the goal, the white mark is the drone. The scale is always the same: 5 m up and 5 m down, a line for each metre.
+    const bx = x + R + 6, half = R - 4, { top, bottom, off } = heightBand(m.up, m.tall), px = half / BAR;
+    c.fillStyle = 'rgba(255,250,240,.35)'; for (let i = 1 - BAR; i < BAR; i++) c.fillRect(bx, y - i * px - 0.5, 4, 1);
+    c.fillStyle = col;
+    if (off) { const s = Math.sign(off), ty = y - s * half; c.beginPath(); c.moveTo(bx + 6, ty); c.lineTo(bx + 12, ty + s * 9); c.lineTo(bx, ty + s * 9); c.closePath(); c.fill(); }
+    else { const tall = Math.max(3, (top - bottom) * px); c.fillRect(bx, y - ((top + bottom) / 2) * px - tall / 2, 12, tall); }
+    c.fillStyle = PAPER; c.fillRect(bx - 3, y - 1.5, 18, 3);
+    const far = Math.abs(m.up), says = `${far < 0.05 ? '' : m.up > 0 ? '↑ ' : '↓ '}${far.toFixed(far < 10 ? 1 : 0)} m`; c.font = `600 ${R > 40 ? 13 : 12}px Barlow, sans-serif`; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(12,20,17,.8)';
+    const ly = y + R + (R > 40 ? 18 : 14); c.strokeText(says, bx + 2, ly); c.fillStyle = far <= m.tall ? '#6fe0a0' : PAPER; c.fillText(says, bx + 2, ly);
   }
 
   private age = 0; private card: [number, number, number] = [0, 0, 0];

@@ -13,7 +13,7 @@ import { Sound } from './audio';
 import { Input, type Action } from './input/manager';
 import { ACTIVITIES, ACTIVITY_MODULES } from './lessons/activities';
 import { LESSONS, lessonGates, MODULES } from './lessons/curriculum';
-import { Cover, type Inspect, type Search } from './lessons/jobs';
+import { Cover, Trolley, type Inspect, type Search } from './lessons/jobs';
 import { LessonRunner, type RunnerEvent } from './lessons/runner';
 import { bestKey, canChoose, modeFor } from './lessons/acro';
 import { noHabits, Watcher } from './progress/coach';
@@ -41,7 +41,7 @@ import { Drone, DRONES, holdThrottle, liftThrottle, STEP, type FlightMode } from
 import { getMap, MAP_IDS, type MapId } from './sim/maps';
 import { DemoPilot } from './sim/pilot';
 import { RATE_PRESETS } from './sim/rates';
-import { headingVec, type MapDef, type V3 } from './sim/world';
+import { FOOT, headingVec, type MapDef, type V3 } from './sim/world';
 import { CROSS, save, store, type Free, type Cross } from './store';
 import { ControllerPage } from './ui/controller';
 import { h, rich, starRow, setText, remade } from './ui/dom';
@@ -729,16 +729,18 @@ function finishCup() {
 /** A drill without a picture. Looking at the drone itself, from the ground, still works. */
 const blind = () => session.kind === 'lesson' && session.runner.blind && camera !== 'los' && !replay.playing && !session.runner.done;
 function drawHud(heightAt: (x: number, z: number) => number, tilt: number) {
-  const p = drone.pos, agl = Math.max(0, p.y - 0.05 - heightAt(p.x, p.z));
+  // The limit in law counts from the ground. The reading counts from whatever is straight below: ground, roof or deck.
+  const p = drone.pos, agl = Math.max(0, p.y - FOOT - heightAt(p.x, p.z)); let clear = (session.kind === 'free' ? session.fly.world : session.runner.world).clearance(p, drone.spec.radius);
   let quiet = false, plan: HudState['plan'] = null, focus: HudState['focus'] = null, name: string | undefined;
   let at: V3 | null = null, look: Look | null = null, goal: { at: V3; r: number; tall: number } | null = null, hint, sticks = input.sticks, time = drone.time, extra = '';
   if (session.kind === 'lesson') {
     const r = session.runner, s = r.step; time = r.time; hint = store.settings.hints && !session.demo && (s.kind !== 'arm' || hands().radio) ? s.hint : undefined;
     if (session.demo) sticks = session.demo.sticks;
     if (s.kind === 'hover') { goal = { at: s.at, r: s.r, tall: s.tall }; if (s.look && Math.hypot(p.x - s.at[0], p.z - s.at[2]) < s.r * 1.3) look = s.look; }
-    if (s.kind === 'land' || s.kind === 'charge') goal = { at: [s.at[0], p.y, s.at[1]], r: s.r, tall: 1 };
+    if (s.kind === 'land' || s.kind === 'charge') goal = { at: [s.at[0], heightAt(...s.at) + FOOT, s.at[1]], r: s.r, tall: 0.15 };
     at = look ? look.at : s.kind === 'hover' ? s.at : s.kind === 'land' || s.kind === 'charge' ? [s.at[0], heightAt(...s.at) + 0.5, s.at[1]] : s.kind === 'gates' ? s.gates[r.gateIndex]?.at ?? null : null;
     const j = r.job, g = j?.guide;
+    if (j instanceof Trolley && j.under(p)) clear = Math.min(clear, Math.max(0, p.y - FOOT - j.pos.y));
     if (j && g) {
       goal = { at: g.at, r: g.r, tall: g.tall }; at = g.look ?? g.at; name = g.label; quiet = s.kind === 'cover' || s.kind === 'search';
       if (j instanceof Cover) plan = { id: j, version: j.version, nx: j.nx, nz: j.nz, good: j.good, some: j.n, area: j.s.area, way: j.way, leg: j.leg, dots: [], at: [j.spot.x, j.spot.z] };
@@ -757,11 +759,12 @@ function drawHud(heightAt: (x: number, z: number) => number, tilt: number) {
   const low = drone.batteryOn && drone.charge < 0.2, high = session.kind === 'free' && store.settings.rules && agl > 110;
   const warn = drone.charging ? `Charging ${Math.round(drone.charge * 100)}%` : session.kind === 'free' && session.cup?.flight.waiting ? '' : clock < messageUntil ? message : drone.crashed ? '' : horn ? `Look out: ${horn}!` : high ? (agl > 120 ? 'Above 120 m: yellow airspace in India' : 'Close to the 120 m limit') : low ? (drone.charge <= 0 ? 'Battery empty' : 'Low battery: land soon')
     : session.kind === 'free' && !drone.armed && drone.onGround && !session.mates?.room.waiting ? speak(input.source === 'touch' ? '{Arm}, then {t+}' : '{Arm}', hands()) : '';
+  const startAt = session.kind === 'free' ? session.fly.map.start.at : [0, 0, 0];
   const f = headingVec(drone.heading), gx = goal ? goal.at[0] - p.x : 0, gz = goal ? goal.at[2] - p.z : 0;
   const quiz = session.kind === 'lesson' && session.runner.step.kind === 'quiz';
   if (input.source === 'touch') { showTouchHint(hint); if (session.kind === 'lesson' && session.demo) showDemoSticks(sticks); }
   if (quiz) return hud.clear();
-  hud.draw({ finder: playing()?.finder, down: downBox(), plan, focus, map: goal && !drone.onGround && !blind() ? { right: -gx * f.z + gz * f.x, ahead: gx * f.x + gz * f.z, r: goal.r, up: goal.at[1] - p.y, tall: goal.tall, ok: session.kind === 'lesson' && session.runner.ok } : null, keyboard: input.source === 'keyboard', touch: input.source === 'touch', drone, sticks, hint, stickMode: store.settings.stickMode, fpv: camera === 'fpv' && !blind(), gauge: camera !== 'fpv' && !blind() && store.settings.guides, cross: CROSS[store.settings.cross] ?? CROSS.white, tilt, fov: drone.spec.gimbal ? view.camera.fov : store.settings.fov, target: at && t && !blind() ? { ...t, quiet, label: name ?? look?.name, color: look?.color, dist: Math.hypot(at[0] - p.x, at[1] - p.y, at[2] - p.z) } : null, agl, time, extra, warn, home: session.kind === 'free' ? Math.hypot(p.x - session.fly.map.start.at[0], p.z - session.fly.map.start.at[2]) : Math.hypot(p.x, p.z) });
+  hud.draw({ finder: playing()?.finder, down: downBox(), plan, focus, map: goal && !drone.onGround && !blind() ? { right: -gx * f.z + gz * f.x, ahead: gx * f.x + gz * f.z, r: goal.r, up: goal.at[1] - p.y, tall: goal.tall, ok: session.kind === 'lesson' && session.runner.ok } : null, keyboard: input.source === 'keyboard', touch: input.source === 'touch', drone, sticks, hint, stickMode: store.settings.stickMode, fpv: camera === 'fpv' && !blind(), gauge: camera !== 'fpv' && !blind() && store.settings.guides, cross: CROSS[store.settings.cross] ?? CROSS.white, tilt, fov: drone.spec.gimbal ? view.camera.fov : store.settings.fov, target: at && t && !blind() ? { ...t, quiet, label: name ?? look?.name, color: look?.color, dist: Math.hypot(at[0] - p.x, at[1] - p.y, at[2] - p.z) } : null, clear, above: p.y - FOOT - heightAt(startAt[0], startAt[2]), time, extra, warn, home: session.kind === 'free' ? Math.hypot(p.x - session.fly.map.start.at[0], p.z - session.fly.map.start.at[2]) : Math.hypot(p.x, p.z) });
 }
 
 // Window for the browser tests. `skip` lets the demo pilot fly some seconds of the current lesson at once.

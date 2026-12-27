@@ -422,6 +422,8 @@ export class Trolley extends Job {
   private held = 0;
   constructor(run: LessonRunner, readonly s: Of<'trolley'>) { super(run); }
   override respawn() { this.held = 0; this.pos.z = 1; this.guide = null; }
+  /** Is the deck straight below this place? */
+  under(p: Vector3) { return Math.abs(p.x - this.pos.x) < 1.2 && Math.abs(p.z - this.pos.z) < 2 && p.y >= this.pos.y; }
   update(dt: number) {
     const p = this.pos, d = this.d, speed = this.s.speed, along = (9 + this.run.stepTime * speed) % 146;
     p.z = 10 - Math.min(along, 146 - along);
