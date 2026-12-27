@@ -1,3 +1,4 @@
+import { harbour } from './harbour';
 import { railway } from './railway';
 import { fort } from './fort';
 import { stadium } from './stadium';
@@ -197,7 +198,7 @@ function valley(): MapDef {
   };
 }
 
-const makers = { field, race, bando, valley, farm, village, energy, warehouse, house, quake, arena, stadium, fort, railway };
+const makers = { field, race, bando, valley, farm, village, energy, warehouse, house, quake, arena, stadium, fort, railway, harbour };
 export type MapId = keyof typeof makers;
 export const MAP_IDS = Object.keys(makers) as MapId[];
 const cache = new Map<MapId, MapDef>();

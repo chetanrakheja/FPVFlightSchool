@@ -614,7 +614,7 @@ function frame(now: number) {
   } else if (session.fly.laps) view.showStep({ kind: 'gates', text: '', gates: session.fly.laps.gates }, 0, session.fly.laps.gate, map.heightAt);
 
   const seen = !noRender && (!menu || (innerWidth > 720 && innerHeight > 480 && !ui.querySelector('.builder'))); if (menu && seen) showBehind();
-  const tilt = session.kind === 'lesson' ? session.lesson.tilt : store.settings.tilt, mode = menu ? 'chase' : camera;
+  const tilt = session.kind === 'lesson' ? session.runner.step.tilt ?? session.lesson.tilt : store.settings.tilt, mode = menu ? 'chase' : camera;
   const shift = menu && innerWidth > 900 ? 360 : 0;
   if (shift) view.camera.setViewOffset(innerWidth, innerHeight, -shift, 0, innerWidth, innerHeight); else if (view.camera.view) view.camera.clearViewOffset();
   view.guides = store.settings.guides && !menu;

@@ -5,6 +5,7 @@ const rotation = [
   'spot', 'pickup', 'balloons', 'mapfield', 'jeep', 'turbine', 'coins', 'medicine', 'orbit', 'search',
   'spray', 'solar', 'slalom', 'roof', 'mapvillage', 'firefly', 'stock', 'relief', 'limbo', 'tracks',
   'spraywind', 'bullseye', 'goats', 'insulators', 'river', 'relay', 'football', 'stepwell', 'trolley',
+  'crane', 'tower', 'hull', 'containers',
 ];
 
 export function jobOfDay<T extends { id: string }>(day: string, jobs: T[]): T | undefined {

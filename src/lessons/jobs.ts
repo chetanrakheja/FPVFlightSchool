@@ -3,6 +3,7 @@ import { RAILWAY, STADIUM } from '../sim/sites';
 import { Load } from '../sim/load';
 import { headingVec, rad, type V3 } from '../sim/world';
 import type { LessonRunner } from './runner';
+import { onTop, settle, slipped } from './stack';
 import type { Step } from './types';
 
 /** Where to fly now. The small map, the target marker and the demo pilot all use the same one. */
@@ -47,7 +48,7 @@ export abstract class Job {
   protected dist(p: V3) { const q = this.d.pos; return Math.hypot(p[0] - q.x, p[1] - q.y, p[2] - q.z); }
   /** Degrees between the middle of the picture and a point. */
   protected offCentre(p: V3): number {
-    const d = this.d, t = rad(this.run.lesson.tilt), q = d.pos;
+    const d = this.d, t = rad(this.run.step.tilt ?? this.run.lesson.tilt), q = d.pos;
     this.axis.copy(d.forward).multiplyScalar(Math.cos(t)).addScaledVector(d.up, Math.sin(t));
     return MathUtils.radToDeg(this.axis.angleTo(this.to.set(p[0] - q.x, p[1] - q.y, p[2] - q.z)));
   }
@@ -69,7 +70,7 @@ class Pickup extends Job {
     const d = this.d, l = this.run.load!, name = this.s.cargo.name, up = d.pos.y - l.pos.y;
     if (l.held) {
       this.guide = { at: [l.pos.x, this.s.at[1] + 3, l.pos.z], r: 2, tall: 0.8 };
-      const lift = l.pos.y - Load.R - this.s.at[1];
+      const lift = l.pos.y - l.r - this.s.at[1];
       this.ok = true; this.progress = clamp(0.5 + lift / 1.2, 0.5, 1);
       this.coach = 'Hooked on. {T+} slowly. It is heavier now.';
       this.done = lift > 0.6;
@@ -90,7 +91,7 @@ class Drop extends Job {
   private steady = 0;
   private let = false;
   private settled = 0;
-  constructor(run: LessonRunner, private readonly s: Of<'drop'>) {
+  constructor(run: LessonRunner, readonly s: Of<'drop'>) {
     super(run);
     if (s.cargo) run.carrying = s.cargo;
     this.respawn();
@@ -101,18 +102,19 @@ class Drop extends Job {
   }
   release() { const l = this.run.load; if (this.let || !l?.held) return; this.let = true; l.release(); this.run.note('release'); }
   update(dt: number) {
-    const d = this.d, l = this.run.load!, { at, r, soft, high } = this.s, name = this.s.name ?? 'target';
-    const off = Math.hypot(l.pos.x - at[0], l.pos.z - at[2]), above = l.pos.y - Load.R - at[1];
+    const d = this.d, l = this.run.load!, { at, r, soft, high, stack } = this.s, name = this.s.name ?? 'target';
+    const off = Math.hypot(l.pos.x - at[0], l.pos.z - at[2]), above = l.pos.y - l.r - at[1];
     if (this.let) {
       this.ok = true; this.coach = 'Let go. Watch it land.';
       this.settled += l.resting && l.vel.length() < 0.4 ? dt : 0; this.steady += dt;
       if (this.settled < 0.3 && this.steady < 7) return;
-      if (off > r || Math.abs(above) > 0.6) this.fail = `It landed ${off.toFixed(0)} m from the middle, outside the ring. Try again.`;
+      if (stack && (off > r || Math.abs(above) > 0.15)) this.fail = slipped(off, !this.run.placed.length);
+      else if (off > r || Math.abs(above) > 0.6) this.fail = `It landed ${off.toFixed(0)} m from the middle, outside the ring. Try again.`;
       else if (l.impact > Math.sqrt(19.6 * soft) * 1.12) this.fail = 'It hit too hard. Let go from lower down.';
-      else { this.done = true; this.run.carrying = null; this.run.placed.push(l); }
+      else { this.done = true; this.run.carrying = null; this.run.placed.push(l); if (stack) settle(this.run); }
       return;
     }
-    const wantY = at[1] + Load.LINE + Load.R + Math.min(soft * 0.45, 4), dx = d.pos.x - at[0], dz = d.pos.z - at[2], far = Math.hypot(dx, dz);
+    const wantY = at[1] + Load.LINE + l.r + Math.min(soft * 0.45, 4), dx = d.pos.x - at[0], dz = d.pos.z - at[2], far = Math.hypot(dx, dz);
     const travel = far > r + 3, cruise = travel ? Math.max(wantY, high ?? at[1] + 3.4) : wantY;
     this.guide = { at: [at[0], cruise, at[2]], r: r * 0.7, tall: travel ? 2.5 : Math.max(0.4, soft * 0.4), label: far > 8 ? name.toUpperCase() : undefined };
     const low = far > r && d.pos.y < at[1] + 2;
@@ -123,8 +125,9 @@ class Drop extends Job {
       || this.run.steer(at[0], at[2], r * 0.65, name, 4)
       || (above >= soft ? (d.vel.y < -1.4 ? 'Too fast. {T+} a little.' : `Over the ${name}. {T-} slowly.`) : !this.ok ? 'Wait for the load to stop swinging.' : 'Hold steady: {release}.');
     this.steady = this.ok ? this.steady + dt : Math.max(0, this.steady - dt * 2);
-    this.progress = clamp(this.steady / 2.5, 0, 1);
-    if (this.steady >= 2.5) this.release();
+    // Over a small crate a long wait would only let it drift away again.
+    const wait = stack ? 1.2 : 2.5; this.progress = clamp(this.steady / wait, 0, 1);
+    if (this.steady >= wait) this.release();
   }
 }
 
@@ -323,7 +326,7 @@ class Search extends Job {
     let help = '';
     if (this.since > 40 && left) {
       const i = s.targets.map((t, k) => [this.found[k] ? 1e9 : this.dist(t), k]).sort((p, q) => p[0] - q[0])[0][1], t = s.targets[i], b = this.run.bearing(t[0], t[2]);
-      const flat = Math.hypot(t[0] - d.pos.x, t[2] - d.pos.z), sight = d.pos.y / Math.tan(rad(Math.max(10, -this.run.lesson.tilt)));
+      const flat = Math.hypot(t[0] - d.pos.x, t[2] - d.pos.z), sight = d.pos.y / Math.tan(rad(Math.max(10, -(this.run.step.tilt ?? this.run.lesson.tilt))));
       help = 'Ground team: ' + (Math.abs(b) > 25 ? `${s.one} is ${Math.abs(b) > 140 ? 'behind the drone' : `to the drone's ${b > 0 ? 'right' : 'left'}`}. ${b > 0 ? '{Y+}' : '{Y-}'}.`
         : flat < sight * 0.75 ? `${s.one} is nearly under you. ${v < -2 ? 'Good, keep backing away.' : '{P-} gently, and look down.'}`
         : flat > sight * 1.3 ? `${s.one} is ahead of the nose. ${v > 3 ? 'Good, fly on.' : '{P+} gently.'}` : `${s.one} is in front of you. ${v > 1 ? '{P-} to stop, and look.' : 'Hold still and look.'}`);
@@ -499,7 +502,7 @@ export type { Pickup, Drop, Inspect, Search, Follow, Collect, Orbit };
 export function makeJob(run: LessonRunner, s: Step): Job | null {
   switch (s.kind) {
     case 'football': return new Football(run, s); case 'trolley': return new Trolley(run, s);
-    case 'pickup': return new Pickup(run, s); case 'drop': return new Drop(run, s); case 'cover': return new Cover(run, s); case 'inspect': return new Inspect(run, s);
+    case 'pickup': return new Pickup(run, s); case 'drop': return new Drop(run, onTop(run, s)); case 'cover': return new Cover(run, s); case 'inspect': return new Inspect(run, s);
     case 'search': return new Search(run, s); case 'follow': return new Follow(run, s); case 'collect': return new Collect(run, s); case 'orbit': return new Orbit(run, s);
     default: return null;
   }

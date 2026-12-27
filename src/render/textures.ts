@@ -38,6 +38,15 @@ export const textures = {
     c.fillStyle = '#ffcb51'; c.font = 'bold 82px monospace'; c.fillText('124 / 3', 256, 136);
     c.fillStyle = '#f2f8ff'; c.font = 'bold 26px monospace'; c.fillText('OVERS  15.2     TARGET  168', 256, 192);
   }, false),
+  // Short bright and dark strokes on water, so the eye can judge height and speed over it.
+  sea: () => make(512, 28, (c, n, r) => {
+    c.fillStyle = '#2f7f8c'; c.fillRect(0, 0, n, n); c.lineWidth = 2;
+    for (let i = 0; i < 900; i++) {
+      const x = r() * n, y = r() * n, w = 8 + r() * 26; c.globalAlpha = 0.12 + r() * 0.3; c.strokeStyle = ['#1f6573', '#5fa9b0', '#266f7d', '#8fcac9'][(r() * 4) | 0];
+      for (const d of [0, -n]) { c.beginPath(); c.moveTo(x + d, y); c.quadraticCurveTo(x + d + w / 2, y - 4 * r(), x + d + w, y); c.stroke(); }
+    }
+    c.globalAlpha = 1;
+  }),
   tile: () => make(256, 12, (c, n, r) => {
     c.fillStyle = '#eee4ce'; c.fillRect(0, 0, n, n);
     speckle(c, n, r, 2400, ['#c9b7a3', '#fffaf1'], 1, 3);

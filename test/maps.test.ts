@@ -35,7 +35,7 @@ it('tilts a thin beam across grid cells and rotates its contact normal back', ()
 });
 
 it('keeps the first six metres clear', () => {
-  for (const id of ['farm', 'village', 'energy', 'warehouse', 'quake', 'arena', 'stadium', 'fort', 'railway'] as const) {
+  for (const id of ['farm', 'village', 'energy', 'warehouse', 'quake', 'arena', 'stadium', 'fort', 'railway', 'harbour'] as const) {
     const map = getMap(id);
     expect(map.start.at).toEqual([0, 0, 0]);
     clear(new World(map), square(map.start.at, 6), 0, 6);

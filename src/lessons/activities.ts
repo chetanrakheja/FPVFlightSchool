@@ -4,6 +4,7 @@ import { riverX } from '../sim/maps';
 import type { Cargo } from '../sim/load';
 import type { V3 } from '../sim/world';
 import { arm, takeoff } from './curriculum';
+import { HARBOUR_GAMES, HARBOUR_INSPECTIONS } from './missions/harbour';
 import type { Lesson, Module, Part, Step } from './types';
 
 const air = (x: number, y: number, z: number, heading = 0) => ({ at: [x, y, z] as V3, heading, air: true });
@@ -197,6 +198,7 @@ export const ACTIVITY_MODULES: Module[] = [
           { kind: 'inspect', near: 3, far: 6, hold: 1.4, pace: 5, text: 'Photograph the edge of the footbridge roof.',
             parts: [{ at: [1, 10.55, RAILWAY.footbridge - 2.4], side: 0, name: 'Footbridge roof' }] }],
       }),
+      ...HARBOUR_INSPECTIONS,
     ],
   },
   {
@@ -283,6 +285,7 @@ export const ACTIVITY_MODULES: Module[] = [
         brief: ['Fly through the orange hoop from the front. Wait for the keeper to move aside. A touch bounces you back.', 'After each goal, go back across the white half line before you try again. Keep facing the hoop and fly backwards to see the keeper.', 'Score five goals in three minutes.'],
         steps: [{ kind: 'football', goals: 5, limit: 180, start: air(39, 3.5, -21), pace: 4, text: 'Score five. Return after each goal.' }],
       }),
+      ...HARBOUR_GAMES,
     ],
   },
 ];

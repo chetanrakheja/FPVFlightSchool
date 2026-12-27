@@ -85,3 +85,21 @@ export const RAILWAY = {
   parcels: [[1, 1, -30], [23, 1, -49], [23, 1, -55], [1, 1, -35], [1, 1, -28], [23, 1, -52]] as V3[],
   trolley: 9,
 };
+
+export const HARBOUR = {
+  /** The edge of the quay, and the height of the water. The pier runs north from the quay to the lighthouse. */
+  quay: -25, sea: -2.5, pier: { x: -60, half: 3, end: -86 },
+  /** Two quay cranes, by their middle. Their booms run north over the ship. `hook` is the height of the hook. */
+  cranes: [0, 36], trolley: -34, hook: 15.5, boom: 25.2,
+  /** The container ship lies along the quay. Its deck is `deck` high, and the far side of the hull is at `far`. */
+  ship: { x0: -8, x1: 72, z: -35, deck: 4, far: -42.5 },
+  /** Container rows run north to south. `high` counts the boxes on each place, row by row. */
+  rows: [23.4, 31.8, 40.2, 48.6, 57], bays: [6.6, 19.4, 32.2], high: [[2, 3, 1], [4, 2, 3], [3, 1, 4], [2, 4, 3], [3, 2, 1]],
+  box: { w: 2.44, h: 2.6, l: 12.2 },
+  /** Row and bay of the containers with an orange cross on the roof. */
+  marked: [[0, 2], [2, 1], [3, 0], [4, 2]],
+  /** Open quay for the crate tower, and where each crate waits. */
+  tower: [-14, 0, -14] as V3, crates: [-21, -18, -15, -12, -9].map((x) => [x, 0, -4] as V3),
+};
+/** The middle of the roof of a container stack in the yard. */
+export const stackTop = (row: number, bay: number): V3 => [HARBOUR.rows[row], HARBOUR.high[row][bay] * HARBOUR.box.h, HARBOUR.bays[bay]];

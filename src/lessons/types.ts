@@ -24,6 +24,8 @@ interface StepBase {
   alarm?: string;
   /** How fast the demo pilot flies this step, in m/s. */
   pace?: number;
+  /** Camera tilt for this step only, when it differs from the rest of the lesson. */
+  tilt?: number;
 }
 /** Something in the world to point the nose at. Means the same thing in every camera view. */
 export interface Look { at: [number, number, number]; name: string; color: string; person?: boolean }
@@ -45,13 +47,13 @@ export type Step = StepBase & (
   /** Come down over a load until it hooks on, then lift it. */
   | { kind: 'pickup'; at: V3; cargo: Cargo }
   /** Put the load on a target. `soft` is the greatest drop it survives, in metres. `high` is a safe height on the way there. `cargo` hangs a new load at the start of the step. */
-  | { kind: 'drop'; at: V3; r: number; soft: number; high?: number; cargo?: Cargo; name?: string }
+  | { kind: 'drop'; at: V3; r: number; soft: number; high?: number; cargo?: Cargo; name?: string; /** Each load goes on top of the last one, and all of them stay solid. */ stack?: boolean }
   /** Cover a plot in rows: with photographs (map) or with spray. `strips` is how many different rows must see each spot. */
   | { kind: 'cover'; job: 'map' | 'spray'; area: Rect; y: number; tall: number; gap: number; along: 'ns' | 'ew'; need: number; strips?: 1 | 2; floor: number }
   /** Hold each part in the middle of the picture from a safe distance. */
   | { kind: 'inspect'; parts: Part[]; near: number; far: number; hold: number }
   /** Get every hidden target into the picture. */
-  | { kind: 'search'; targets: V3[]; what: 'person' | 'panel' | 'goat'; one: string; area: Rect; y: number; tall: number; gap: number; range: number }
+  | { kind: 'search'; targets: V3[]; what: 'person' | 'panel' | 'goat' | 'container'; one: string; area: Rect; y: number; tall: number; gap: number; range: number }
   /** Stay with something that moves round a loop. With `film` it must also be in the picture. */
   | { kind: 'follow'; what: 'jeep' | 'firefly'; path: V3[]; speed: number; near: number; far: number; hold: number; film: boolean; y: number }
   | { kind: 'trolley'; speed: number }

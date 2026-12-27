@@ -24,6 +24,8 @@ const S = {
   home: [async () => {}], search: [mission('Search the earthquake')], coins: [mission('Coin rush')], stock: [mission('Stock check')], phone: [mission('Coin rush'), phone],
   valley: [async (p) => { await tab(p, 'Free flight'); await p.locator('.map', { hasText: 'Mountain valley' }).click(); }],
   night: [async (p) => { await tab(p, 'Free flight'); await tab(p, 'Night'); }],
+  crane: [mission('Inspect the harbour crane')], hull: [mission('Check the hull')], containers: [mission('Find the marked containers'), phone], tower: [mission('Tower stack')],
+  harbour: [async (p) => { await tab(p, 'Free flight'); await p.locator('.map', { hasText: 'Harbour' }).click(); }],
   challenges: [(p) => tab(p, 'Challenges')], roulette: [mode('Landing roulette')],
   'roulette-end': [async (p) => { await mode('Landing roulette')(p); await p.evaluate(() => { const m = window.__fpv.mode(); m.started = true; m.left = 0.01; }); await p.getByText('Time is up').waitFor(); }],
 };
