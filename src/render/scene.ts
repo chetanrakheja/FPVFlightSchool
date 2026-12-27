@@ -10,7 +10,7 @@ import { FORT } from '../sim/sites';
 import { RIVER_Y, TERRAIN } from '../sim/maps';
 import { gateProps, headingVec, rad, seeded, type Gate, type MapDef, type Material, type Prop } from '../sim/world';
 import type { Lesson, Look, Step, Zone } from '../lessons/types';
-import { buildPads } from './pads';
+import { buildPads, powerPads } from './pads';
 import { textures } from './textures';
 
 export type TimeOfDay = 'day' | 'dusk' | 'night';
@@ -76,6 +76,8 @@ export class View {
   private readonly v = new Vector3(); private readonly q = new Quaternion(); private readonly chase = new Vector3(); /** Where the camera behind the drone is: its compass direction and distance. */ private swing = 0; private back = 1.5;
   private tufts: InstancedMesh | null = null;
   private well = false;
+  /** Charging pads, and the lit windows by night. A lesson may switch some of them off. */
+  private pads = new Group(); private panes: MeshStandardMaterial | null = null;
   private obstacles: Box3[] = [];
   private readonly sight = new Ray();
   private chaseReady = false;
@@ -183,7 +185,7 @@ export class View {
   }
 
   setWorld(map: MapDef, time: TimeOfDay, quality: 'high' | 'low') {
-    this.clear(this.world); this.tufts = null;
+    this.clear(this.world); this.tufts = this.panes = null;
     const env = SKY[time], high = (this.high = quality === 'high');
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, high ? 2 : 1) * this.scale);
     this.renderer.shadowMap.enabled = high; this.sun.castShadow = high;
@@ -221,7 +223,7 @@ export class View {
     if (map.id === 'arena' && time !== 'day') this.fairLights(map.props);
     this.solids(map.props, time, map.id === 'house' && !high ? 8 : 20);
     this.trees(map.props.filter((p) => p.t === 'tree'), high);
-    this.world.add(buildPads(map.chargers ?? [], (k) => this.texture(k), this.texture('glow'), time !== 'day'));
+    this.world.add(this.pads = buildPads(map.chargers ?? [], (k) => this.texture(k), this.texture('glow'), time !== 'day'));
     this.person = this.buildPerson(map.pilot, map.heightAt(map.pilot[0], map.pilot[2]));
     this.setLesson(null, map.circuit ?? []);
     this.resize();
@@ -313,7 +315,9 @@ export class View {
     if (m === 'score' || m === 'board') return new MeshBasicMaterial({ map: this.texture(m), toneMapped: false });
     if (m === 'led' || m.endsWith('Light')) return new MeshBasicMaterial({ color: TINT[m], toneMapped: false, polygonOffset: m === 'led', polygonOffsetUnits: -2, polygonOffsetFactor: -1 });
     const map = m === 'sandstone' || m === 'tile' || m === 'rug' ? m : m === 'wheat' || m === 'leaf' ? 'crop' : m === 'carton' || m === 'solar' || m === 'brick' ? m : m === 'concrete' || m === 'plaster' || m === 'stone' || m === 'roof' ? 'concrete' : m === 'metal' || m === 'containerA' || m === 'containerB' ? 'metal' : null;
-    return new MeshStandardMaterial({ color: TINT[m], map: map && this.texture(map), roughness: m === 'glass' ? 0.2 : 0.85, metalness: m === 'metal' ? 0.3 : 0, ...(m === 'glass' && night ? { emissive: new Color('#c98f3f'), emissiveIntensity: 0.5 } : {}) });
+    const out = new MeshStandardMaterial({ color: TINT[m], map: map && this.texture(map), roughness: m === 'glass' ? 0.2 : 0.85, metalness: m === 'metal' ? 0.3 : 0, ...(m === 'glass' && night ? { emissive: new Color('#c98f3f'), emissiveIntensity: 0.5 } : {}) });
+    if (m === 'glass' && night) this.panes = out;
+    return out;
   }
 
   private solids(props: Prop[], time: TimeOfDay, sides: number) {
@@ -353,6 +357,7 @@ export class View {
   /** Gates, zones and markers for a lesson, or the gates of a race circuit. */
   setLesson(l: Lesson | null, gates: Gate[]) {
     this.clear(this.lesson); this.gates = []; this.shown = null;
+    powerPads(this.pads, l?.pads); if (this.panes) this.panes.emissiveIntensity = l?.dark ? 0 : 0.5;
     // Clear all the landing and cargo circles before take-off, including later ones.
     const grass = this.tufts;
     if (grass && l) {

@@ -7,7 +7,16 @@ const phone = { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch:
 const tab = (p, name) => p.getByRole('button', { name, exact: true }).click();
 const mission = (name) => async (p) => { await tab(p, 'Jobs and games'); await p.locator('.lesson', { hasText: name }).click(); };
 const mode = (name) => async (p) => { await tab(p, 'Challenges'); await p.locator('.map', { hasText: name }).click(); await tab(p, 'Start'); await p.waitForTimeout(400); };
+/** A mission after some seconds of flight by the demo pilot. */
+const fly = (name, seconds, view = 'fpv', quality = 'low') => async (p) => {
+  await p.evaluate(([view, quality]) => { localStorage.setItem('fpv-school-v1', JSON.stringify({ settings: { view, quality } })); }, [view, quality]); await p.reload();
+  await mission(name)(p); await tab(p, 'Start'); await p.evaluate((s) => window.__fpv.skip(s), seconds); await p.waitForTimeout(150);
+};
 const S = {
+  longhaul: [fly('Long haul', 58, 'chase')], 'longhaul-top': [fly('Long haul', 125)], powercut: [fly('Power cut', 14)], 'powercut-pads': [fly('Power cut', 60)],
+  fire: [fly('Fire watch', 4)], 'fire-high': [fly('Fire watch', 4, 'fpv', 'high')], hotspot: [fly('Fire watch', 70)], wildlife: [fly('Wildlife count', 2.5)],
+  'signal-bad': [fly('Lost signal', 14.5)], 'signal-good': [fly('Lost signal', 30)], bridge: [fly('Bridge check', 4)], patrol: [fly('Night patrol', 4.5)], 'patrol-door': [fly('Night patrol', 33)],
+  'patrol-phone': [fly('Night patrol', 4.5), phone], 'signal-small': [fly('Lost signal', 14.5), { ...phone, viewport: { width: 320, height: 568 } }],
   home: [async () => {}], search: [mission('Search the earthquake')], coins: [mission('Coin rush')], stock: [mission('Stock check')], phone: [mission('Coin rush'), phone],
   valley: [async (p) => { await tab(p, 'Free flight'); await p.locator('.map', { hasText: 'Mountain valley' }).click(); }],
   night: [async (p) => { await tab(p, 'Free flight'); await tab(p, 'Night'); }],

@@ -39,19 +39,22 @@ export type Step = StepBase & (
   | { kind: 'altitude'; above?: number; below?: number }
   | { kind: 'recover'; hold: number }
   | { kind: 'trick'; trick: Trick }
-  | { kind: 'land'; at: [number, number]; r: number }
+  /** `high` is a safe height on the way there. */
+  | { kind: 'land'; at: [number, number]; r: number; high?: number }
   /** Land on one of the charging pads of the map, stop the motors and wait until the battery is this full, 0..1. */
-  | { kind: 'charge'; at: [number, number]; r: number; to: number }
+  | { kind: 'charge'; at: [number, number]; r: number; to: number; high?: number }
   /** Come down over a load until it hooks on, then lift it. */
   | { kind: 'pickup'; at: V3; cargo: Cargo }
   /** Put the load on a target. `soft` is the greatest drop it survives, in metres. `high` is a safe height on the way there. `cargo` hangs a new load at the start of the step. */
   | { kind: 'drop'; at: V3; r: number; soft: number; high?: number; cargo?: Cargo; name?: string }
   /** Cover a plot in rows: with photographs (map) or with spray. `strips` is how many different rows must see each spot. */
   | { kind: 'cover'; job: 'map' | 'spray'; area: Rect; y: number; tall: number; gap: number; along: 'ns' | 'ew'; need: number; strips?: 1 | 2; floor: number }
-  /** Hold each part in the middle of the picture from a safe distance. */
-  | { kind: 'inspect'; parts: Part[]; near: number; far: number; hold: number }
-  /** Get every hidden target into the picture. */
-  | { kind: 'search'; targets: V3[]; what: 'person' | 'panel' | 'goat'; one: string; area: Rect; y: number; tall: number; gap: number; range: number }
+  /** Hold each part in the middle of the picture from a safe distance. With the camera looking down, the place to stand is higher up. `mark` draws what is there to see. */
+  | { kind: 'inspect'; parts: Part[]; near: number; far: number; hold: number; mark?: 'hot' | 'crack' | 'door' }
+  /** Get every hidden target into the picture. With `herds` each target is a group of that many animals, which runs when the drone is nearer than `calm`. */
+  | { kind: 'search'; targets: V3[]; what: 'person' | 'panel' | 'goat' | 'smoke' | 'thing' | 'drone' | 'nilgai'; one: string; area: Rect; y: number; tall: number; gap: number; range: number; herds?: number[]; calm?: number }
+  /** Get the picture back: hold a good signal. `up` is a height that is sure to have one. */
+  | { kind: 'signal'; up: number; hold: number }
   /** Stay with something that moves round a loop. With `film` it must also be in the picture. */
   | { kind: 'follow'; what: 'jeep' | 'firefly'; path: V3[]; speed: number; near: number; far: number; hold: number; film: boolean; y: number }
   | { kind: 'trolley'; speed: number }
@@ -93,6 +96,16 @@ export interface Lesson {
   wind?: { x: number; z: number; gust: number };
   /** Battery at the start, 0..1. With this the battery runs down, and empty means starting again. */
   battery?: number;
+  /** How many times faster than normal the battery runs down, so that a small map can stand for a long trip. */
+  drain?: number;
+  /** Which charging pads work, by their place in the list of the map (0 is the helipad). All of them when left out. */
+  pads?: number[];
+  /** The picture gets noisy when something solid stands between the pilot and the drone. */
+  signal?: boolean;
+  /** A searchlight under the drone, pointing where the camera points. */
+  searchlight?: boolean;
+  /** A power cut: no window is lit. */
+  dark?: boolean;
   zones?: Zone[];
   ceiling?: number;
   /** One flight from start to end: after a crash it begins again, with a new clock. Other lessons go on from the last safe place. */

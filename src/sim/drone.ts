@@ -74,6 +74,8 @@ export class Drone {
   /** Battery left, 0..1. */
   charge = 1;
   batteryOn = false;
+  /** How many times faster than normal the battery runs down. */
+  drain = 1;
   /** Standing on a charging pad and filling up. Set by `recharge`. */
   charging = false;
   /** Mean wind in m/s. */
@@ -186,7 +188,7 @@ export class Drone {
     this.power += (want - this.power) * Math.min(1, dt / this.spec.motorLag);
     if (live && this.batteryOn) {
       const hover = hoverThrottle(this.spec);
-      this.charge = Math.max(0, this.charge - (dt / (this.spec.hoverMinutes * 60)) * (this.power / hover) ** 1.6);
+      this.charge = Math.max(0, this.charge - ((this.drain * dt) / (this.spec.hoverMinutes * 60)) * (this.power / hover) ** 1.6);
     }
     const sag = !this.batteryOn ? 1 : this.charge <= 0 ? 0.55 : MathUtils.lerp(0.82, 1, Math.min(1, this.charge * 2));
     const thrust = G * this.spec.twr * thrustCurve(this.power) * sag;

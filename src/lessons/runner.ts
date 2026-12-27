@@ -2,10 +2,11 @@ import { MathUtils } from 'three';
 import { DRONES, type Drone, type Spawn, type Sticks } from '../sim/drone';
 import { headingVec, World, type Gate } from '../sim/world';
 import { getMap } from '../sim/maps';
-import { recharge } from '../sim/chargers';
+import { chargerAt, recharge, type Charger } from '../sim/chargers';
 import type { Cargo, Load } from '../sim/load';
 import { lessonGates } from './curriculum';
 import { makeJob, type Job, type JobEvent } from './jobs';
+import { LOST, PATIENCE, Signal, WEAK } from './signal';
 import type { Axis, Lesson, Step } from './types';
 
 export type RunnerEvent = 'step' | 'gate' | 'crash' | 'retry' | 'done' | 'missed' | JobEvent;
@@ -58,6 +59,9 @@ export class TrickWatch {
   }
 }
 
+/** Steps that may lead into the noise on purpose, to show it. */
+const SHOWN = ['signal', 'gates', 'hover'];
+
 /** Runs one lesson. Knows nothing about graphics or browsers, so tests can fly it too. */
 export class LessonRunner {
   readonly world: World;
@@ -90,6 +94,9 @@ export class LessonRunner {
   readonly placed: Load[] = [];
   readonly gateWatch = new GateWatch();
   readonly tricks = new TrickWatch();
+  /** The charging pads that work in this lesson, and the video signal if it can be lost. */
+  readonly pads: Charger[];
+  readonly signal: Signal | null;
   private readonly benchPose = { x: 0, y: 0, z: 0 };
   private crashAt = 0;
   private touched = false;
@@ -105,6 +112,8 @@ export class LessonRunner {
     this.world = new World(map, lesson.map === 'race' ? [] : lessonGates(lesson));
     drone.spec = DRONES[lesson.drone ?? 'trainer']; drone.load = null;
     drone.mode = lesson.mode;
+    this.pads = (map.chargers ?? []).filter((_, i) => lesson.pads?.includes(i) ?? true);
+    this.signal = lesson.signal ? new Signal(this.world, lesson.eye ?? map.pilot) : null; drone.drain = lesson.drain ?? 1;
     drone.batteryOn = lesson.battery !== undefined; drone.charge = this.full = lesson.battery ?? 1;
     drone.wind.set(lesson.wind?.x ?? 0, 0, lesson.wind?.z ?? 0);
     drone.gust = lesson.wind?.gust ?? 0;
@@ -114,6 +123,8 @@ export class LessonRunner {
   }
 
   get step(): Step { return this.lesson.steps[Math.min(this.index, this.lesson.steps.length - 1)]; }
+  /** Numbers for the task panel. */
+  get status() { return [this.signal && `Signal ${Math.round(this.signal.value * 100)}%`, this.job?.status].filter(Boolean).join('   '); }
   /** Crashes and restarts in this try. */
   get slips() { return this.crashes + this.retries - this.before; }
   get stars() { return !this.done ? 0 : 1 + (this.slips === 0 ? 1 : 0) + (this.time <= this.lesson.par ? 1 : 0); }
@@ -139,6 +150,7 @@ export class LessonRunner {
     if (s.kind === 'gates') { const g = s.gates[s.gates.length - 1]; this.lastStart = { at: g.at, heading: g.heading, air: true }; }
     if (s.kind === 'pickup' || s.kind === 'drop') this.lastStart = { at: [s.at[0], s.at[1] + 4, s.at[2]], heading: this.drone.heading, air: true };
     if (s.kind === 'pickup') this.carrying = s.cargo;
+    if (s.kind === 'signal') this.lastStart = { at: this.drone.pos.toArray(), heading: this.drone.heading, air: true };
     if (s.kind === 'charge') this.lastStart = { at: [s.at[0], 0, s.at[1]], heading: this.drone.heading };
     if (this.job?.guide && ['cover', 'inspect', 'search', 'collect', 'follow', 'orbit', 'football', 'trolley'].includes(s.kind)) this.lastStart = { at: this.drone.pos.toArray(), heading: this.drone.heading, air: true };
     this.index++;
@@ -154,7 +166,7 @@ export class LessonRunner {
     this.index = 0; this.time = 0; this.crashAt = 0; this.before = this.crashes + this.retries;
     this.carrying = this.load = this.drone.load = null; this.placed.length = 0; this.drone.charge = this.lesson.battery ?? 1;
     this.lastStart = this.lesson.steps[0].start ?? { at: map.at, heading: map.heading };
-    this.drone.spawn(this.lastStart, this.world); this.enter(); this.say('From the start again. The clock is back to zero.');
+    this.drone.spawn(this.lastStart, this.world); this.signal?.reset(); this.enter(); this.say('From the start again. The clock is back to zero.');
   }
 
   /** Put the drone back at the last safe place. */
@@ -165,7 +177,7 @@ export class LessonRunner {
       const g = s.gates[this.gateIndex - 1];
       at = { at: g.at, heading: g.heading, air: true };
     } else { this.hold = 0; }
-    this.drone.spawn(at, this.world);
+    this.drone.spawn(at, this.world); this.signal?.reset();
     this.drone.shake = s.kind === 'disarm' ? s.shake ?? 0 : 0;
     this.stepTime = 0; this.crashAt = 0; this.touched = false; this.drone.charge = Math.max(this.drone.charge, this.full);
     this.gateWatch.reset(); this.tricks.reset(this.drone);
@@ -229,7 +241,7 @@ export class LessonRunner {
     return v < 1.4 ? '{P+} gently through the gap.' : 'Good. Keep going.';
   }
 
-  private say(text: string) { this.notice = text; this.noticeUntil = this.time + 4; }
+  say(text: string) { this.notice = text; this.noticeUntil = this.time + 4; }
 
   private retry(why: string) { this.retries++; this.say(why); this.respawn(); this.emit('retry'); }
 
@@ -254,10 +266,12 @@ export class LessonRunner {
       if (this.time - this.crashAt > 1.6) this.again();
       return;
     }
-    recharge(this.world.map.chargers ?? [], d, dt);
+    recharge(this.pads, d, dt);
+    this.signal?.update(dt, d.pos);
     if (d.batteryOn && d.charge <= 0) { this.retries++; this.again(); this.say('The battery was empty. Charge earlier, or fly more gently.'); this.emit('retry'); return; }
     if (s.limit && this.stepTime > s.limit) return this.retry('Out of time. Try again.');
     if (this.breach()) return;
+    if (this.signal && !SHOWN.includes(s.kind) && this.signal.gone > PATIENCE) return this.retry('No picture for too long. Turn back or climb as soon as it gets noisy.');
 
     // In the air, unarmed, with nowhere to go: treat it as a restart, not a puzzle.
     if (!d.armed && d.onGround && this.stepTime > 4 && this.lastStart.air && s.kind !== 'land' && s.kind !== 'charge' && s.kind !== 'disarm') return this.retry('You landed. Starting again from the last point.');
@@ -294,7 +308,7 @@ export class LessonRunner {
         this.coach = d.onGround ? (d.armed ? '{T+} to lift off.' : 'Motors are off. {Arm}.')
           : s.drill ? this.row(g, s.drill === 'limbo')
           : Math.abs(turn) > 50 && far > 3 ? `The next one is to the ${turn > 0 ? 'right' : 'left'}: ${turn > 0 ? '{y+}' : '{y-}'} to turn.`
-          : dy > g.h * 0.8 ? 'You are high. {T-} a little.' : dy < -g.h * 0.8 ? 'You are low. {T+} a little.' : this.job === null && this.lesson.steps.some((x) => x.kind === 'inspect') ? this.through(g) : '';
+          : dy > g.h * 0.8 ? 'You are high. {T-} a little.' : dy < -g.h * 0.8 ? 'You are low. {T+} a little.' : this.job === null && (this.signal || this.lesson.steps.some((x) => x.kind === 'inspect')) ? this.through(g) : '';
         const r = this.gateWatch.update(g, d);
         if (r === 'back') { this.say('That was the red side. Turn round and come back through the green side.'); this.emit('missed'); }
         if (r === 'miss') { this.say('Missed it. Go round and enter from the green side.'); this.emit('missed'); }
@@ -302,6 +316,12 @@ export class LessonRunner {
           this.gateIndex++; this.gateWatch.reset(); this.emit('gate');
           if (this.gateIndex >= s.gates.length) this.next();
         }
+        break;
+      }
+      case 'signal': {
+        const g = this.signal?.value ?? 1; this.ok = g > 0.85;
+        this.coach = this.ok ? 'Good. The picture is clear again.' : d.pos.y > s.up + 2 ? 'High enough. {T-} a little.' : d.vel.y > 4 ? 'Climbing. Good.' : 'Climb straight up until the picture is clear. {T+}.';
+        this.keep(this.ok, s.hold, dt);
         break;
       }
       case 'altitude':
@@ -319,7 +339,7 @@ export class LessonRunner {
       }
       case 'land': {
         const off = Math.hypot(d.pos.x - s.at[0], d.pos.z - s.at[1]);
-        if (!d.onGround) { this.touched = false; this.coach = this.steer(s.at[0], s.at[1], s.r * 0.7, 'pad', s.r < 2 ? 2 : 1.2) || (d.vel.y < -1.6 && d.pos.y < 4 ? 'Too fast. {T+} a little.' : 'Over the pad. {T-} slowly.'); }
+        if (!d.onGround) { this.touched = false; this.coach = this.over(s.high, off) || this.steer(s.at[0], s.at[1], s.r * 0.7, 'pad', s.high && off > 12 ? 5 : s.r < 2 ? 2 : 1.2) || (d.vel.y < -1.6 && d.pos.y < 4 ? 'Too fast. {T+} a little.' : 'Over the pad. {T-} slowly.'); }
         else if (off > s.r) this.coach = d.armed ? 'Not on the pad. {T+} and try again.' : 'Not on the pad. {Arm} and lift off again.';
         else { this.touched = true; this.coach = 'You are down. Now {disarm}.'; }
         if (this.touched && !d.armed) this.next();
@@ -328,8 +348,8 @@ export class LessonRunner {
       case 'charge': {
         const off = Math.hypot(d.pos.x - s.at[0], d.pos.z - s.at[1]);
         this.hold = MathUtils.clamp(d.charge / s.to, 0, 1); this.ok = d.charging;
-        if (!d.onGround) this.coach = this.steer(s.at[0], s.at[1], s.r * 0.7, 'charging pad', 2) || (d.vel.y < -1.6 && d.pos.y < 4 ? 'Too fast. {T+} a little.' : 'Over the pad. {T-} slowly.');
-        else if (off > s.r) this.coach = d.armed ? 'Not on the pad. {T+} and try again.' : 'Not on the pad. {Arm} and lift off again.';
+        if (!d.onGround) this.coach = this.over(s.high, off) || this.steer(s.at[0], s.at[1], s.r * 0.7, 'charging pad', off > 12 ? 5 : 2) || (d.vel.y < -1.6 && d.pos.y < 4 + this.world.heightAt(d.pos.x, d.pos.z) ? 'Too fast. {T+} a little.' : 'Over the pad. {T-} slowly.');
+        else if (off > s.r) this.coach = (chargerAt(this.world.map.chargers ?? [], d) ? 'This pad has no power. ' : 'Not on the pad. ') + (d.armed ? '{T+} and try again.' : '{Arm} and lift off again.');
         else this.coach = d.armed ? 'You are down. Now {disarm} to charge.' : `Charging: ${Math.round(d.charge * 100)}%.`;
         if (d.charge >= s.to && !d.armed && d.onGround && off <= s.r) this.next();
         break;
@@ -341,7 +361,13 @@ export class LessonRunner {
         if (j.fail) { const why = j.fail; j.fail = ''; this.retry(why); if (s.kind === 'cover') this.job = makeJob(this, s); } else if (j.done) this.next();
       }
     }
+    // Losing the picture comes before everything else, except in the steps that are about it.
+    if (this.signal && !this.done && this.step === s && !SHOWN.includes(s.kind) && !d.onGround && this.signal.value < WEAK)
+      this.coach = `${this.signal.value < LOST ? 'No picture!' : 'The picture is going.'} {T+} to climb above the building.`;
   }
+
+  /** On a long way to a pad, stay above what stands between. */
+  private over(high: number | undefined, off: number) { return high && off > 6 && this.drone.pos.y < high - 2.5 ? 'Stay above the buildings and trees. {T+}.' : ''; }
 
   /** Show the effect of each stick without flying: the drone tips, turns, climbs and sinks on the spot. */
   private bench(dt: number, s: Sticks) {

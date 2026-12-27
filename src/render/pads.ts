@@ -3,8 +3,9 @@ import type { Charger } from '../sim/chargers';
 
 /** The helipad at the start and the charging pads. Flat, so nothing in the physics knows about them. */
 export function buildPads(pads: Charger[], face: (kind: 'pad' | 'charge') => Texture, glow: Texture, dark: boolean): Group {
-  const root = new Group();
+  const all = new Group();
   pads.forEach((p, i) => {
+    const root = new Group(); all.add(root);
     const home = i === 0, y = p.at[1] + 0.018;
     const top = new Mesh(new CircleGeometry(p.r, 56).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: face(home ? 'pad' : 'charge'), transparent: true, polygonOffset: true, polygonOffsetFactor: -2, color: dark ? '#8d949c' : '#ffffff' }));
     top.position.set(p.at[0], y, p.at[2]); root.add(top);
@@ -17,7 +18,14 @@ export function buildPads(pads: Charger[], face: (kind: 'pad' | 'charge') => Tex
       lamps.setMatrixAt(k, m.makeTranslation(x, y + 0.01, z));
       if (dark) halo.setMatrixAt(k, m.makeScale(p.r, 1, p.r).setPosition(x, y + 0.02, z));
     }
-    root.add(lamps, halo);
+    root.add(lamps, halo); top.userData.color = top.material.color.clone();
   });
-  return root;
+  return all;
+}
+/** Pads without power are dark: no lights, and a dull face. `works` lists the others by their place; left out, all of them work. */
+export function powerPads(pads: Group, works?: number[]) {
+  pads.children.forEach((p, i) => {
+    const on = works?.includes(i) ?? true, [top, ...lights] = p.children as Mesh<CircleGeometry, MeshBasicMaterial>[];
+    top.material.color.copy(top.userData.color as Color).multiplyScalar(on ? 1 : 0.28); for (const l of lights) l.visible = on;
+  });
 }

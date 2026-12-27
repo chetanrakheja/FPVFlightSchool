@@ -159,6 +159,7 @@ details summary { cursor: pointer; font-weight: 600; padding: 8px 0; } .launch .
 .checks { list-style: none; padding: 0; margin: 0 0 18px; } .checks li { padding: 6px 0; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 12px; } .checks .no { color: var(--muted); }
 .static { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .22) 0 2px, rgba(0, 0, 0, .35) 2px 5px); }
 .crashed .static { opacity: .8; }
+.noise { position: fixed; inset: 0; pointer-events: none; background-size: 384px; }
 .link { background: none; border: 0; padding: 4px 0; color: var(--orange); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .task .coach.good { color: var(--green); }
 .task .help { margin-top: 8px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); border-radius: 6px; padding: 6px 14px; font-weight: 600; min-height: 40px; }
