@@ -6,12 +6,13 @@ export function buildPads(pads: Charger[], face: (kind: 'pad' | 'charge') => Tex
   const all = new Group();
   pads.forEach((p, i) => {
     const root = new Group(); all.add(root);
-    const home = i === 0, y = p.at[1] + 0.018;
+    // The water is one huge flat triangle, so its depth is not exact near the camera. A raft is drawn a little higher.
+    const home = i === 0, y = p.at[1] + (p.raft ? 0.048 : 0.018);
     const top = new Mesh(new CircleGeometry(p.r, 56).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: face(home ? 'pad' : 'charge'), transparent: true, polygonOffset: true, polygonOffsetFactor: -2, color: dark ? '#8d949c' : '#ffffff' }));
     top.position.set(p.at[0], y, p.at[2]); root.add(top);
     if (p.raft) {
       const wood = new Mesh(new CylinderGeometry(p.r * 1.3, p.r * 1.25, 0.12, 12), new MeshBasicMaterial({ color: dark ? '#4a3a28' : '#9a744a' }));
-      wood.userData.raft = true; wood.position.set(p.at[0], p.at[1] - 0.05, p.at[2]); root.add(wood);
+      wood.userData.raft = true; wood.position.set(p.at[0], y - 0.07, p.at[2]); root.add(wood);
     }
     // Lights round the edge: green on the helipad, blue on a charger. By night each one throws a little light.
     const n = p.r < 0.6 ? 6 : 10, color = new Color(home ? '#4dff88' : '#4fc3ff'), m = new Matrix4(), size = Math.min(0.05, p.r * 0.06);
