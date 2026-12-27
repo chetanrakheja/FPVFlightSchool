@@ -487,7 +487,9 @@ const tests = {
   async 'Replay: not in a demo, a cup or a challenge'() {
     const p = await page(); await p.locator('.lesson', { has: p.locator('b', { hasText: 'Hold a hover' }) }).click(); await button(p, 'Show me first'); await smash(p); assert.equal(await p.locator('.offer').count(), 0); await openMenuFrom(p);
     await button(p, 'Challenges'); await p.locator('.map', { hasText: 'Landing roulette' }).click(); await button(p, 'Start'); await smash(p); assert.equal(await p.locator('.offer').count(), 0); await openMenuFrom(p);
-    await enterCup(p); await smash(p); assert.equal(await p.locator('.offer').count(), 0);
+    await enterCup(p);
+    // The drone is held still until the countdown is over.
+    await p.waitForFunction(() => window.__fpv.state().race.cup > 0); await smash(p); assert.equal(await p.locator('.offer').count(), 0);
   },
   async 'Phone: the replay, its offer and the flight mode fit every screen'() {
     for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 780 }, { width: 568, height: 320 }, { width: 844, height: 390 }]) {
