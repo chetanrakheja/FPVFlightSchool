@@ -17,7 +17,7 @@ const S = {
   delivery: [then(mode('Delivery rush'), hold([-9, 9, 14], 5))], 'delivery-page': [card('Delivery rush')], 'delivery-fpv': [then(mode('Delivery rush'), hold([-9, 2.6, 4], 0, 'fpv'))],
   'delivery-carry': [then(mode('Delivery rush'), hold([20, 14, -20], 0, 'chase', carry))], 'delivery-phone': [then(mode('Delivery rush'), hold([-9, 9, 14], 5)), small],
   survival: [then(mode('Battery run'), hold([0, 4, -4], 0))], 'survival-star': [then(mode('Battery run'), hold([0, 5, -8], 0, 'chase', "f.tasks = 9; f.task = { kind: 'collect', at: [0, 5, -22], items: [[-4, 4, -22], [3, 6, -24], [1, 5, -18]], got: [false, false, false] }; d.charge = 0.2;"))],
-  'survival-land': [then(mode('Battery run'), hold([0, 4, -8], 0, 'chase', "f.task = { kind: 'land', at: [0, 0, -18] };")), small], 'survival-end': [async (p) => { await mode('Battery run')(p); await p.evaluate(() => { const m = window.__fpv.mode(); m.started = true; m.tasks = 7; window.__fpv.drone.charge = 0; }); await p.getByText('The battery is empty').waitFor(); }],
+  'survival-land': [then(mode('Battery run'), hold([0, 4, -8], 0, 'chase', "f.task = { kind: 'land', at: [0, 0, -18] };")), small], 'survival-end': [async (p) => { await mode('Battery run')(p); await p.evaluate(() => { const m = window.__fpv.mode(); m.started = true; m.tasks = 7; m.crashes = 3; }); await p.getByText('Third crash').waitFor(); }],
   explore: [card('Explore')], 'explore-phone': [card('Explore'), small], 'explore-tank': [then(card('Explore', 'School ground'), hold([52, 7.5, 47], 0))], 'explore-hall': [then(card('Explore', 'Hill fort'), hold([0, 3, -15], 0, 'fpv')), small], 'explore-house': [then(card('Explore', 'House and garden'), hold([4.5, 0.6, -5], 0))],
   precision: [card('Precision')], 'precision-pipes': [then(card('Precision', 'Pipe yard'), hold([0, 2.6, -2], 0))], 'precision-windows': [then(card('Precision', 'Four windows'), hold([0, 2.5, -22], 0))], 'precision-train': [then(card('Precision', 'Empty carriages'), hold([7, 4, -4], 10))],
   'precision-inside': [then(card('Precision', 'Empty carriages'), hold([9, 2.2, -16], 0, 'fpv')), small], 'precision-house': [then(card('Precision', 'Through the house'), hold([0, 1.2, -4], 0))],
@@ -36,7 +36,7 @@ await Promise.all([0, 1, 2].map(async () => {
       const p = await ctx.newPage(); p.setDefaultTimeout(10000); p.on('pageerror', (e) => errors.push(e.message));
       await p.addInitScript(() => localStorage.setItem('fpv-school-v1', JSON.stringify({ settings: { view: 'chase' } })));
       await p.goto(`${url}&norender`); await go(p); await p.waitForTimeout(1200);
-      const key = await p.evaluate(() => { window.requestAnimationFrame = () => 0; const b = window.__fpv.behind(); window.__fpv.view.render(); return b.key; });
+      const key = await p.evaluate(() => { window.requestAnimationFrame = () => 0; const b = window.__fpv.behind(); window.__fpv.draw(); return b.key; });
       await p.screenshot({ path: `${out}${name}.jpg`, type: 'jpeg', quality: 80 }); if (errors.length) throw new Error(errors.join('; ')); console.log('saved', name, key);
     } catch (e) { bad++; console.log('FAILED', name, e.message.split('\n')[0]); }
     await ctx.close();

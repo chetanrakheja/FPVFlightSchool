@@ -50,6 +50,8 @@ Lesson text uses tokens such as `{y+}` (`src/lessons/words.ts`), which become "p
 
 - **Race > Fly with friends**: up to four pilots fly around together or race, each on their own device. The host sends an invite link, the friend sends a reply code back, and the browsers connect directly (WebRTC). It nearly always works on the same Wi-Fi. Between other networks it depends on the network, because there is no relay (TURN) server.
 
+- **Challenges**: longer games with their own rules. Landing roulette, Delivery rush (choose orders, carry parcels, plan the charging), Battery run (small tasks in growing wind), Explore (five hidden stones on every map) and Precision (pipes, windows, train carriages, the house).
+
 - **Pilot log** (on the Lessons page): a rank and 16 badges for lessons, jobs, races, tricks and the cup. **Jobs and games** also has a job of the day.
 
 There is no server of ours: lap times, ghosts and courses stay on the device. The only thing ever asked on the network is one public STUN server, `stun.cloudflare.com`, and only after somebody presses Host or Join. Friends who connect can see each other's network address, and the page says so.
@@ -63,6 +65,7 @@ There is no server of ours: lap times, ghosts and courses stay on the device. Th
 - `src/sim/sites.ts`: fixed places on the work maps. Jobs read their positions from it.
 - `src/race`: courses, lap timing, ghosts, tricks, the course of the day, and the rules of the course builder and its links. No drawing here. Everything that flies gates uses the same small `Course` (`course.ts`). A daily course depends on the maps, so changing a map can change the course of a day. New maps join only from a fixed later date (`STRICT` in `daily.ts`).
 - `src/race/cup.ts` and `medals.ts`: the rules of the cup and the medal times.
+- `src/modes`: the challenges. The rules (`delivery.ts`, `survival.ts`, `explore.ts`, `precision.ts`) hold no drawing. `places.ts` lists the hidden stones by map, and `tight.ts` the precision courses.
 - `src/progress`: the pilot log and the job of the day, worked out from the saved progress.
 - `src/friends`: flying together. `code.ts` squeezes a WebRTC description into a short code, `wire.ts` holds every message and checks what arrives, `room.ts` is the room and the race (no browser code), `smooth.ts` draws steady movement from 20 places a second, `rtc.ts` is the connection.
 - `src/render/ghost.ts`: a see-through drone with a colour and a name.

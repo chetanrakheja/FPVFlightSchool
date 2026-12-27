@@ -54,6 +54,9 @@ describe('explore', () => {
     const [x, y, z] = PLACES.field[4].at; const thin = new Explore(map, [{ id: 'x', at: [0, 2.5, -92.8], hint: '' }], new Drone()); thin.started = true; thin.drone.spawn({ at: [0, 2.5, -91.6], heading: 0, air: true }, thin.world); thin.tick(idle); expect(thin.result).toBeNull();
     put([x, y, z]); put([x, y, z]); expect(saved).toEqual(['screen']); expect(f.result).toBeNull(); for (const p of PLACES.field.slice(0, 4)) put(p.at); expect(saved.length).toBe(4); expect(f.result!.rows[0][1]).toBe('5 of 5');
   });
+  it('says how close the stone in the hint is', () => {
+    const f = new Explore(getMap('field'), PLACES.field, new Drone()); f.started = true; for (const [i, p] of PLACES.field.entries()) { f.drone.spawn({ at: [p.at[0], p.at[1], p.at[2] + (p.at[2] > 0 ? 3 : -3)], heading: 0, air: true }, f.world); for (let k = 0; k < 7 * 500; k++) { f.drone.freeze = 9; f.tick(idle); } expect(f.text).toBe(p.hint); expect(f.status).toContain('Very close'); expect(f.chips[i].on).toBe(true); }
+  });
   it('a scripted pilot flies to a stone and collects it', () => {
     const f = new Explore(getMap('field'), PLACES.field, new Drone()), p = new ModePilot(f); for (const at of [[0, 14, 0], [-48, 14, 50], [-48, 1.5, 43]] as V3[]) p.reach(at, 1, 8); expect(f.got[3]).toBe(true); expect(f.crashes).toBe(0);
   });

@@ -5,7 +5,7 @@ import type { MapDef } from '../sim/world';
 import type { Place } from './places';
 import { ModeFlight } from './types';
 
-/** Explore: find the hidden things of a map. No clock, and no marker: only a hint, and how close the nearest one is. */
+/** Explore: find the hidden things of a map. No clock, and no marker: only a hint, and how close the thing in the hint is. */
 export class Explore extends ModeFlight {
   readonly got: boolean[];
   /** How near the drone must come. Less for a small drone, which flies in small rooms. */
@@ -16,6 +16,7 @@ export class Explore extends ModeFlight {
     this.reach = drone.spec.id === 'whoop' ? 0.45 : 1.3;
     this.got = places.map((p) => found.includes(p.id));
   }
+  /** Metres to one of them. */
   private far(i: number) { const [x, y, z] = this.places[i].at, p = this.drone.pos; return Math.hypot(p.x - x, p.y - y, p.z - z); }
   /** Nothing solid between the drone and the thing, so it cannot be picked up through a wall. */
   private open(i: number) {
@@ -29,8 +30,8 @@ export class Explore extends ModeFlight {
       this.got[near] = true; left.shift(); this.wait = 0; this.sound('great'); this.onFound(this.places[near].id);
     }
     // The hint is for the nearest one, but it stays long enough to be read.
-    if ((this.wait -= dt) <= 0 && left.length) { this.hint = left[0]; this.wait = 6; }
-    const n = this.got.filter(Boolean).length, all = this.places.length, d = left.length ? this.far(left[0]) : 0;
+    if (((this.wait -= dt) <= 0 || this.got[this.hint]) && left.length) { this.hint = left[0]; this.wait = 6; }
+    const n = this.got.filter(Boolean).length, all = this.places.length, d = this.far(this.hint) * (this.reach < 1 ? 3 : 1);
     this.text = !this.started ? `{Arm}, then {t+}. ${this.places[this.hint].hint}` : this.places[this.hint].hint;
     this.status = `Found ${n} of ${all}   ${d < 8 ? 'Very close!' : d < 20 ? 'Close' : d < 45 ? 'Getting closer' : 'Far away'}`;
     this.chips = this.places.map((_, i) => ({ mark: this.got[i] ? '★' : '?', color: this.got[i] ? '#ffd035' : '#b9b6aa', text: String(i + 1), on: i === this.hint && !this.got[i] }));
