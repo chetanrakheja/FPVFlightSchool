@@ -616,6 +616,21 @@ const tests = {
       await p.evaluate(() => window.__fpv.skip(100)); await p.getByRole('button', { name: 'Back to my business' }).waitFor(); assert.ok(await p.evaluate(() => document.querySelector('.card').scrollWidth <= innerWidth));
     }
   },
+  async 'Hindi changes the page as it stands, and is kept'() {
+    const p = await page(), root = () => p.evaluate(() => document.documentElement.lang); assert.equal(await root(), 'en'); assert.equal(await p.locator('.offer-lang').count(), 0);
+    await p.locator('.lesson', { hasText: 'Take off and land' }).click(); await p.evaluate(() => { window.stayed = true; });
+    await p.locator('.lang button').click(); await p.getByRole('heading', { name: 'उड़ान भरें और उतरें' }).waitFor(); assert.equal(await root(), 'hi'); assert.ok(await p.evaluate(() => window.stayed));
+    await button(p, 'शुरू करें'); await p.locator('.task .do', { hasText: 'Space दबाकर मोटर चालू करें' }).waitFor();
+    // The rules still speak English: the coach line turns green on "Good".
+    await p.evaluate(() => { while (!/^Good/.test(window.__fpv.state().runner.coach)) window.__fpv.skip(0.1); }); await p.locator('.coach.good', { hasText: 'बढ़िया' }).waitFor();
+    await p.reload(); await p.getByRole('button', { name: 'पाठ', exact: true }).waitFor(); assert.equal(await root(), 'hi');
+    await button(p, 'सेटिंग्स'); await p.locator('.seg').getByRole('button', { name: 'English' }).click(); await p.getByRole('heading', { name: 'Settings' }).waitFor(); assert.equal(await root(), 'en');
+  },
+  async 'A browser in Hindi is offered Hindi once'() {
+    const p = await page({ locale: 'hi-IN' }); await p.locator('.offer-lang').waitFor(); await p.getByRole('heading', { name: 'What each stick does' }).waitFor();
+    await p.reload(); await p.waitForSelector('.panel'); assert.equal(await p.locator('.offer-lang').count(), 0);
+    const q = await page({ locale: 'hi-IN' }); await q.locator('.offer-lang button').first().click(); await q.getByRole('heading', { name: 'कौन सी स्टिक क्या करती है' }).waitFor(); assert.equal(await q.locator('.offer-lang').count(), 0);
+  },
   async 'Every map opens in free flight'() {
     const p = await page();
     await p.getByRole('button', { name: 'Free flight', exact: true }).click();

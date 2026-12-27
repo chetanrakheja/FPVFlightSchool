@@ -15,6 +15,8 @@ export interface Settings {
   rates: 'gentle' | 'betaflight' | 'freestyle';
   tilt: number; fov: number; volume: number;
   stickMode: 1 | 2;
+  /** Language of the texts, and whether another one was offered already. */
+  lang: string; langAsked: boolean;
   /** Show the best lap as a see-through drone. */
   ghost: boolean;
   /** Colour of the cross and the horizon line in the FPV view. */
@@ -50,7 +52,7 @@ interface Saved {
 const KEY = 'fpv-school-v1';
 const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const defaults: Saved = {
-  settings: { rates: 'gentle', tilt: 20, fov: 95, volume: 0.5, stickMode: 2, ghost: true, hints: true, guides: true, cross: 'white', rules: true, battery: true, quality: phone ? 'low' : 'high', view: 'fpv' },
+  settings: { lang: 'en', langAsked: false, rates: 'gentle', tilt: 20, fov: 95, volume: 0.5, stickMode: 2, ghost: true, hints: true, guides: true, cross: 'white', rules: true, battery: true, quality: phone ? 'low' : 'high', view: 'fpv' },
   free: { map: 'field', drone: 'trainer', mode: 'angle', time: 'day', wind: 0, weather: 'clear' },
   scores: {}, modes: {}, coach: noHabits(), gameMode: {}, deliveries: 0, medals: {}, cup: {}, badges: [], jobDays: [], stars: {}, best: {}, laps: {}, devices: {}, tricks: { count: {}, best: 0, of: [] }, streak: { last: '', run: 0, best: 0 }, courses: [], draft: null, missions: [], missionDraft: null, missionBest: {},
 };

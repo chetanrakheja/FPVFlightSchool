@@ -1,8 +1,9 @@
+import { t } from '../lang';
 import { courseStart, LIMITS, type Problem } from '../race/course';
 import { Editor, SIZES, sizeOf, type Draft } from '../race/edit';
 import { drawGates, fit } from './plan';
 import { startMark, Table, type Desk } from './table';
-import { h } from './dom';
+import { h, setText } from './dom';
 
 export interface BuilderHost { back(): void; fly(): void; /** Returns what to tell the builder. */ save(): string; share(): void; keep(d: Draft): void }
 
@@ -44,7 +45,7 @@ export class Builder {
       paint: (c, W, H, s, screen) => {
         if (d.map === 'field' && d.gates.length <= 1) {
           c.font = '600 13px Barlow, sans-serif'; c.textAlign = 'center'; c.fillStyle = '#fffaf0';
-          for (const [name, a, b, w] of [['School', 0, 62, 70], ['Shed', -48, 36, 12]] as const) if (s.k * w > c.measureText(name).width + 4 && s.k > 1.3) c.fillText(name, ...screen(a, b + 4 / s.k));
+          for (const [en, a, b, w] of [['School', 0, 62, 70], ['Shed', -48, 36, 12]] as const) { const name = t(en); if (s.k * w > c.measureText(name).width + 4 && s.k > 1.3) c.fillText(name, ...screen(a, b + 4 / s.k)); }
         }
         if (d.gates.length) { const p = courseStart({ id: '', name: '', map: d.map, gates: d.gates }, ed.world).at; startMark(c, screen(p[0], p[2])); }
         drawGates(c, W, H, s, d.gates, { chosen: ed.chosen ?? undefined, bad: new Set(this.bad.flatMap((p) => (p.other === undefined ? [p.gate] : [p.gate, p.other]))) });
@@ -55,8 +56,8 @@ export class Builder {
   private refresh() {
     this.host.keep(this.draft); this.bad = this.edit.problems(); this.undo.disabled = !this.edit.canUndo;
     const { note } = this.table, p = this.bad.find((q) => q.gate === this.edit.chosen || q.other === this.edit.chosen) ?? this.bad[0], more = this.bad.length - 1;
-    note.className = `note ${this.said ? '' : p ? 'bad' : ''}`; note.textContent = this.said || (p ? `${words(p)}${more > 0 ? ` ${more} more to fix.` : ''}` : '');
-    if (!note.textContent && this.edit.gates.length === 1) note.textContent = 'Drag gate 1, then add a gate.';
+    note.className = `note ${this.said ? '' : p ? 'bad' : ''}`; setText(note, this.said || (p ? `${words(p)}${more > 0 ? ` ${more} more to fix.` : ''}` : ''));
+    if (!note.textContent && this.edit.gates.length === 1) setText(note, 'Drag gate 1, then add a gate.');
     this.panel(); this.table.draw();
   }
   private panel() {

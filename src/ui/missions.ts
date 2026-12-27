@@ -1,3 +1,4 @@
+import { t as tr } from '../lang';
 import { troubles } from '../lessons/own/check';
 import type { MissionDraft } from '../lessons/own/edit';
 import { cleanMission, cleanTasks, isMap, isOwn, PAR, SPEC, suggest, toLesson, type Mission } from '../lessons/own/mission';
@@ -53,7 +54,7 @@ export class MissionPages {
   private count(m: Mission) { return `${m.tasks.length} ${m.tasks.length === 1 ? 'task' : 'tasks'}`; }
 
   private place() {
-    if (draft() && !confirm('You have a mission that is not saved. Throw it away and start a new one?')) return;
+    if (draft() && !confirm(tr('You have a mission that is not saved. Throw it away and start a new one?'))) return;
     let n = missions().length + 1; while (missions().some((m) => m.name === `My mission ${n}`)) n++;
     this.host.shell(h('p', { class: 'muted' }, 'Build a mission'), h('h2', {}, 'Where should it be?'), h('p', {}, 'The school ground is the easiest place to begin.'),
       h('div', { class: 'maps' }, MAP_IDS.map((map) => h('button', { class: 'map', onclick: () => this.build({ map, name: `My mission ${n}`, par: 0, tasks: [] }) }, h('img', { src: `./maps/${map}.jpg?v=2`, alt: '', loading: 'lazy' }), h('div', {}, h('b', {}, getMap(map).name))))),
@@ -93,9 +94,9 @@ export class MissionPages {
       h('p', {}, `Three stars: finish, no crash or restart, under ${clock(m.par)}. The drone levels itself.`), b && h('p', {}, starRow(b.stars), ' ', h('strong', {}, `Your best time: ${clock(b.time)}`)),
       h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => this.fly(m, again) }, 'Fly'),
         !mine && h('button', { class: 'btn', onclick: () => { if (this.store(m)) again(); else this.host.modal(h('h2', {}, 'No room'), h('p', {}, `You have ${MOST} missions. Delete one first.`), h('button', { class: 'btn go', onclick: () => this.host.close() }, 'OK')); } }, 'Keep it'),
-        mine && h('button', { class: 'btn', onclick: () => { const d = draft(); if (!d || d.saved === m.id || confirm('You have a mission that is not saved. Throw it away and change this one?')) this.build(d?.saved === m.id ? d : { map: m.map, name: m.name, par: m.par === suggest(m.map, m.tasks) ? 0 : m.par, tasks: structuredClone(m.tasks), saved: m.id }); } }, 'Change'),
+        mine && h('button', { class: 'btn', onclick: () => { const d = draft(); if (!d || d.saved === m.id || confirm(tr('You have a mission that is not saved. Throw it away and change this one?'))) this.build(d?.saved === m.id ? d : { map: m.map, name: m.name, par: m.par === suggest(m.map, m.tasks) ? 0 : m.par, tasks: structuredClone(m.tasks), saved: m.id }); } }, 'Change'),
         h('button', { class: 'btn', onclick: () => this.share(m) }, 'Share'),
-        mine && h('button', { class: 'btn', onclick: () => { if (!confirm(`Delete ${m.name}?`)) return; store.missions = missions().filter((x) => x.id !== m.id); delete store.missionBest[m.id]; save(); this.host.home(); } }, 'Delete'),
+        mine && h('button', { class: 'btn', onclick: () => { if (!confirm(tr(`Delete ${m.name}?`))) return; store.missions = missions().filter((x) => x.id !== m.id); delete store.missionBest[m.id]; save(); this.host.home(); } }, 'Delete'),
         h('button', { class: 'btn', onclick: () => this.host.home() }, 'Back')));
   }
 

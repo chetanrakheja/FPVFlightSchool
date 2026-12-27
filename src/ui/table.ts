@@ -1,5 +1,6 @@
+import { t } from '../lang';
 import type { MapId } from '../sim/maps';
-import { h } from './dom';
+import { h, setMark } from './dom';
 import { drawMap, sharp, type Sight } from './plan';
 
 /** What lies on the table: gates or tasks. The table only knows where they are. */
@@ -28,7 +29,7 @@ export class Table {
   private readonly fingers = new Map<number, [number, number]>(); private drag: { what: 'pan' | 'move' | 'turn' | 'pinch'; dx: number; dz: number; from: [number, number]; moved: boolean; gap: number } | null = null;
 
   constructor(private readonly desk: Desk, label: string, /** The name box: a tap on the map takes the keyboard away from it. */ private readonly name: HTMLElement) {
-    this.canvas.setAttribute('aria-label', label);
+    setMark(this.canvas, 'aria-label', label);
     this.root = h('div', { class: 'table-top' }, this.canvas, this.note, h('div', { class: 'zoom' }, h('button', { 'aria-label': 'Closer', onclick: () => this.zoom(1.4) }, '+'), h('button', { 'aria-label': 'Further away', onclick: () => this.zoom(1 / 1.4) }, '−'), h('button', { class: 'all', onclick: () => { this.frame(); this.draw(); } }, 'All')));
     this.pointers(); this.canvas.onkeydown = (e) => this.key(e);
     new ResizeObserver(() => this.resize()).observe(this.root);
@@ -118,6 +119,7 @@ export class Table {
 /** The word Start, with a line to the place it names. */
 export function startMark(c: CanvasRenderingContext2D, [x, y]: [number, number]) {
   c.strokeStyle = '#1b5c3a'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 25, y); c.stroke();
-  c.fillStyle = '#1b5c3a'; c.beginPath(); c.roundRect(x + 23, y - 11, 44, 22, 5); c.fill();
-  c.font = '600 14px Barlow, sans-serif'; c.textAlign = 'left'; c.fillStyle = '#fffaf0'; c.fillText('Start', x + 30, y + 5);
+  const word = t('Start'); c.font = '600 14px Barlow, sans-serif'; c.textAlign = 'left';
+  c.fillStyle = '#1b5c3a'; c.beginPath(); c.roundRect(x + 23, y - 11, Math.max(44, c.measureText(word).width + 14), 22, 5); c.fill();
+  c.fillStyle = '#fffaf0'; c.fillText(word, x + 30, y + 5);
 }

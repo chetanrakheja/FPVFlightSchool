@@ -4,7 +4,7 @@ import type { World } from '../sim/world';
 import { AFTER, clipAt, FlightMemory, lookout, moment, SLOW, speedAt, startOf, type Clip } from '../race/replay';
 import type { View } from '../render/scene';
 import { store } from '../store';
-import { h } from './dom';
+import { h, setText } from './dom';
 import { drawSticks } from './hud';
 
 /** What the replay needs from the game. */
@@ -87,7 +87,7 @@ export class Replay {
     this.t = Math.min(end, this.t + dt * speedAt(c, this.t)); clipAt(c, this.t, m);
     d.show(m.pos, m.q); d.power = m.power; d.armed = m.armed; d.crashed = this.t >= c.hit; d.vel.copy(m.vel);
     this.host.view.update(d, 'los', this.eye, 0, 60, dt, w.heightAt(m.pos.x, m.pos.z));
-    this.bar.style.width = `${((this.t - from) / Math.max(0.1, end - from)) * 100}%`; this.speed.textContent = `${Math.round(m.vel.length() * 3.6)} km/h`;
+    this.bar.style.width = `${((this.t - from) / Math.max(0.1, end - from)) * 100}%`; setText(this.speed, `${Math.round(m.vel.length() * 3.6)} km/h`);
     this.slow.style.visibility = this.t > c.hit - SLOW ? '' : 'hidden';
     this.sticks.clearRect(0, 0, 440, 200); drawSticks(this.sticks, 220, 100, 190, 24, m.sticks, store.settings.stickMode);
     if (this.t >= end && !this.after && (this.stay += dt) > STAY) this.stop();

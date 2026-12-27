@@ -1,4 +1,5 @@
 import { CanvasTexture, Color, DoubleSide, Group, Mesh, MeshBasicMaterial, Quaternion, Sprite, SpriteMaterial, Vector3, type BufferGeometry, type Camera } from 'three';
+import { t } from '../lang';
 import { DRONES } from '../sim/fleet';
 import { ghostShape } from './drones';
 
@@ -15,7 +16,8 @@ export class GhostDrone {
     this.body = new Mesh(ghostShape(look.shape), new MeshBasicMaterial({ transparent: true, depthWrite: false, side: DoubleSide, fog: false, toneMapped: false }));
     this.root.add(this.body); this.root.visible = false; this.style(o.color ?? '#ff2fa8', o.name ?? '');
   }
-  style(color: string, name: string) {
+  style(color: string, en: string) {
+    const name = t(en);
     this.body.material.color = new Color(color); this.dropLabel(); if (!name) return;
     const c = document.createElement('canvas'), g = c.getContext('2d')!, font = '600 40px Barlow, sans-serif'; g.font = font;
     c.width = Math.min(512, Math.ceil(g.measureText(name).width) + 36); c.height = 60; g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle';

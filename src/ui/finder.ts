@@ -1,3 +1,4 @@
+import { t as tr } from '../lang';
 import type { Finder } from '../modes/types';
 import { FILM } from '../sim/gimbal';
 import { rad } from '../sim/world';
@@ -18,7 +19,7 @@ export function drawFinder(c: CanvasRenderingContext2D, f: Finder, fov: number, 
   both(2, col, () => { for (const s of [-1, 1]) for (const t of [-1, 1]) { const x = px + s * bx, y = py + t * by; c.moveTo(x - s * m, y); c.lineTo(x, y); c.lineTo(x, y - t * q); } });
   const text = (t: string, x: number, y: number, style: string, align: CanvasTextAlign, bold = true) => { c.font = `${bold ? 600 : 400} 13px Barlow, sans-serif`; c.textAlign = align; c.lineWidth = 3.5; c.strokeStyle = DARK; c.strokeText(t, x, y); c.fillStyle = style; c.fillText(t, x, y); };
   // Above the box: the lower corners belong to the sticks and the readings. On a short screen the task card is there, so it goes inside.
-  const s = Math.floor(f.rec ?? 0), title = `${f.rec === null ? 'READY' : `REC ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`}  ${f.name}`;
+  const s = Math.floor(f.rec ?? 0), title = tr(`${f.rec === null ? 'READY' : `REC ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`}  ${f.name}`);
   const ty = H < 420 ? py - by + 17 : py - by - 8; text(title, px, ty, col, 'center');
   if (f.rec !== null && f.rec % 1 < 0.65) { c.fillStyle = '#ff3b30'; c.beginPath(); c.arc(px - c.measureText(title).width / 2 - 11, ty - 4, 5, 0, 7); c.fill(); }
   // Outside the film: an arrow at its edge, the shortest way to turn.

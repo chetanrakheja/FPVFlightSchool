@@ -3,7 +3,7 @@ import { padMap, radioMap, read, sources, srcName, type Src } from '../input/map
 import type { Tilt } from '../input/tilt';
 import { Wizard } from '../input/wizard';
 import { store } from '../store';
-import { h } from './dom';
+import { h, setText } from './dom';
 import { drawSticks } from './hud';
 
 /** The controller page: live check, guided setup, and help for a radio that does not show up. */
@@ -67,8 +67,8 @@ export class ControllerPage {
     this.live = () => {
       sticks.draw();
       for (const b of bars) b.el.style.setProperty('--v', `${(read(input.pad!, b.s) + 1) * 50}%`);
-      armText.textContent = m.arm ? label(m.arm.src) : 'not set';
-      modeText.textContent = m.mode ? label(m.mode) : 'not set'; tiltText.textContent = tilt(m.tilt);
+      setText(armText, m.arm ? label(m.arm.src) : 'not set');
+      setText(modeText, m.mode ? label(m.mode) : 'not set'); setText(tiltText, tilt(m.tilt));
     };
     return [
       h('h2', {}, input.name),

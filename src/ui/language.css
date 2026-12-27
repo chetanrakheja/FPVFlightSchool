@@ -1,0 +1,20 @@
+/* The language button and line, and what Hindi letters need. They come from the device: every phone and computer has them. */
+.lang { align-self: center; } .bar .lang { padding-bottom: 10px; }
+.lang button { background: none; border: 1.5px solid var(--ink); border-radius: 6px; min-height: 36px; padding: 2px 12px; font-weight: 600; }
+.lang button:hover { background: var(--paper-2); }
+.offer-lang { margin-bottom: 12px; }
+:is(.lang, .seg, .offer-lang) :lang(hi) { line-height: 1.5; }
+
+:root:lang(hi) {
+  --hindi: 'Nirmala UI', 'Noto Sans Devanagari', 'Noto Sans Devanagari UI', 'Kohinoor Devanagari', 'Mangal';
+  --head: 'Barlow Condensed', 'Arial Narrow', var(--hindi), sans-serif; --body: 'Barlow', var(--hindi), system-ui, sans-serif; --mono: 'B612 Mono', var(--hindi), ui-monospace, monospace;
+}
+/* Marks stand above and below the letters, so lines need more room. Spaced letters would break the line that joins them. */
+:lang(hi) :is(h1, h2, h3) { line-height: 1.35; }
+:lang(hi) :is(button, b, span, .goal, .lesson span.goal, .tip, .do, .coach, .data, small, .osd-warn) { line-height: 1.45; letter-spacing: 0; }
+/* In the font with letters of one width the gaps between Hindi words are too wide. */
+:root:lang(hi) :is(.step, .data, .chips, .osd-warn, .osd > span, .key) { font-family: var(--body); }
+/* The start page, on a phone: long words. */
+:lang(hi) :is(h1, h2, h3, p, .btn, .lesson, .map) { overflow-wrap: break-word; }
+:root:lang(hi) .blind .static::after { content: "तस्वीर नहीं है"; letter-spacing: 0; }
+@media (max-width: 720px) { .bar h1 { width: auto; flex: 1; } }

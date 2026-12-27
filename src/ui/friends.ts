@@ -1,3 +1,4 @@
+import { t as tr } from '../lang';
 import { cleanNick, inviteLink, NAME, read, replyCode, type Signal } from '../friends/code';
 import { tagPlaces } from '../friends/tag';
 import { finished, GuestRoom, HostRoom, places, type Room, type RoomEvent } from '../friends/room';
@@ -10,7 +11,7 @@ import { DRONES, type FlightMode } from '../sim/drone';
 import { getMap, MAP_IDS, type MapId } from '../sim/maps';
 import { save, store } from '../store';
 import { passOn } from './copy';
-import { h } from './dom';
+import { h, setText, setMark, asIs, textOf } from './dom';
 import { needsNet } from './offline';
 import { coursePicture } from './plan';
 
@@ -72,7 +73,7 @@ export class FriendsPages {
       h('li', {}, 'On the same Wi-Fi this nearly always works. Some mobile, school and office networks block it.')));
   }
   private nameBox() { return h('input', { type: 'text', class: 'name nick', maxlength: NAME * 2, value: this.typed || nick(), placeholder: 'Short name', 'aria-label': 'Your name in the room', autocomplete: 'off', oninput: (e: Event) => { this.typed = (e.target as HTMLInputElement).value; } }); }
-  private takeName(box: HTMLInputElement): string | null { const n = cleanNick(box.value, ''); if (!n) { box.focus(); box.classList.add('missing'); box.placeholder = 'Type a short name first'; return null; } keepNick(n); return n; }
+  private takeName(box: HTMLInputElement): string | null { const n = cleanNick(box.value, ''); if (!n) { box.focus(); box.classList.add('missing'); setMark(box, 'placeholder', 'Type a short name first'); return null; } keepNick(n); return n; }
 
   private start(message = '') {
     this.parts = null; const name = this.nameBox(), link = h('input', { type: 'text', class: 'name', placeholder: 'Paste the invite link here', 'aria-label': 'Invite link', maxlength: 4000, autocomplete: 'off' });
@@ -121,7 +122,7 @@ export class FriendsPages {
       h('li', {}, h('p', {}, 'Copy the reply code and send it back in the same chat.'), box, h('div', { class: 'row' }, ...buttons)),
       h('li', {}, h('p', {}, `${s.name} pastes it.`)), h('li', {}, h('p', {}, 'Come back to this page. The room opens here by itself.'))),
       h('p', { class: 'wait' }, h('i', { class: 'spin' }), h('span', {}, `Waiting for ${s.name}. Time left: `, left)), this.help(false), h('button', { class: 'btn', onclick: back }, 'Stop'));
-    this.tick(() => { const ms = j.until - performance.now(); left.textContent = clockText(Math.max(0, ms)); if (ms <= 0) fail('Time is up', `${s.name} did not paste the code in ${MINUTES} minutes. Ask for a new invite link and try again.`); });
+    this.tick(() => { const ms = j.until - performance.now(); setText(left, clockText(Math.max(0, ms))); if (ms <= 0) fail('Time is up', `${s.name} did not paste the code in ${MINUTES} minutes. Ask for a new invite link and try again.`); });
   }
 
   /* ---------------------------------------------------------------- the room */
@@ -145,7 +146,7 @@ export class FriendsPages {
   }
   private dropInvite() { this.invite?.wire.close(); this.invite = null; clearInterval(this.timer); }
   private async paste(text: string, said: HTMLElement, quiet: boolean) {
-    const v = this.invite, s = read(text); if (!v || v.state !== 'waiting') return; const tell = (t: string) => { if (!quiet || s) said.textContent = t; };
+    const v = this.invite, s = read(text); if (!v || v.state !== 'waiting') return; const tell = (t: string) => { if (!quiet || s) setText(said, t); };
     if (!s) return tell(text.trim() ? 'This is not a complete reply code. Copy all of it. It starts with FPV-.' : 'Paste the reply code first.');
     if (s.kind === 'invite') return tell('That is an invite link. You need the reply code your friend sends back.');
     if (s.id !== v.id) return tell('This reply belongs to an older invite. Send your friend the link above, and use the new reply.');
@@ -171,7 +172,7 @@ export class FriendsPages {
       h('li', {}, h('p', {}, 'Your friend opens it, presses Join, and sends you a reply code.')),
       h('li', {}, h('p', {}, 'Come back here and paste the reply code.'), h('div', { class: 'row paste' }, code, h('button', { class: 'btn go', onclick: () => void this.paste(code.value, said, false) }, 'Connect')), said)),
       h('p', { class: 'small muted' }, 'Keep this page open. The link works for one friend. Time left: ', left), this.help(true), h('div', { class: 'row mt' }, h('button', { class: 'btn', onclick: () => { this.dropInvite(); this.showInvite(); } }, 'Stop this invite')));
-    this.tick(() => { const ms = v.until - performance.now(); left.textContent = clockText(Math.max(0, ms)); if (ms <= 0) { v.wire.close(); v.state = 'failed'; v.why = `Time is up. The link was good for ${MINUTES} minutes.`; this.showInvite(); } });
+    this.tick(() => { const ms = v.until - performance.now(); setText(left, clockText(Math.max(0, ms))); if (ms <= 0) { v.wire.close(); v.state = 'failed'; v.why = `Time is up. The link was good for ${MINUTES} minutes.`; this.showInvite(); } });
   }
 
   page() {
@@ -180,14 +181,14 @@ export class FriendsPages {
     this.host.shell(h('p', { class: 'muted' }, 'Fly with friends'), p.title, p.note, p.people, p.invite, p.plan, p.mine, h('div', { class: 'row mt' }, h('button', { class: 'btn', onclick: () => this.leave() }, r.host ? 'Close the room' : 'Leave the room')));
     p.bar.setAttribute('data-room', ''); p.people.closest('.panel')!.append(p.bar); this.keys = {}; this.showInvite(); this.refresh();
   }
-  private leave() { const r = this.room; if (r?.host && r.others.length && !confirm('Close the room for everybody?')) return; this.dropInvite(); r?.leave(); this.room = null; clearInterval(this.beat); this.start(); }
+  private leave() { const r = this.room; if (r?.host && r.others.length && !confirm(tr('Close the room for everybody?'))) return; this.dropInvite(); r?.leave(); this.room = null; clearInterval(this.beat); this.start(); }
   private keys: Record<string, string> = {};
   /** Draw again only what changed, so that nobody loses what they are typing. */
-  private part(name: 'title' | 'people' | 'plan' | 'mine' | 'bar' | 'note', key: unknown, make: () => Kid[]) { const k = JSON.stringify(key); if (this.keys[name] === k) return; this.keys[name] = k; this.parts![name].replaceChildren(...make().filter((x): x is Node | string => !!x)); }
+  private part(name: 'title' | 'people' | 'plan' | 'mine' | 'bar' | 'note', key: unknown, make: () => Kid[]) { const k = JSON.stringify(key); if (this.keys[name] === k) return; this.keys[name] = k; this.parts![name].replaceChildren(...make().filter((x): x is Node | string => !!x).map((x) => (typeof x === 'string' ? textOf(x) : x))); }
 
   private row(p: Person, r: Room) {
     const what = p.id === 0 && p.id === r.me ? 'Host, you' : p.id === 0 ? 'Host' : p.id === r.me ? 'You' : '', now = p.weak ? 'Bad connection' : p.flying ? 'Flying' : p.id === 0 ? '' : p.ready ? 'Ready' : 'Not ready';
-    return h('div', { class: 'person' }, h('i', { style: `background:${COLORS[p.id]}` }), h('span', {}, h('b', {}, p.name), ' ', h('small', {}, [what, DRONES[p.drone].name].filter(Boolean).join(', '))), h('em', { class: p.weak ? 'bad' : p.ready ? 'ok' : '' }, now));
+    return h('div', { class: 'person' }, h('i', { style: `background:${COLORS[p.id]}` }), h('span', {}, h('b', {}, asIs(p.name)), ' ', h('small', {}, [what, DRONES[p.drone].name].filter(Boolean).join(', '))), h('em', { class: p.weak ? 'bad' : p.ready ? 'ok' : '' }, now));
   }
   private refresh() {
     const r = this.room; if (this.results?.isConnected) this.showResults(); if (!r || !this.parts?.people.isConnected) return;

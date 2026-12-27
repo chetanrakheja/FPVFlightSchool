@@ -1,9 +1,10 @@
+import { t as tr } from '../lang';
 import { MathUtils, Vector3 } from 'three';
 import type { StickHint } from '../lessons/types';
 import type { Drone, Sticks } from '../sim/drone';
 import type { Rect } from '../sim/sites';
 import { rad } from '../sim/world';
-import { h } from './dom';
+import { h, setText } from './dom';
 import { drawFinder } from './finder';
 import type { Finder } from '../modes/types';
 
@@ -72,7 +73,7 @@ export class Hud {
   clear() { this.c.clearRect(0, 0, innerWidth, innerHeight); }
 
   draw(s: HudState) {
-    const c = this.c, d = s.drone, W = innerWidth, H = innerHeight, set = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; };
+    const c = this.c, d = s.drone, W = innerWidth, H = innerHeight, set = setText;
     this.clear();
     set(this.cells.alt, `${s.agl.toFixed(1)} m`); set(this.cells.speed, `${(d.speed * 3.6).toFixed(0)} km/h`);
     set(this.cells.volts, `${d.cellVolts.toFixed(2)} V`); set(this.cells.time, `${Math.floor(s.time / 60)}:${String(Math.floor(s.time % 60)).padStart(2, '0')}${s.extra}`);
@@ -81,7 +82,7 @@ export class Hud {
 
     if (s.fpv && s.finder) drawFinder(c, s.finder, s.fov, W, H); else if (s.fpv) this.horizon(d, s.tilt, s.fov, W, H, s.cross);
     if (s.fpv && s.focus) this.circle(s.focus, s.fov, W, H);
-    if (s.down) { const b = s.down; c.strokeStyle = PAPER; c.lineWidth = 2; c.strokeRect(b.x, b.y, b.w, b.h); c.font = '500 12px Barlow, sans-serif'; c.textAlign = 'left'; c.lineWidth = 3; c.strokeStyle = 'rgba(12,20,17,.8)'; c.strokeText('looking down', b.x + 6, b.y + 15); c.fillStyle = PAPER; c.fillText('looking down', b.x + 6, b.y + 15); }
+    if (s.down) { const b = s.down; c.strokeStyle = PAPER; c.lineWidth = 2; c.strokeRect(b.x, b.y, b.w, b.h); c.font = '500 12px Barlow, sans-serif'; c.textAlign = 'left'; c.lineWidth = 3; c.strokeStyle = 'rgba(12,20,17,.8)'; const down = tr('looking down'); c.strokeText(down, b.x + 6, b.y + 15); c.fillStyle = PAPER; c.fillText(down, b.x + 6, b.y + 15); }
     if (s.plan) this.plot(s.plan, d, s.touch, W, H);
     const size = Math.min(104, W * 0.2, H * 0.2);
     if (s.target) this.marker(s.target, W, H, s.touch ? H - (H > W ? 290 : 176) : H - size - 70);
@@ -89,7 +90,7 @@ export class Hud {
       drawSticks(c, W / 2, H - size / 2 - 30, size, 14, s.sticks, s.stickMode, s.hint, s.keyboard);
       const words = s.stickMode === 2 ? ['climb and turn', 'move'] : ['move and turn', 'climb'];
       c.font = '500 13px Barlow, sans-serif'; c.textAlign = 'center';
-      words.forEach((w, i) => { const x = W / 2 + (i ? 1 : -1) * (size / 2 + 7); c.lineWidth = 3; c.strokeStyle = 'rgba(12,20,17,.7)'; c.strokeText(w, x, H - 12); c.fillStyle = PAPER; c.fillText(w, x, H - 12); });
+      words.map(tr).forEach((w, i) => { const x = W / 2 + (i ? 1 : -1) * (size / 2 + 7); c.lineWidth = 3; c.strokeStyle = 'rgba(12,20,17,.7)'; c.strokeText(w, x, H - 12); c.fillStyle = PAPER; c.fillText(w, x, H - 12); });
     }
     { const tall = s.touch && H > W; this.breeze(d, W - (s.touch ? 58 : 76), tall ? H * 0.31 + 36 : s.touch ? 140 : 172, s.touch ? 30 : 38); }
     if (s.gauge) {
@@ -127,7 +128,7 @@ export class Hud {
     c.fillStyle = 'rgba(255,250,240,.55)'; c.beginPath(); c.moveTo(x, y - R + 3); c.lineTo(x + 5, y - R + 12); c.lineTo(x - 5, y - R + 12); c.closePath(); c.fill();
     c.save(); c.translate(x, y); c.rotate(a); c.strokeStyle = c.fillStyle = '#8fd3ff'; c.lineWidth = R * 0.13; c.lineCap = 'round';
     c.beginPath(); c.moveTo(0, long * 0.8); c.lineTo(0, -long * 0.35); c.stroke(); c.beginPath(); c.moveTo(0, -long); c.lineTo(R * 0.3, -long * 0.3); c.lineTo(-R * 0.3, -long * 0.3); c.closePath(); c.fill(); c.restore();
-    c.font = '600 13px Barlow, sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(12,20,17,.8)'; const t = `wind ${(speed * 3.6).toFixed(0)} km/h`; c.strokeText(t, x, y + R + 16); c.fillStyle = PAPER; c.fillText(t, x, y + R + 16);
+    c.font = '600 13px Barlow, sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(12,20,17,.8)'; const says = tr(`wind ${(speed * 3.6).toFixed(0)} km/h`); c.strokeText(says, x, y + R + 16); c.fillStyle = PAPER; c.fillText(says, x, y + R + 16);
   }
   private readonly wind = new Vector3();
 
@@ -142,7 +143,7 @@ export class Hud {
     c.translate(x, y - pitch * k); c.rotate(roll); const w = R * 0.62, col = level ? '#6fe0a0' : ORANGE;
     for (const [style, wide] of [['rgba(12,20,17,.75)', R * 0.17 + 3], [col, R * 0.17]] as const) { c.strokeStyle = style; c.lineWidth = wide * 0.55; c.lineCap = 'round'; c.beginPath(); c.moveTo(-w, 0); c.lineTo(w, 0); c.moveTo(0, 0); c.lineTo(0, -R * 0.2); for (const s of [-1, 1]) { c.moveTo(s * w - R * 0.16, -R * 0.13); c.lineTo(s * w + R * 0.16, -R * 0.13); } c.stroke(); }
     c.restore(); c.strokeStyle = 'rgba(12,20,17,.7)'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, R, 0, 7); c.stroke();
-    const t = level ? 'level' : `tilt ${off.toFixed(0)}°`, below = y + R + (R > 40 ? 18 : 14); c.font = `600 ${R > 40 ? 13 : 12}px Barlow, sans-serif`; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(12,20,17,.8)'; c.strokeText(t, x, below); c.fillStyle = level ? '#6fe0a0' : PAPER; c.fillText(t, x, below);
+    const says = tr(level ? 'level' : `tilt ${off.toFixed(0)}°`), below = y + R + (R > 40 ? 18 : 14); c.font = `600 ${R > 40 ? 13 : 12}px Barlow, sans-serif`; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(12,20,17,.8)'; c.strokeText(says, x, below); c.fillStyle = level ? '#6fe0a0' : PAPER; c.fillText(says, x, below);
   }
 
   private circle(f: NonNullable<HudState['focus']>, fov: number, W: number, H: number) {
@@ -193,7 +194,7 @@ export class Hud {
     if (this.age++ % 15 === 0) { const r = document.querySelector('.task')?.getBoundingClientRect(); this.card = r ? [r.left - 20, r.right + 20, r.bottom] : [0, 0, 0]; }
     const c = this.c, m = 64, [l, right, low] = this.card, hidden = t.x > l && t.x < right && t.y - 34 < low + 14;
     c.font = '600 13px "B612 Mono", monospace'; c.textAlign = 'center';
-    const text = (s: string, x: number, y: number) => { c.lineWidth = 4; c.strokeStyle = 'rgba(12,20,17,.7)'; c.strokeText(s, x, y); c.fillStyle = PAPER; c.fillText(s, x, y); };
+    const text = (en: string, x: number, y: number) => { const s = tr(en); c.lineWidth = 4; c.strokeStyle = 'rgba(12,20,17,.7)'; c.strokeText(s, x, y); c.fillStyle = PAPER; c.fillText(s, x, y); };
     if (t.front && !hidden && t.x > m && t.x < W - m && t.y > m && t.y < H - m) { if (t.label) text(t.label, t.x, t.y - 34); else if (t.dist > 5 && !t.quiet) text(`${t.dist.toFixed(0)} m`, t.x, t.y); return; }
     if (t.dist < 1 && !t.label) return;
     // Off screen: an arrow on an ellipse round the centre, pointing the shortest way there.
