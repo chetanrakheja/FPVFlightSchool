@@ -66,4 +66,11 @@ export const PLACES: Record<string, Place[]> = {
     p('footbridge', [12, 9.2, -42], 'People cross the tracks here, under a blue roof.'), p('bridge', [-9, 2, -112], 'In the steel bridge, over the water.'), p('goods', [37, 2, -46], 'Behind the long goods train.'),
     p('tank', [-24, 8, -25], 'Under the round water tank.'), p('platform', [24, 3.7, -76], 'Under the long roof of the far platform.'),
   ],
+  harbour: [
+    p('lighthouse', [-60, 1.5, -84.2], 'The lighthouse has a side that only ships see.'),
+    p('ship', [36, 6, -35], 'The big ship has a gap between its containers.'),
+    p('crane', [36, 33, -19], 'High up, where the legs of the blue crane come together.'),
+    p('fuel', [89.5, 1.5, 22], 'Three round tanks stand in a row. Look behind the middle one.'),
+    p('gantry', [52.8, 1.2, 19.4], 'Low between the containers, under the yellow gantry.'),
+  ],
 };
