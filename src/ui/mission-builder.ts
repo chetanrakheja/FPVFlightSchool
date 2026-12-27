@@ -43,7 +43,7 @@ export class MissionBuilder {
       map: d.map, spots: () => ed.handles.map((q) => [q.at[0], q.at[2]]), get chosen() { return ed.chosen; }, choose: (i) => { this.adding = false; ed.choose(i); },
       heading: () => (ed.task?.kind === 'photo' ? ed.task.turn : null), face: (a) => ed.face(a), turn: (by) => ed.turn(by), mark: () => ed.mark(), move: (x, z, snap) => ed.move(x, z, snap), undo: () => ed.undo(), remove: () => ed.remove(),
       step: () => (small ? 0.2 : 0.5),
-      frame: (W, H) => { const p = d.tasks.flatMap(extent), s = fit([[start[0], start[2]], ...(p.length ? p : [[-20, -40], [20, 10]] as [number, number][])], W, H, Math.min(60, H / 7), small ? 40 : 14); s.k = Math.max(0.8, s.k); return s; },
+      frame: (W, H) => { const top = W < 500 && H < 500 && innerHeight > innerWidth ? 50 : 0, /* the zoom buttons lie along the top of a phone */ p = d.tasks.flatMap(extent), s = fit([[start[0], start[2]], ...(p.length ? p : [[-20, -40], [20, 10]] as [number, number][])], W, H - top, Math.min(60, H / 7), small ? 40 : 14); s.k = Math.max(0.8, s.k); s.z -= top / 2 / s.k; return s; },
       level: () => { const t = ed.task ?? d.tasks[0]; return t && SPEC[t.kind].air ? [t.at[1] - 0.4, t.at[1] + 0.4] : t ? [t.at[1] + 0.3, t.at[1] + 2.2] : [0.5, 3]; },
       paint: (c, W, H, s, screen) => { startMark(c, screen(start[0], start[2])); drawTasks(c, W, H, s, d.map, d.tasks, { chosen: ed.handle ?? undefined, bad: new Set(this.bad.map((t) => t.task)) }); },
     };
@@ -67,7 +67,7 @@ export class MissionBuilder {
     const b = (k: string, text: string, label: string, go: () => void, off = false) => h('button', { 'data-k': k, title: label, 'aria-label': label, disabled: off, onclick: go }, text);
     const two = (name: string, a: HTMLElement, mid: string, z: HTMLElement) => h('div', { class: 'tool' }, h('span', {}, name), a, h('b', {}, mid), z);
     const add = h('button', { 'data-k': 'add', class: 'btn go', disabled: ed.full, onclick: () => { this.adding = true; this.panel(); this.tools.querySelector<HTMLElement>('.kinds button')?.focus(); } }, ed.full ? `${MOST_TASKS} tasks: full` : 'Add a task');
-    const time = two('Third star', b('less', '−', 'Less time for the third star', () => ed.time(-1)), clock(ed.par), b('more', '+', 'More time for the third star', () => ed.time(1)));
+    const time = two('3rd star', b('less', '−', 'Less time for the third star', () => ed.time(-1)), clock(ed.par), b('more', '+', 'More time for the third star', () => ed.time(1)));
     if (this.adding) {
       const put = (k: Kind) => { this.adding = false; ed.add(k); this.follow(); this.tools.querySelector<HTMLElement>('[data-k=add]')?.focus({ preventScroll: true }); };
       this.tools.replaceChildren(h('p', {}, n ? 'What comes next?' : 'The drone starts on the helipad. What comes first?'), h('div', { class: 'kinds' }, KINDS.map((k) => h('button', { class: 'btn', 'data-k': k, onclick: () => put(k) }, SPEC[k].name))), n ? h('button', { class: 'btn', onclick: () => { this.adding = false; this.panel(); add.focus(); } }, 'Cancel') : '');
