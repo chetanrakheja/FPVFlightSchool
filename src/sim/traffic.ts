@@ -51,6 +51,7 @@ const crows = (x: number, y: number, z: number, r = 26, n = 9): FlockSpot => ({ 
 export const FLOCKS: Record<string, FlockSpot> = {
   valley: { at: [20, 46, -120], r: 46, n: 16, span: 2.8, color: '#3a2c22' }, fort: { at: [15, 27, -35], r: 34, n: 14, span: 1.7, color: '#4b525c' }, harbour: { at: [-30, 28, -92], r: 32, n: 14, span: 1.8, color: '#f4f4ef' },
   rooftops: { at: [10, 44, -50], r: 38, n: 16, span: 1.4, color: '#5d6672' }, flood: crows(0, 32, -60),
+  taj: { at: [44, 30, -44], r: 30, n: 12, span: 1.5, color: '#4a3a2a' },
   field: crows(-20, 24, -50), race: crows(80, 26, -90), bando: crows(20, 30, -60), farm: crows(-30, 22, -75), village: crows(20, 26, -85), energy: crows(60, 28, -50), quake: crows(0, 32, -70), arena: crows(0, 42, -40), stadium: crows(0, 42, -30), railway: crows(-40, 24, -60),
 };
 

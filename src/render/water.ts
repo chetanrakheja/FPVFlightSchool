@@ -7,7 +7,7 @@ export class Water {
   level: number | null = null; mirrored = true;
   /** Left out of the mirror picture: the water itself, grass, and things nobody would miss. */
   readonly hidden: Object3D[] = [];
-  readonly u = { clock: { value: 0 }, mirror: { value: null as Texture | null }, mirrorOn: { value: 0 }, mirrorAt: { value: new Matrix4() }, ripples: { value: null as Texture | null } };
+  readonly u = { clock: { value: 0 }, mirror: { value: null as Texture | null }, mirrorOn: { value: 0 }, mirrorY: { value: 0 }, mirrorAt: { value: new Matrix4() }, ripples: { value: null as Texture | null } };
   private target: WebGLRenderTarget | null = null;
   private readonly cam = new PerspectiveCamera(); private readonly plane = new Plane(); private readonly clip = new Vector4(); private readonly q = new Vector4(); private readonly size = new Vector2(); private readonly to = new Vector3();
 
@@ -25,7 +25,7 @@ export class Water {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSea;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSea = (modelMatrix * vec4(transformed, 1.)).xyz;');
       s.fragmentShader = s.fragmentShader
         // The air of the fog piece is needed by the sky, so the sky comes right behind it.
-        .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\n${SKY_GLSL}\nvarying vec3 vSea; uniform float clock, mirrorOn; uniform sampler2D mirror, ripples; uniform mat4 mirrorAt;`)
+        .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\n${SKY_GLSL}\nvarying vec3 vSea; uniform float clock, mirrorOn, mirrorY; uniform sampler2D mirror, ripples; uniform mat4 mirrorAt;`)
         .replace('#include <map_fragment>', `
           vec2 seaAt = vSea.xz; float away = length(cameraPosition - vSea);
           vec4 w1 = texture2D(ripples, seaAt / 23. + clock * vec2(.011, .017)), w2 = texture2D(ripples, seaAt.yx / 7.3 + clock * vec2(-.031, .023)), w3 = texture2D(ripples, seaAt / 2.1 + clock * vec2(.06, -.045));
@@ -37,7 +37,7 @@ export class Water {
         .replace('#include <opaque_fragment>', `
           vec3 eyeWay = normalize(vSea - cameraPosition), up = normalize(vec3(ripple.x, 1., ripple.y)); float facing = clamp(dot(-eyeWay, up), 0., 1.), shine = .03 + .97 * pow(1. - facing, 5.); shine = min(shine, .82);
           vec3 back = reflect(eyeWay, up); back.y = abs(back.y); vec3 seen;
-          if (mirrorOn > .5) { vec4 k = mirrorAt * vec4(vSea, 1.); seen = texture2D(mirror, k.xy / k.w + ripple * vec2(.16, .3) / (1. + away * .006)).rgb; }
+          if (mirrorOn > .5 && abs(vSea.y - mirrorY) < .1) { vec4 k = mirrorAt * vec4(vSea, 1.); seen = texture2D(mirror, k.xy / k.w + ripple * vec2(.16, .3) / (1. + away * .006)).rgb; }
           else seen = skyColor(back, 0.);
           outgoingLight = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * (1. - shine) + min(reflectedLight.directSpecular, vec3(1.6)) + seen * shine + stroke * ${o.strokes.toFixed(2)} * (.25 + .75 * dot(reflectedLight.indirectDiffuse + reflectedLight.directDiffuse, vec3(1.)));
           ${o.river ? 'outgoingLight += smoothstep(.12, .0, abs(deep - .12 - .1 * sin(clock * .9 + w2.b * 9.))) * .22 * (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + .1) * smoothstep(.35, .6, w3.b);' : ''}
@@ -49,7 +49,7 @@ export class Water {
 
   /** Draws the world upside down into a small picture, for the water to show. Call it just before the real picture. */
   reflect(gl: WebGLRenderer, scene: Scene, eye: PerspectiveCamera, before: () => void, after: () => void) {
-    this.u.mirrorOn.value = 0; if (this.level === null || !this.mirrored || eye.position.y < this.level + 0.02) return;
+    this.u.mirrorOn.value = 0; this.u.mirrorY.value = this.level ?? 0; if (this.level === null || !this.mirrored || eye.position.y < this.level + 0.02) return;
     const size = gl.getDrawingBufferSize(this.size), k = Math.min(0.5, 900 / Math.max(size.x, size.y)), w = Math.max(64, Math.round(size.x * k)), hh = Math.max(64, Math.round(size.y * k));
     this.target ??= new WebGLRenderTarget(w, hh, { type: HalfFloatType, samples: 0 }); this.target.setSize(w, hh); this.u.mirror.value = null;
     const c = this.cam, e = eye.matrixWorld.elements, y = 2 * this.level;

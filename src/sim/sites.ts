@@ -79,6 +79,14 @@ export const FORT = {
   area: { x0: -22, x1: 62, z0: -76, z1: 5 },
 };
 
+/** The Taj Mahal, about two thirds of its real size so that a round trip is not too long. `z` is the middle of the tomb. */
+export const TAJ = {
+  z: -132, half: 34, plinth: 4.25, /** Half the width of the tomb, and the height of its flat roof above the terrace. */ wall: 19, roof: 20, towers: 30.5, gate: 40,
+  /** The long pool runs north. In the middle of the garden stands a raised tank. */
+  pool: { half: 3.2, y: 0.25, tank: 0.75, z0: -11, mid: -54, z1: -88 },
+  pads: [[-22, -26], [22, -78]] as [number, number][],
+};
+
 export const RAILWAY = {
   tracks: [-9, 9, 15, 33], platforms: [0, 24], wire: 6, footbridge: -42,
   water: { x0: -90, x1: 4, z0: -122, z1: -102 },

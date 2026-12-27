@@ -1,3 +1,4 @@
+import { TAJ } from './sites';
 import type { Drone } from './drone';
 import type { V3 } from './world';
 
@@ -16,6 +17,7 @@ export const CHARGERS: Record<string, Charger[]> = {
   house: [{ at: [1, 0, -10], r: 0.4 }], quake: at([20, -90], [60, -50]), arena: at([30, 0], [-30, -60]), stadium: at([0, -60], [-40, -30]),
   flood: at([20, 4], [33.5, -30]),
   rooftops: at([-18, -40], [8, -2]),
+  taj: at(...TAJ.pads),
   fort: at([-30, -40], [50, -60]), railway: at([-20, 40], [40, -40]),
   harbour: at([-14, 14], [-60, -64], [8, 22]),
 };

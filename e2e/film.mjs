@@ -18,9 +18,10 @@ const STILLS = {
   valley: [[4, 10, 6], [30, -4, -90]], river: [[river(-20), -4.2, -20], [river(-95), -4, -95]], peaks: [[-20, 46, 40], [60, 62, -260]],
   harbour: [[-30, 21, 6], [16, 7, -30]], sea: [[-46, 1.4, -62], [30, 2, -46]], flood: [[-25, 13, 6], [2, 0, -32]], street: [[14, 0.4, -12], [13, 0, -90]],
   field: [[-34, 11, -14], [10, 4, 52]], fort: [[-13, 23, 19], [13, 1, -23]], village: [[60, 24, -43], [22, 4, -87]], rooftops: [[-21, 21, 9], [6, 5, -46]], railway: [[-22, 13, 9], [2, 3, -24]],
+  taj: [[0, 1.7, -9], [0, 15, -100]], tomb: [[34, 30, -78], [0, 18, -132]], garden: [[-46, 24, 18], [6, 8, -90]],
   farm: [[12, 26, 13], [-25, 1, -38]], energy: [[60, 39, -12], [-9, 22, -72]],
 };
-const MAP = { river: 'valley', peaks: 'valley', sea: 'harbour', street: 'flood' };
+const MAP = { river: 'valley', peaks: 'valley', sea: 'harbour', street: 'flood', tomb: 'taj', garden: 'taj' };
 const EXTRA = [['river', 'day', 'rain'], ['harbour', 'day', 'fog'], ['harbour', 'dusk', 'rain'], ['valley', 'dusk', 'fog']];
 
 /** Films: map, light, seconds, places of the camera, places it looks at. Both run through their list smoothly. */

@@ -4,6 +4,7 @@ import { open } from './lib.mjs';
 const out = new URL('../public/maps/', import.meta.url).pathname; mkdirSync(out, { recursive: true });
 const measure = process.argv.includes('--measure'), only = process.argv.slice(2).filter(id => id !== '--measure');
 const cams = {
+  taj: [[-9, 5, -24], [2, 17, -110]],
   harbour: [[-30, 21, 6], [16, 7, -30]],
   flood: [[-25, 13, 6], [2, 0, -32]],
   rooftops: [[-21, 21, 9], [6, 5, -46]],

@@ -3,6 +3,7 @@ import { rooftops } from './rooftops';
 import { harbour } from './harbour';
 import { railway } from './railway';
 import { fort } from './fort';
+import { taj } from './taj';
 import { stadium } from './stadium';
 import { house } from './house';
 import { block, box } from './build';
@@ -202,7 +203,7 @@ function valley(): MapDef {
   };
 }
 
-const makers = { field, race, bando, valley, farm, village, energy, warehouse, house, quake, arena, stadium, fort, railway, harbour, rooftops, flood };
+const makers = { field, race, bando, valley, farm, village, energy, warehouse, house, quake, arena, stadium, fort, railway, harbour, rooftops, flood, taj };
 export type MapId = keyof typeof makers;
 export const MAP_IDS = Object.keys(makers) as MapId[];
 const cache = new Map<MapId, MapDef>();

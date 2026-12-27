@@ -77,6 +77,10 @@ export const PLACES: Record<string, Place[]> = {
     p('gate', [-74, 3, -50.7], 'The market ends at an old gate in the west. Fly into it.'), p('hall', [13.2, 3, -85.3], 'A hall without walls, in front of the tall orange tower.'), p('dome', [-35.5, 7.7, -87.6], 'Two thin white towers and a round roof. Look behind it.'),
     p('clock', [46.2, 15.3, -50.7], 'Four small pillars stand above the four clocks.'), p('lane', [24.7, 1.6, -39], 'A lane too narrow for a car, on the way from the start to the market.'),
   ],
+  taj: [
+    p('gate', [0, 11, 40], 'The great gate has an open arch. Everybody looks through it, nobody looks up.'), p('mosque', [-87, 3, -132], 'Two buildings look like twins. Go behind the one in the west.'), p('roof', [0, 26, -145.5], 'High on the white roof, between the big dome and a small one.'),
+    p('river', [0, 5.5, -164], 'The river side of the terrace, where visitors rarely stop.'), p('tank', [0, 1.6, -54], 'Low over the water, in the middle of the garden.'),
+  ],
   flood: [
     p('temple', [0, 0.2, -27.3], 'Under an orange roof, close to the water.'), p('bus', [-44.6, 1.3, -33], 'This bus goes nowhere today. Only its roof is dry.'), p('stage', [0, -1, -10.6], 'Boats tie up here. Look under the wood.'),
     p('school', [-28, 1, -87], 'The school with the blue windows has a side that you cannot see from the bank.'), p('tent', [-24.6, 1.1, 6.5], 'The rescue team sleeps in white tents.'),

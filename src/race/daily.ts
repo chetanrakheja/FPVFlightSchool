@@ -19,7 +19,8 @@ export const dayText = (d = new Date()) => `${d.getFullYear()}-${String(d.getMon
 export const dayNumber = (day: string) => Math.round(Date.parse(`${day}T00:00:00Z`) / 864e5);
 export const isDaily = (id: string) => id.startsWith('day-');
 
-const tenth = (v: number) => Math.round(v * 10) / 10;
+/** Adding 0 turns minus zero into zero: the two are the same place, but not the same saved course. */
+const tenth = (v: number) => Math.round(v * 10) / 10 + 0;
 /** The angle from one compass direction to another, -180..180. */
 export const turn = (a: number, b: number) => ((b - a + 540) % 360) - 180;
 
@@ -60,6 +61,8 @@ function attempt(r: () => number, w: World, [, cx, cz, wide, deep, low, high]: (
 
 /** Courses from this day on use the later maps too, and need a level start and more room round every gate. Earlier days keep the course they always had. */
 export const STRICT = '2027-01-15';
+/** The Taj Mahal joins from this day. Days that people may have flown before it was published keep their course. */
+const TAJ_FROM = '2027-02-15', NEWEST: typeof PLACES = [...LATER, ['taj', 0, -44, 48, 32, 11, 17]];
 /** Level ground under the start, clear air above it, and nothing solid just beside, before or behind a gate. */
 export function roomy(c: Course, w: World): boolean {
   const [x, y, z] = courseStart(c, w).at;
@@ -82,7 +85,7 @@ export function dailyCourse(day: string): Course {
   const n = dayNumber(day), r = seeded(Math.imul(n, 2654435761) ^ 0x5f0d), id = `day-${day}`;
   const name = `${FIRST[Math.floor(r() * FIRST.length)]} ${SECOND[Math.floor(r() * SECOND.length)]}`;
   // Every place comes once in nine days (about twelve with the later maps), and never twice running.
-  const strict = day >= STRICT, places = strict ? LATER : PLACES;
+  const strict = day >= STRICT, places = day >= TAJ_FROM ? NEWEST : strict ? LATER : PLACES;
   for (let k = 0; k < places.length; k++) {
     const place = places[(n * (strict ? 5 : 4) + k) % places.length], w = bareWorld(place[0]);
     for (let i = 0; i < (strict ? 400 : 60); i++) {

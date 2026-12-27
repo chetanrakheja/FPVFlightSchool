@@ -77,6 +77,11 @@ export const textures = {
   puff: () => make(128, 34, (c, n, r) => {
     for (let i = 0; i < 46; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * 34, x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d, s = 8 + r() * (54 - d) * 0.75, g = c.createRadialGradient(x, y, 0, x, y, s); g.addColorStop(0, 'rgba(255,255,255,.2)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, n, n); }
   }, false),
+  marble: () => make(512, 35, (c, n, r) => {
+    for (let y = 0; y < 4; y++) for (let x = -1; x < 2; x++) { const v = 236 + r() * 19; c.fillStyle = `rgb(${v},${v - 2},${v - 7})`; c.fillRect(x * 256 + (y % 2) * 128, y * 128, 256, 128); }
+    for (let i = 0; i < 26; i++) { c.globalAlpha = 0.05 + r() * 0.1; c.strokeStyle = r() < 0.6 ? '#8f8a84' : '#b79f7c'; c.lineWidth = 1 + r() * 3; let x = r() * n, y = r() * n; c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 6; k++) c.lineTo((x += r() * 50 - 10), (y += r() * 34 - 17)); c.stroke(); }
+    c.globalAlpha = 0.4; c.fillStyle = '#a39c90'; for (let y = 0; y < 4; y++) { c.fillRect(0, y * 128, n, 2); for (let x = 0; x < 2; x++) c.fillRect((x * 256 + (y % 2) * 128) % n, y * 128, 2, 128); } c.globalAlpha = 1;
+  }),
   tile: () => make(256, 12, (c, n, r) => {
     c.fillStyle = '#eee4ce'; c.fillRect(0, 0, n, n);
     speckle(c, n, r, 2400, ['#c9b7a3', '#fffaf1'], 1, 3);

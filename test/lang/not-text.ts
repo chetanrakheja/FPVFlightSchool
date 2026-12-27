@@ -1,6 +1,6 @@
 /** Strings in the source that look like English but that no player reads as text: for the browser, or painted on a wall in the world. */
 export const NOT_TEXT: (string | RegExp)[] = [
-  /^\(?(pointer|display-mode|prefers-reduced-motion): /, /sans-serif$|monospace$/, /void main\(/, /^(Key|Arrow)[A-Z][a-z]*$/, 'Shift', 'YXZ', 'NFC', 'take over', /^plan (side|big)$/, /^note \{1\}$/, /^\{1\}px/,
+  /^\(?(pointer|display-mode|prefers-reduced-motion): /, /sans-serif$|monospace$/, /void main\(/, /^\s*(#ifdef|uniform|vec[234]|float|#include|outgoingLight|varying) /, /^(Key|Arrow)[A-Z][a-z]*$/, 'Shift', 'YXZ', 'NFC', 'take over', /^plan (side|big)$/, /^note \{1\}$/, /^\{1\}px/,
   // Connection data between browsers, and names of channel orders as radios print them.
   /^[a-z]=/, /^candidate:/, /^srflx /, /^FPV-/, /^[AT]?AET?R$|^TAER$/,
   // Signs in the world.

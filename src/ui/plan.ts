@@ -1,6 +1,6 @@
 import { bareMap, courseStart, type Course } from '../race/course';
 import { RIVER_Y, type MapId } from '../sim/maps';
-import { headingVec, rad, type Gate, type Prop } from '../sim/world';
+import { CROWN, headingVec, rad, type Gate, type Prop } from '../sim/world';
 import { h } from './dom';
 
 /** Metres at the middle of the picture, and pixels for one metre. */
@@ -9,7 +9,9 @@ interface Shape { x: number; z: number; r: number; pts?: [number, number][]; y0:
 
 const shapes = new Map<MapId, Shape[]>(), hills = new Map<MapId, { c: HTMLCanvasElement; from: number; size: number }>();
 function shape(p: Prop): Shape {
-  if (p.t === 'tree') return { x: p.p[0], z: p.p[2], r: p.h * (p.kind === 'pine' ? 0.15 : 0.26), y0: p.p[1], y1: p.p[1] + p.h * 0.92, kind: 'tree' };
+  if (p.t === 'arch') return shape({ t: 'box', p: [p.p[0], p.p[1] + p.h / 2, p.p[2]], s: [p.w, p.h, p.d], yaw: p.yaw, m: p.m });
+  if (p.t === 'turned') return { x: p.p[0], z: p.p[2], r: Math.max(...p.ring.map(([r]) => r)), y0: p.p[1], y1: p.p[1] + p.h, kind: 'solid' };
+  if (p.t === 'tree') return { x: p.p[0], z: p.p[2], r: p.h * CROWN[p.kind], y0: p.p[1], y1: p.p[1] + p.h * 0.92, kind: 'tree' };
   if (p.t === 'cyl') return { x: p.p[0], z: p.p[2], r: p.r, y0: p.p[1], y1: p.p[1] + p.h, kind: 'solid' };
   const c = Math.cos(rad(p.roll ?? 0)), s = Math.abs(Math.sin(rad(p.roll ?? 0))), hx = (p.s[0] * Math.abs(c) + p.s[1] * s) / 2, hy = (p.s[1] * Math.abs(c) + p.s[0] * s) / 2, a = rad(p.yaw ?? 0), u = Math.cos(a), v = Math.sin(a), hz = p.s[2] / 2;
   const pts = [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]].map(([i, k]): [number, number] => [p.p[0] + i * u - k * v, p.p[2] + i * v + k * u]);

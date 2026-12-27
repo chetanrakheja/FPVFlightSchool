@@ -6,13 +6,21 @@ export type Material =
   | 'concrete' | 'plaster' | 'brick' | 'metal' | 'wood' | 'white' | 'orange' | 'dark'
   | 'glass' | 'roof' | 'containerA' | 'containerB' | 'stone' | 'led'
   | 'mint' | 'rose' | 'gold' | 'blue' | 'lake' | 'road' | 'solar' | 'wheat' | 'leaf' | 'carton' | 'ceiling'
-  | 'board' | 'sandstone' | 'score' | 'tile' | 'rug' | 'teak' | 'pinkLight' | 'blueLight' | 'amberLight' | 'sea' | 'containerC' | 'containerD' | 'limewash' | 'ochre' | 'flood';
+  | 'board' | 'sandstone' | 'score' | 'tile' | 'rug' | 'teak' | 'pinkLight' | 'blueLight' | 'amberLight' | 'sea' | 'containerC' | 'containerD' | 'limewash' | 'ochre' | 'flood' | 'marble';
 
 /** Everything in a map is one of these. Colliders and meshes are both built from this list, so they can never disagree. */
 export type Prop =
   | { t: 'box'; p: V3; s: V3; yaw?: number; roll?: number; m: Material; ghost?: boolean; round?: boolean; /** Draw one side only: 0 east, 1 west, 2 top, 3 bottom, 4 south, 5 north. For flat things on a wall, whose other sides nobody sees. */ face?: number }
   | { t: 'cyl'; p: V3; r: number; h: number; m: Material; ghost?: boolean }
-  | { t: 'tree'; p: V3; h: number; kind: 'broad' | 'pine' };
+  | { t: 'tree'; p: V3; h: number; kind: 'broad' | 'pine' | 'cypress' }
+  /** Something turned on a lathe, such as a dome or a round tower: rings of a radius at a height above `p`, from the bottom up. `h` is the height of the last one. */
+  | { t: 'turned'; p: V3; ring: [r: number, y: number][]; h: number; m: Material; ghost?: undefined }
+  /** A wall with an open pointed arch in it. `p` is the middle of its foot, `open` the half width, the height of the straight sides and the height of the point. */
+  | { t: 'arch'; p: V3; w: number; h: number; d: number; open: [number, number, number]; yaw?: number; m: Material; ghost?: undefined };
+/** How high the opening of an arch is, `x` metres from its middle. */
+export const archTop = ([half, side, top]: [number, number, number], x: number) => side + (top - side) * Math.max(0, 1 - (Math.abs(x) / half) ** 1.5) ** 0.6;
+/** Width of a tree as a part of its height. */
+export const CROWN = { broad: 0.26, pine: 0.15, cypress: 0.09 } as const;
 
 /** An opening to fly through. `at` is the centre of the opening, `heading` the compass direction of travel. */
 export interface Gate {
@@ -125,9 +133,17 @@ export class World {
     } else if (p.t === 'cyl') {
       if (p.ghost) return;
       this.insert({ t: 'cyl', x: p.p[0], z: p.p[2], y0: p.p[1], y1: p.p[1] + p.h, r: p.r }, p.p[0], p.p[2], p.r, p.r);
+    } else if (p.t === 'turned') {
+      // A stack of short cylinders, each as wide as the middle of its piece.
+      for (let i = 1; i < p.ring.length; i++) { const [r0, y0] = p.ring[i - 1], [r1, y1] = p.ring[i]; this.insert({ t: 'cyl', x: p.p[0], z: p.p[2], y0: p.p[1] + y0, y1: p.p[1] + y1, r: (r0 + r1) / 2 }, p.p[0], p.p[2], Math.max(r0, r1), Math.max(r0, r1)); }
+    } else if (p.t === 'arch') {
+      const [half] = p.open, c = Math.cos(rad(p.yaw ?? 0)), s = Math.sin(rad(p.yaw ?? 0)), side = p.w / 2 - half, n = 10;
+      const part = (u: number, wide: number, from: number) => { if (p.h - from > 0.01) this.add({ t: 'box', p: [p.p[0] + u * c, p.p[1] + (from + p.h) / 2, p.p[2] + u * s], s: [wide, p.h - from, p.d], yaw: p.yaw, m: p.m }); };
+      for (const k of [-1, 1]) part(k * (half + side / 2), side, 0);
+      for (let i = 0; i < n; i++) { const wide = (2 * half) / n, u = -half + (i + 0.5) * wide; part(u, wide, archTop(p.open, u)); }
     } else {
       const [x, y, z] = p.p;
-      const crown = p.h * (p.kind === 'pine' ? 0.15 : 0.26);
+      const crown = p.h * CROWN[p.kind];
       this.insert({ t: 'cyl', x, z, y0: y - 1, y1: y + p.h * 0.4, r: 0.2, tree: true }, x, z, 0.2, 0.2);
       this.insert({ t: 'cyl', x, z, y0: y + p.h * 0.36, y1: y + p.h * 0.92, r: crown, tree: true }, x, z, crown, crown);
     }

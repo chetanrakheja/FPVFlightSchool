@@ -19,6 +19,7 @@ export function rulesPage(): HTMLElement[] {
       h('tr', {}, h('th', { scope: 'row' }, zone('#f1b81c', 'Yellow')), h('td', {}, 'Permission from air traffic control. The air above a green zone\'s limit is also yellow.')),
       h('tr', {}, h('th', { scope: 'row' }, zone('#d92b1c', 'Red')), h('td', {}, 'Only with permission from the Central Government. Police can also declare a temporary red zone for up to 96 hours.')),
     ))),
+    h('p', {}, 'One place has its own rule. The official website of the Taj Mahal says that drone cameras are strictly prohibited inside and around it. The map in this game is the only way to fly there.'),
     h('h3', {}, 'What your drone needs'),
     h('div', { class: 'table' }, h('table', {},
       h('thead', {}, h('tr', {}, h('th', {}, 'Class'), h('th', {}, 'Registration number (UIN)'), h('th', {}, 'Pilot certificate'))),
@@ -33,7 +34,8 @@ export function rulesPage(): HTMLElement[] {
     h('ul', { class: 'watch' },
       h('li', {}, link('https://egazette.gov.in/WriteReadData/2021/229221.pdf', 'Drone Rules, 2021 in the Gazette of India')),
       h('li', {}, link('https://digitalsky.dgca.gov.in/', 'Digital Sky: airspace map and permissions')),
-      h('li', {}, link('https://digitalsky.dgca.gov.in/assets/files/DTC-02-of-2022-Syllabus.pdf', 'DGCA training circular 02 of 2022: syllabus'))),
+      h('li', {}, link('https://digitalsky.dgca.gov.in/assets/files/DTC-02-of-2022-Syllabus.pdf', 'DGCA training circular 02 of 2022: syllabus')),
+      h('li', {}, link('https://www.tajmahal.gov.in/dos-and-donts.aspx', 'Taj Mahal, official website: Dos and Don’ts'))),
     h('p', { class: 'small muted mt' }, 'Checked in December 2026. A new Civil Drone Bill was published as a draft in September 2025. We found no sign that it had become law.'),
   ];
 }

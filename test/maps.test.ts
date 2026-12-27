@@ -7,7 +7,7 @@ import { GateWatch } from '../src/lessons/runner';
 import { beam } from '../src/sim/build';
 import { Drone, STEP } from '../src/sim/drone';
 import { getMap } from '../src/sim/maps';
-import { ARENA, ENERGY, FARM, FORT, HOUSE, QUAKE, RAILWAY, STADIUM, VILLAGE, WAREHOUSE, type Rect } from '../src/sim/sites';
+import { ARENA, ENERGY, FARM, FORT, HOUSE, QUAKE, RAILWAY, STADIUM, TAJ, VILLAGE, WAREHOUSE, type Rect } from '../src/sim/sites';
 import { headingVec, World, type V3 } from '../src/sim/world';
 
 function clear(w: World, area: Rect, bottom: number, top: number) {
@@ -35,7 +35,7 @@ it('tilts a thin beam across grid cells and rotates its contact normal back', ()
 });
 
 it('keeps the first six metres clear', () => {
-  for (const id of ['farm', 'village', 'energy', 'warehouse', 'quake', 'arena', 'stadium', 'fort', 'railway', 'harbour', 'rooftops', 'flood'] as const) {
+  for (const id of ['farm', 'village', 'energy', 'warehouse', 'quake', 'arena', 'stadium', 'fort', 'railway', 'harbour', 'rooftops', 'flood', 'taj'] as const) {
     const map = getMap(id);
     expect(map.start.at).toEqual([0, 0, 0]);
     clear(new World(map), square(map.start.at, 6), 0, 6);
@@ -187,4 +187,19 @@ it('keeps the trolley track, parcel climbs and crossing clear', () => {
   clear(w, { x0: 8, x1: 10, z0: -65, z1: 10 }, 0.7, 4.5);
   fly(w, [[-14.5, 0.22, -83], [-15.5, 4.4, -91.8], [-16, 3, -106], [-15.2, -0.75, -104.7],
     [-15.7, 1.9, -112], [-16, 12, -112], [-2.5, 12, -112], [-2.3, 1.9, -112], [-2.5, 12, -112], [1, 10.55, -48.9]]);
+});
+
+it('the Taj Mahal: every arch of the gate house and the space behind the towers is open, and domes, walls and pool are solid', () => {
+  const w = new World(getMap('taj')), C = TAJ.z;
+  fly(w, [[0, 1.5, 6], [0, 6, 28], [0, 6, 52]]); solid(w, 0, 15, TAJ.gate); solid(w, 6, 3, TAJ.gate);
+  for (const s of [-1, 1]) fly(w, [[s * 25, 12, C + 40], [s * 25, 12, C - 40]]); fly(w, [[-40, 12, C - 26], [40, 12, C - 26]]);
+  solid(w, 0, 40, C + 8); solid(w, 0, 10, C + 16.2); solid(w, TAJ.towers, 20, C + TAJ.towers + 2);
+  fly(w, [[0, 8, C + 24], [0, 8, C + 16.4]]); // The great arch is a deep alcove.
+  expect(w.heightAt(0, -30)).toBe(TAJ.pool.y); expect(w.heightAt(0, C)).toBe(TAJ.plinth);
+});
+
+it.each([5, 7])('flies a clean lap of the Taj Mahal at pace %i', (pace) => {
+  const map = getMap('taj'), d = new Drone(), events: string[] = [], flight = new FreeFlight(map, builtIn('taj'), d, e => events.push(e.t)), pilot = new LapPilot(map, d, pace);
+  while (d.time < 120 && !flight.laps!.last && !d.crashed) flight.tick(pilot.fly(flight.laps!.gate));
+  expect(events.filter(e => !['gate', 'start'].includes(e))).toEqual(['lap']);
 });

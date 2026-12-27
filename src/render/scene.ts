@@ -1,14 +1,14 @@
 import {
   ACESFilmicToneMapping, AdditiveBlending, Box3, BoxGeometry, BufferAttribute, BufferGeometry, CircleGeometry, Color, ConeGeometry,
-  CylinderGeometry, DirectionalLight, DodecahedronGeometry, DoubleSide, EdgesGeometry, FogExp2, GridHelper, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh,
-  LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PCFShadowMap, PerspectiveCamera,
-  PlaneGeometry, PMREMGenerator, PointLight, Quaternion, Ray, RingGeometry, Scene, SphereGeometry, Vector3, WebGLRenderer, type Material as ThreeMaterial, type Texture, type WebGLRenderTarget,
+  CylinderGeometry, DirectionalLight, DodecahedronGeometry, ExtrudeGeometry, DoubleSide, EdgesGeometry, FogExp2, GridHelper, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh,
+  LineBasicMaterial, LineSegments, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PCFShadowMap, PerspectiveCamera,
+  PlaneGeometry, PMREMGenerator, PointLight, Quaternion, Ray, RingGeometry, Scene, Shape, SphereGeometry, Vector2, Vector3, WebGLRenderer, type Material as ThreeMaterial, type Texture, type WebGLRenderTarget,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Drone } from '../sim/drone';
-import { FLOOD, FORT, HARBOUR } from '../sim/sites';
+import { FLOOD, FORT, HARBOUR, TAJ } from '../sim/sites';
 import { RIVER_GLSL, RIVER_Y, TERRAIN } from '../sim/maps';
-import { gateProps, headingVec, rad, seeded, type Gate, type MapDef, type Material, type Prop } from '../sim/world';
+import { archTop, gateProps, headingVec, rad, seeded, type Gate, type MapDef, type Material, type Prop } from '../sim/world';
 import type { Lesson, Look, Step, Zone } from '../lessons/types';
 import { lensOf, lookFrom } from '../sim/gimbal';
 import { buildDrone, type DroneModel } from './drones';
@@ -36,9 +36,9 @@ const HAZE = {
 } as const;
 const PUFF = { day: ['#ffffff', '#a9bccb', 0.62], dusk: ['#ffd0a4', '#8c6f8a', 0.6], night: ['#33415f', '#141d30', 0.5] } as const;
 /** Water that gets a true mirror picture, by map. */
-const MIRROR: Record<string, number> = { valley: RIVER_Y, harbour: HARBOUR.sea, flood: FLOOD.water };
+const MIRROR: Record<string, number> = { valley: RIVER_Y, harbour: HARBOUR.sea, flood: FLOOD.water, taj: TAJ.pool.y };
 const TINT: Record<Material, string> = {
-  board: '#ffffff', sandstone: '#ffffff', score: '#ffffff', tile: '#ffffff', rug: '#ffffff', teak: '#683d2b',
+  marble: '#f4eee2', board: '#ffffff', sandstone: '#ffffff', score: '#ffffff', tile: '#ffffff', rug: '#ffffff', teak: '#683d2b',
   mint: '#70c6ac', rose: '#e88279', gold: '#ffbf3a', blue: '#3272af', lake: '#388c94', road: '#777372', solar: '#ffffff',
   wheat: '#ffd15c', leaf: '#7cba3e', carton: '#ffffff', ceiling: '#dce4e8', pinkLight: '#ff397d', blueLight: '#36efff', amberLight: '#ffb323',
   concrete: '#c9c6be', plaster: '#efe6d2', brick: '#ffffff', metal: '#a9b2b6', wood: '#8a6238', white: '#f3f1ea', orange: '#e4521b', dark: '#2a2f31',
@@ -62,6 +62,18 @@ function boxGeometry(p: Extract<Prop, { t: 'box' }>) {
   if (p.roll) g.rotateZ(rad(p.roll));
   if (p.yaw) g.rotateY(-rad(p.yaw));
   return g.translate(...p.p);
+}
+
+/** Domes and round towers. The picture is laid round them in real size, like on walls. */
+function turnedGeometry(p: Extract<Prop, { t: 'turned' }>, sides: number) {
+  const g = new LatheGeometry(p.ring.map(([r, y]) => new Vector2(r, y)), sides), uv = g.attributes.uv as BufferAttribute, round = Math.max(1, Math.round(Math.PI * Math.max(...p.ring.map(([r]) => r)))), at = g.attributes.position;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * round, at.getY(i) / 2); return g.translate(...p.p);
+}
+/** A wall with a pointed arch, cut out of one piece. */
+function archGeometry(p: Extract<Prop, { t: 'arch' }>, fine: number) {
+  const [half] = p.open, s = new Shape(), w = p.w / 2; s.moveTo(-w, 0); s.lineTo(-half, 0); for (let i = 0; i <= fine; i++) { const x = -half * Math.cos((i / fine) * Math.PI); s.lineTo(x, archTop(p.open, x)); } s.lineTo(half, 0); s.lineTo(w, 0); s.lineTo(w, p.h); s.lineTo(-w, p.h);
+  const g = new ExtrudeGeometry(s, { depth: p.d, bevelEnabled: false }).translate(0, 0, -p.d / 2), uv = g.attributes.uv as BufferAttribute; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 2, uv.getY(i) / 2);
+  g.setIndex(Array.from({ length: uv.count }, (_, i) => i)); if (p.yaw) g.rotateY(-rad(p.yaw)); return g.translate(...p.p);
 }
 
 export class View {
@@ -280,8 +292,9 @@ export class View {
       const m = new Mesh(g, new MeshStandardMaterial({ map: this.texture(map.ground), vertexColors: true, roughness: 1 })); m.receiveShadow = true; this.world.add(m);
       if (map.id === 'field') this.fieldLines();
     }
+    const lawn = map.id === 'taj';
     // Tufts of grass close to the ground are what make low flight feel fast.
-    if (map.ground === 'asphalt' || map.id === 'stadium' || map.steps || !high) return;
+    if (map.ground === 'asphalt' || map.id === 'stadium' || (map.steps && !lawn) || !high) return;
     // Both faces are listed, with normals pointing up, so a blade is lit like the ground from every side.
     const tri = [[-0.045, 0, 0], [0.045, 0, 0], [0.03, 0.26, 0.05], [0, 0, -0.045], [0, 0, 0.045], [-0.06, 0.2, 0]];
     const verts = [0, 1, 2, 2, 1, 0, 3, 4, 5, 5, 4, 3].flatMap((i) => tri[i]);
@@ -294,7 +307,7 @@ export class View {
       const cut = map.cutout;
       if (map.chargers?.some((c) => Math.hypot(x - c.at[0], z - c.at[2]) < c.r + 0.15)) continue;
       if (cut && (y !== 0 || (x > cut.x0 - 0.1 && x < cut.x1 + 0.1 && z > cut.z0 - 0.1 && z < cut.z1 + 0.1))) continue;
-      if ((map.id === 'village' && y > 0) || paths.some((p) => p.t === 'box' && Math.abs(x - p.p[0]) <= p.s[0] / 2 && Math.abs(z - p.p[2]) <= p.s[2] / 2)) continue;
+      if (((map.id === 'village' || lawn) && y > 0) || paths.some((p) => p.t === 'box' && Math.abs(x - p.p[0]) <= p.s[0] / 2 && Math.abs(z - p.p[2]) <= p.s[2] / 2)) continue;
       o.position.set(x, y <= RIVER_Y ? -99 : y, z); o.rotation.y = r() * 6.3; o.scale.setScalar(0.5 + r() * 1.1); o.updateMatrix(); tufts.setMatrixAt(used, o.matrix);
       tufts.setColorAt(used++, c.set(map.ground === 'dust' ? '#98905a' : r() < 0.12 ? '#c5b873' : '#86a855').multiplyScalar(0.8 + r() * 0.4));
     }
@@ -346,11 +359,11 @@ export class View {
     if (m === 'led' || m.endsWith('Light')) return new MeshBasicMaterial({ color: TINT[m], toneMapped: false, polygonOffset: m === 'led', polygonOffsetUnits: -2, polygonOffsetFactor: -1 });
     const fine = this.fx.has('surface'), shiny = fine && this.fx.has('light'), box = m.startsWith('container');
     const map = m === 'sandstone' || m === 'tile' || m === 'rug' || m === 'sea' ? m : m === 'wheat' || m === 'leaf' ? 'crop' : m === 'carton' || m === 'solar' || m === 'brick' ? m
-      : fine && (m === 'roof' ? 'pantile' : m === 'stone' ? 'rock' : m === 'wood' || m === 'teak' ? 'plank' : null) || (m === 'concrete' || m === 'plaster' || m === 'stone' || m === 'roof' || m === 'limewash' || m === 'ochre' ? 'concrete' : m === 'metal' || box ? 'metal' : null);
+      : fine && (m === 'roof' ? 'pantile' : m === 'stone' ? 'rock' : m === 'wood' || m === 'teak' ? 'plank' : null) || (m === 'marble' ? 'marble' : m === 'concrete' || m === 'plaster' || m === 'stone' || m === 'roof' || m === 'limewash' || m === 'ochre' ? 'concrete' : m === 'metal' || box ? 'metal' : null);
     const out = new MeshStandardMaterial({ color: TINT[m], map: map && this.texture(map), roughness: m === 'glass' ? 0.2 : m === 'sea' ? 0.35 : 0.85, metalness: m === 'metal' ? 0.3 : 0, ...(m === 'glass' && night ? { emissive: new Color('#c98f3f'), emissiveIntensity: 0.5 } : {}) });
     // The colour picture also serves as a height picture: joints and cracks catch the light at no extra download.
-    const deep = fine && map ? ({ sandstone: 5, brick: 4, rock: 7, pantile: 6, plank: 3, concrete: 0.4, metal: 2.5, tile: 1.2 } as Record<string, number>)[map] : 0; if (deep) { out.bumpMap = out.map; out.bumpScale = deep; }
-    if (shiny) { const [rough, metal] = ({ glass: [0.06, 0.35], metal: [0.42, 0.75], solar: [0.16, 0.2], tile: [0.35, 0], gold: [0.4, 0.35], dark: [0.55, 0.1] } as Record<string, [number, number]>)[m] ?? (box ? [0.48, 0.15] : [out.roughness, 0]); out.roughness = rough; out.metalness = metal; }
+    const deep = fine && map ? ({ sandstone: 5, brick: 4, rock: 7, pantile: 6, plank: 3, concrete: 0.4, metal: 2.5, tile: 1.2, marble: 0.5 } as Record<string, number>)[map] : 0; if (deep) { out.bumpMap = out.map; out.bumpScale = deep; }
+    if (shiny) { const [rough, metal] = ({ glass: [0.06, 0.35], metal: [0.42, 0.75], solar: [0.16, 0.2], tile: [0.35, 0], marble: [0.4, 0], gold: [0.4, 0.35], dark: [0.55, 0.1] } as Record<string, [number, number]>)[m] ?? (box ? [0.48, 0.15] : [out.roughness, 0]); out.roughness = rough; out.metalness = metal; }
     if (m === 'glass' && night) this.panes = out;
     return out;
   }
@@ -359,8 +372,8 @@ export class View {
     const by = new Map<Material, BufferGeometry[]>(), deep = new Set<Material>();
     for (const p of props) {
       if (p.t === 'tree') continue;
-      if (p.t === 'cyl' || p.face === undefined) deep.add(p.m);
-      const g = p.t === 'box' ? boxGeometry(p) : new CylinderGeometry(p.r, p.r, p.h, city && (p.r < 1 || !this.high) ? (this.high ? 12 : 7) : sides).translate(p.p[0], p.p[1] + p.h / 2, p.p[2]);
+      if (p.t !== 'box' || p.face === undefined) deep.add(p.m);
+      const g = p.t === 'box' ? boxGeometry(p) : p.t === 'turned' ? turnedGeometry(p, this.high ? (p.ring.some(([r]) => r > 2) ? 40 : 14) : p.ring.some(([r]) => r > 2) ? 20 : 7) : p.t === 'arch' ? archGeometry(p, this.high ? 24 : 12) : new CylinderGeometry(p.r, p.r, p.h, city && (p.r < 1 || !this.high) ? (this.high ? 12 : 7) : sides).translate(p.p[0], p.p[1] + p.h / 2, p.p[2]);
       if (p.t === 'cyl' && p.m === 'sandstone') {
         const uv = g.attributes.uv as BufferAttribute;
         for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.round(Math.PI * p.r), uv.getY(i) * p.h / 2);
@@ -368,7 +381,7 @@ export class View {
       const list = by.get(p.m); if (list) list.push(g); else by.set(p.m, [g]);
     }
     for (const [m, list] of by) {
-      const mesh = new Mesh(mergeGeometries(list)!, this.material(m, time !== 'day')); mesh.castShadow = deep.has(m) && m !== 'led' && !m.endsWith('Light') && m !== 'ceiling'; mesh.receiveShadow = true; this.world.add(mesh); if (this.fx.has('water') && (m === 'sea' || m === 'flood')) this.water.hidden.push(mesh);
+      const mesh = new Mesh(mergeGeometries(list)!, this.material(m, time !== 'day')); mesh.castShadow = deep.has(m) && m !== 'led' && !m.endsWith('Light') && m !== 'ceiling'; mesh.receiveShadow = true; this.world.add(mesh); if (this.fx.has('water') && (m === 'sea' || m === 'flood' || m === 'lake')) this.water.hidden.push(mesh);
       for (const g of list) g.dispose();
     }
   }
@@ -386,6 +399,9 @@ export class View {
     const ball = (x: number, y: number, z: number, s: number) => { const g = new IcosahedronGeometry(s, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + 0.13 * Math.sin(p.getX(i) * 23 + p.getY(i) * 17) * Math.cos(p.getZ(i) * 19); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); } return g.translate(x, y, z); };
     const crown = mergeGeometries([ball(0, 0.68, 0, 0.23), ball(0.13, 0.6, 0.07, 0.17), ball(-0.13, 0.6, -0.05, 0.18), ball(0.01, 0.57, -0.13, 0.16)])!; crown.computeVertexNormals();
     inst(crown, list.filter((t) => t.kind === 'broad'), ['#4f7336', '#5d8040', '#6a8a45', '#46683a', '#7b8f4a'], (t) => { o.position.set(...t.p); o.scale.set(t.h, t.h, t.h); });
+    // Cypresses are slim, and a little uneven like real ones.
+    const slim = new SphereGeometry(0.5, 9, 10), sp = slim.attributes.position; for (let i = 0; i < sp.count; i++) { const y = sp.getY(i) + 0.5, k = 0.19 * (1.25 - 0.5 * y) * (1 + 0.1 * Math.sin(y * 31 + sp.getX(i) * 9)); sp.setXYZ(i, sp.getX(i) * k, 0.06 + y * 0.92, sp.getZ(i) * k); }
+    inst(slim, list.filter((t) => t.kind === 'cypress'), ['#2f4d2c', '#375832', '#2a4529'], (t) => { o.position.set(...t.p); o.scale.set(t.h, t.h, t.h); });
     const pine = mergeGeometries([0, 1, 2].map((i) => new ConeGeometry(0.2 - i * 0.05, 0.42, 8).translate(0, 0.42 + i * 0.22, 0)))!;
     inst(pine, list.filter((t) => t.kind === 'pine'), ['#35573a', '#2f4f3a', '#416343', '#4a6b45'], (t) => { o.position.set(...t.p); o.scale.set(t.h, t.h, t.h); });
   }
