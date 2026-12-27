@@ -23,7 +23,7 @@ export class FreeFlight {
 
   /** `tricks` counts tricks. Races leave it out to keep the screen simple. */
   constructor(readonly map: MapDef, readonly course: Course | null, readonly drone: Drone, private readonly emit: (e: FreeEvent) => void = () => {}, readonly tricks: TrickCounter | null = null) {
-    this.world = new World(map); this.laps = course && new LapTimer(course.gates);
+    this.world = new World(map); drone.drain = 1; this.laps = course && new LapTimer(course.gates);
     this.reset();
   }
   reset() {

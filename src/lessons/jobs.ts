@@ -2,13 +2,14 @@ import { MathUtils, Vector3 } from 'three';
 import { RAILWAY, STADIUM } from '../sim/sites';
 import { Load } from '../sim/load';
 import { headingVec, rad, type V3 } from '../sim/world';
+import { Herds, SCARE } from './wildlife';
 import type { LessonRunner } from './runner';
 import { onTop, settle, slipped } from './stack';
 import type { Step } from './types';
 
 /** Where to fly now. The small map, the target marker and the demo pilot all use the same one. */
 export interface Guide { at: V3; r: number; tall: number; look?: V3; label?: string; heading?: number; pace?: number; drift?: boolean }
-export type JobEvent = 'item' | 'latch' | 'release' | 'photo';
+export type JobEvent = 'item' | 'latch' | 'release' | 'photo' | 'scare';
 type Of<K extends Step['kind']> = Extract<Step, { kind: K }>;
 
 const clamp = MathUtils.clamp;
@@ -122,7 +123,7 @@ class Drop extends Job {
     const fall = Math.sqrt(Math.max(0, above) / 4.9), lands = Math.hypot(l.pos.x + l.vel.x * fall - at[0], l.pos.z + l.vel.z * fall - at[2]);
     this.ok = far < r * 0.8 && off < r * 0.8 && lands < r * 0.75 && above < soft && d.speed < 1.1;
     this.coach = this.ground() || (travel && high && d.pos.y < high - 2.5 ? 'Stay above the buildings and trees. {T+}.' : '') || (low ? (at[1] > 2 ? `Lower than the ${name}. {T+} and climb above it first.` : 'Too low for the load. {T+} a little.') : '')
-      || this.run.steer(at[0], at[2], r * 0.65, name, 4)
+      || this.run.steer(at[0], at[2], r * 0.65, name, far > 60 ? 7 : 4)
       || (above >= soft ? (d.vel.y < -1.4 ? 'Too fast. {T+} a little.' : `Over the ${name}. {T-} slowly.`) : !this.ok ? 'Wait for the load to stop swinging.' : 'Hold steady: {release}.');
     this.steady = this.ok ? this.steady + dt : Math.max(0, this.steady - dt * 2);
     // Over a small crate a long wait would only let it drift away again.
@@ -268,19 +269,21 @@ class Inspect extends Job {
   constructor(run: LessonRunner, readonly s: Of<'inspect'>) { super(run); }
   update(dt: number) {
     const { parts, near, far, hold } = this.s, p = parts[this.index], d = this.d, mid = (near + far) / 2, out = headingVec(p.side);
-    const at: V3 = [p.at[0] + out.x * mid, p.at[1], p.at[2] + out.z * mid], dist = this.dist(p.at), off = this.offCentre(p.at), turn = this.run.bearing(p.at[0], p.at[2]);
+    // A camera that looks down needs a place higher up and closer in.
+    const down = rad(-(this.run.step.tilt ?? this.run.lesson.tilt)), away0 = mid * Math.cos(down), y = p.at[1] + mid * Math.sin(down);
+    const at: V3 = [p.at[0] + out.x * away0, y, p.at[2] + out.z * away0], dist = this.dist(p.at), off = this.offCentre(p.at), turn = this.run.bearing(p.at[0], p.at[2]);
     const away = Math.hypot(d.pos.x - at[0], d.pos.z - at[2]), flat = Math.hypot(d.pos.x - p.at[0], d.pos.z - p.at[2]), slack = (far - near) / 2;
     const side = Math.abs(angle(compass(d.pos.x - p.at[0], d.pos.z - p.at[2]) - p.side));
     this.guide = { at, r: slack, tall: Math.max(0.5, mid * 0.14), look: p.at, label: `${p.name}  ${dist.toFixed(dist < 5 ? 1 : 0)} m`, heading: p.side + 180 };
     this.ok = dist >= near && dist <= far && off < 11 && d.speed < 1.2 && side < 50 && !d.onGround;
     this.status = `${this.index + 1}/${parts.length}  ${p.name}  ${dist.toFixed(1)} m (${near} to ${far})`;
-    const dy = d.pos.y - p.at[1], tall = Math.max(0.35, mid * 0.13);
+    const dy = d.pos.y - y, tall = Math.max(0.35, mid * 0.13);
     this.coach = this.ground()
-      || (Math.abs(dy) > Math.max(tall, away * 0.4) ? this.height(p.at[1], tall) : '')
-      || (flat < near && side < 90 ? 'Too close. Back away: ' + this.nudge(out.x, out.z, 'p') + '.' : '')
+      || (Math.abs(dy) > Math.max(tall, away * 0.4) ? this.height(y, tall) : '')
+      || (flat < near * Math.cos(down) && side < 90 ? 'Too close. Back away: ' + this.nudge(out.x, out.z, 'p') + '.' : '')
       || (away > slack * 0.9 ? this.run.steer(at[0], at[2], slack * 0.9, 'photo place', 3) : d.speed > 1.1 ? `Slow down: ${this.nudge(-d.vel.x, -d.vel.z, 'p')} for a moment.` : '')
       || (Math.abs(turn) > 8 ? `Turn ${turn > 0 ? 'right' : 'left'} to put it in the middle: ${turn > 0 ? '{y+}' : '{y-}'}.` : '')
-      || this.height(p.at[1], tall) || 'Hold still. The camera is taking a sharp photo.';
+      || this.height(y, tall) || 'Hold still. The camera is taking a sharp photo.';
     this.held = clamp(this.held + (this.ok ? dt : -dt) / hold, 0, 1);
     this.progress = (this.index + this.held) / parts.length;
     if (this.held >= 1) { this.held = 0; this.index++; this.run.note('item'); if (this.index >= parts.length) { this.index = parts.length - 1; this.done = true; } }
@@ -292,9 +295,13 @@ class Search extends Job {
   readonly found: boolean[];
   readonly way: [number, number][] = [];
   leg = 0; focus = 0;
+  /** Where the targets are now. Animals move. For smoke, a place in the column and not its hidden foot. */
+  readonly at: V3[];
+  readonly herds: Herds | null;
   private aimed = -1; private clock = 0; private since = 0;
   constructor(run: LessonRunner, readonly s: Of<'search'>) {
     super(run); this.found = s.targets.map(() => false);
+    this.at = s.targets.map(([x, y, z]) => [x, s.what === 'smoke' ? y + 12 : y, z]); this.herds = s.herds ? new Herds(s.herds, s.calm!, s.area) : null;
     const a = s.area, w = a.x1 - a.x0, n = Math.max(1, Math.round(w / s.gap));
     for (let i = 0; i < n; i++) { const x = a.x0 + (i + 0.5) * (w / n), line: [number, number][] = [[x, a.z1], [x, a.z0]]; this.way.push(...(i % 2 ? line.reverse() : line)); }
   }
@@ -306,9 +313,10 @@ class Search extends Job {
   update(dt: number) {
     const d = this.d, s = this.s, left = this.found.filter((f) => !f).length;
     this.since += dt;
+    if (this.herds?.update(dt, d, this.at, this.found)) { this.run.time += SCARE; this.run.note('scare'); this.run.say(`Too close! They ran away. ${SCARE} seconds lost. Count them again.`); }
     if ((this.clock += dt) >= 0.1) {
       this.clock = 0; let best = -1, off = 24;
-      s.targets.forEach((t, i) => { if (this.found[i] || this.dist(t) > s.range) return; const a = this.offCentre(t); if (a < off && this.clear(t)) { off = a; best = i; } });
+      this.at.forEach((t, i) => { if (this.found[i] || this.herds?.runs[i] || this.dist(t) > s.range) return; const a = this.offCentre(t); if (a < off && this.clear(t)) { off = a; best = i; } });
       if (best !== this.aimed) { this.aimed = best; this.focus = 0; }
     }
     this.ok = this.aimed >= 0;
@@ -316,7 +324,7 @@ class Search extends Job {
     if (this.focus >= 1) { this.found[this.aimed] = true; this.aimed = -1; this.focus = 0; this.since = 0; this.ok = false; this.run.note('item'); }
     const got = this.found.filter(Boolean).length;
     this.progress = got / s.targets.length; this.done = got === s.targets.length;
-    this.status = `Found ${got} of ${s.targets.length}`;
+    this.status = this.herds ? `Counted ${this.herds.counted(this.found)} animals   herds ${got} of ${s.targets.length}` : `Found ${got} of ${s.targets.length}`;
     const [gx, gz] = this.lane(), far = Math.hypot(gx - d.pos.x, gz - d.pos.z);
     if (far < 5) this.leg++;
     const turn = this.run.bearing(gx, gz), ahead = headingVec(d.heading), v = d.vel.x * ahead.x + d.vel.z * ahead.z;
@@ -325,7 +333,7 @@ class Search extends Job {
     // After a while without a find, the team on the ground helps.
     let help = '';
     if (this.since > 40 && left) {
-      const i = s.targets.map((t, k) => [this.found[k] ? 1e9 : this.dist(t), k]).sort((p, q) => p[0] - q[0])[0][1], t = s.targets[i], b = this.run.bearing(t[0], t[2]);
+      const i = this.at.map((t, k) => [this.found[k] ? 1e9 : this.dist(t), k]).sort((p, q) => p[0] - q[0])[0][1], t = this.at[i], b = this.run.bearing(t[0], t[2]);
       const flat = Math.hypot(t[0] - d.pos.x, t[2] - d.pos.z), sight = d.pos.y / Math.tan(rad(Math.max(10, -(this.run.step.tilt ?? this.run.lesson.tilt))));
       help = 'Ground team: ' + (Math.abs(b) > 25 ? `${s.one} is ${Math.abs(b) > 140 ? 'behind the drone' : `to the drone's ${b > 0 ? 'right' : 'left'}`}. ${b > 0 ? '{Y+}' : '{Y-}'}.`
         : flat < sight * 0.75 ? `${s.one} is nearly under you. ${v < -2 ? 'Good, keep backing away.' : '{P-} gently, and look down.'}`

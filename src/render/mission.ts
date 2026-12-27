@@ -6,11 +6,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Collect, Drop, Follow, Football, Inspect, Search, Trolley } from '../lessons/jobs';
 import { Cover } from '../lessons/jobs';
 import type { LessonRunner } from '../lessons/runner';
-import type { Step } from '../lessons/types';
+import type { Part, Step } from '../lessons/types';
 import { HALF } from '../lessons/stack';
 import { Load, type Cargo, type CargoKind } from '../sim/load';
 import type { Drone } from '../sim/drone';
 import { headingVec, rad, type V3 } from '../sim/world';
+import { crack, door, hotSpot, lostDrone, NilgaiView, oddThing, Searchlight } from './extras';
+import { smoke } from './smoke';
 
 const ORANGE = '#ff5a1f', GREEN = '#37b36b', PAPER = '#fffaf0', BLUE = '#58c4ff';
 const CARGO: Record<CargoKind, { size: V3; color: string; band: string }> = {
@@ -34,6 +36,7 @@ export class MissionView {
   private spot: Mesh | null = null; private drops: Points | null = null; private readonly fall: { p: Vector3; v: Vector3 }[] = [];
   private pops: { o: Object3D; t: number }[] = [];
   private next = 0; private time = 0;
+  private smoke: ReturnType<typeof smoke> | null = null; private nilgai: NilgaiView | null = null; private light: Searchlight | null = null;
   private readonly v = new Vector3(); private readonly down = new Vector3(0, -1, 0); private readonly level = new Quaternion();
 
   constructor() { this.root.add(this.scene, this.cargo, this.line); }
@@ -51,13 +54,18 @@ export class MissionView {
     g.traverse((o) => { if (o instanceof Mesh || o instanceof Points) { (o.geometry as BufferGeometry).dispose(); for (const m of [o.material].flat() as (Material & { map?: { dispose(): void } | null })[]) { m.map?.dispose(); m.dispose(); } } });
     g.clear();
   }
-  clear() { this.empty(this.scene); this.empty(this.cargo); this.loads.clear(); this.step = this.job = null; this.reset(); this.line.visible = false; }
-  private reset() { this.parts = []; this.paint = null; this.spot = null; this.drops = null; this.fall.length = 0; this.pops = []; }
+  clear() { this.shine(null); this.empty(this.scene); this.empty(this.cargo); this.loads.clear(); this.step = this.job = null; this.reset(); this.line.visible = false; }
+  private reset() { this.parts = []; this.paint = null; this.spot = null; this.drops = null; this.fall.length = 0; this.pops = []; this.smoke = this.nilgai = null; }
+  /** The searchlight stays on from step to step. */
+  private shine(r: LessonRunner | null) {
+    if (!!r?.lesson.searchlight !== !!this.light) { if (this.light) { this.root.remove(this.light.root); this.light.dispose(); this.light = null; } else this.root.add((this.light = new Searchlight()).root); }
+    if (r) this.light?.update(r.drone, r.lesson.tilt);
+  }
   private add(g: BufferGeometry, m: Material, x = 0, y = 0, z = 0, to: Group = this.scene) { const o = new Mesh(g, m); o.position.set(x, y, z); o.castShadow = m instanceof MeshStandardMaterial; to.add(o); return o; }
 
   update(r: LessonRunner | null, dt: number) {
     if (!r) { if (this.step) this.clear(); this.line.visible = false; return; }
-    this.time += dt;
+    this.time += dt; this.shine(r); if (this.smoke) this.smoke.material.uniforms.time.value = this.time;
     if (r.job !== this.job || r.step !== this.step) { this.empty(this.scene); this.reset(); this.step = r.step; this.job = r.job; this.build(r); }
     this.cargoes(r);
     const s = r.step, j = r.job;
@@ -72,8 +80,9 @@ export class MissionView {
     }
     if (s.kind === 'collect') this.collect(j as Collect, s.what, dt);
     if (s.kind === 'follow') this.follow(j as Follow, s.what);
-    if (s.kind === 'search') (j as Search).found.forEach((f, i) => { this.parts[i * 2].visible = f; const arm = this.parts[i * 2 + 1]; if (s.what === 'goat') arm.rotation.x = 0.3 + Math.sin(this.time * 2 + i) * 0.45; else if (s.what === 'person') arm.rotation.z = 2.5 + Math.sin(this.time * 7 + i) * 0.45; });
-    if (s.kind === 'inspect') { const at = (j as Inspect).index; this.parts.forEach((o, i) => { const m = (o as Mesh<TorusGeometry, MeshBasicMaterial>).material; m.color.set(i < at || r.done ? GREEN : i === at ? (r.ok ? GREEN : ORANGE) : PAPER); m.opacity = i === at ? 1 : 0.55; o.scale.setScalar(i === at ? 1 + 0.06 * Math.sin(this.time * 5) : 1); }); }
+    if (s.kind === 'search') (j as Search).found.forEach((f, i) => { const m = this.parts[i * 2]; m.visible = f; if (s.herds) { const p = (j as Search).at[i]; m.position.set(...p); } const arm = this.parts[i * 2 + 1]; if (s.what === 'goat') arm.rotation.x = 0.3 + Math.sin(this.time * 2 + i) * 0.45; else if (s.what === 'person') arm.rotation.z = 2.5 + Math.sin(this.time * 7 + i) * 0.45; });
+    if (this.nilgai) this.nilgai.update((j as Search).at, this.time);
+    if (s.kind === 'inspect') { this.scene.traverse((o) => { if (o.name === 'flame') o.scale.y = 1 + 0.25 * Math.sin(this.time * 4 + o.id); }); const at = (j as Inspect).index; this.parts.forEach((o, i) => { const m = (o as Mesh<TorusGeometry, MeshBasicMaterial>).material; m.color.set(i < at || r.done ? GREEN : i === at ? (r.ok ? GREEN : ORANGE) : PAPER); m.opacity = i === at ? 1 : 0.55; o.scale.setScalar(i === at ? 1 + 0.06 * Math.sin(this.time * 5) : 1); }); }
     if (s.kind === 'drop' || s.kind === 'pickup') this.parts.forEach((o) => { o.position.y = o.userData.y + Math.sin(this.time * 3) * 0.12; o.visible = Math.hypot(o.position.x - r.drone.pos.x, o.position.z - r.drone.pos.z) > 4; });
   }
 
@@ -91,15 +100,33 @@ export class MissionView {
     else if (s.kind === 'cover' && r.job instanceof Cover) this.plot(r.job);
     else if (s.kind === 'inspect') for (const p of s.parts) {
       const near = (s.near + s.far) / 2, f = headingVec(p.side), o = this.add(new TorusGeometry(near * 0.1, near * 0.008, 8, 40), new MeshBasicMaterial({ color: PAPER, transparent: true, depthTest: false }), p.at[0] + f.x * 0.06, p.at[1], p.at[2] + f.z * 0.06);
-      o.rotation.y = -rad(p.side); o.renderOrder = 4; this.parts.push(o);
+      if (s.mark) this.seen(s.mark, p, s.parts.indexOf(p), ground);
+      const lean = s.tilt ?? r.lesson.tilt; o.rotation.set(lean < 0 ? rad(lean) : 0, Math.PI - rad(p.side), 0, 'YXZ'); o.renderOrder = 4; this.parts.push(o);
       if (r.lesson.drone === 'whoop') { const card = this.add(new PlaneGeometry(0.36, 0.24), flat('#ffffff'), p.at[0] + f.x * 0.02, p.at[1], p.at[2] + f.z * 0.02); card.rotation.y = -rad(p.side) + Math.PI; for (let i = 0; i < 9; i++) { const b = this.add(new PlaneGeometry(0.008 + (i % 3) * 0.006, 0.13), flat('#111111')); card.add(b); b.position.set(-0.13 + i * 0.032, 0, 0.004); } }
-    } else if (s.kind === 'search') s.targets.forEach((t, i) => (s.what === 'container' ? this.roofMark(t) : s.what === 'goat' ? this.goat(t, i) : s.what === 'person' ? this.person(t, i, ground(t[0], t[2])) : this.panel(t)));
+    } else if (s.kind === 'search') s.targets.forEach((t, i) => this.hidden(s.what, t, i, ground(t[0], t[2])));
     else if (s.kind === 'collect') s.items.forEach((p, i) => this.parts.push(s.what === 'balloon' ? this.balloon(p, i) : this.coin(p)));
     else if (s.kind === 'follow') this.parts.push(s.what === 'jeep' ? this.jeep() : this.firefly());
     else if (s.kind === 'orbit') {
       this.add(new SphereGeometry(1.1, 24, 16), solid('#f2c01d', { emissive: '#f2c01d', emissiveIntensity: 0.25 }), ...s.at); this.add(new CylinderGeometry(0.08, 0.08, s.at[1], 8), solid('#f4f1e8'), s.at[0], s.at[1] / 2, s.at[2]);
       for (const q of [s.near, s.far]) this.add(new RingGeometry(q - 0.08, q + 0.08, 72).rotateX(-Math.PI / 2), flat(PAPER, 0.7), s.at[0], 0.05, s.at[2]);
     }
+  }
+
+  /** Something to search for: a mark that shows once it is found, and the thing itself. */
+  private hidden(what: Extract<Step, { kind: 'search' }>['what'], t: V3, i: number, y: number) {
+    if (what === 'goat') return this.goat(t, i);
+    if (what === 'person') return this.person(t, i, y);
+    if (what === 'panel') return this.panel(t);
+    if (what === 'container') return this.roofMark(t);
+    const [x, foot, z] = t; this.mark(x, foot, z, what === 'smoke' ? 24 : 9);
+    if (what === 'thing' || what === 'drone') { const o = what === 'thing' ? oddThing(i) : lostDrone(); o.position.set(x, foot, z); if (what === 'thing') o.rotation.y = i * 1.3; this.scene.add(o); this.parts.push(o); return; }
+    const s = this.step as Extract<Step, { kind: 'search' }>, only = new Group(); this.scene.add(only); this.parts.push(only); if (i) return;
+    if (what === 'smoke') this.scene.add((this.smoke = smoke(s.targets))); else { this.nilgai = new NilgaiView((this.job as Search).herds!); this.scene.add(this.nilgai.mesh); }
+  }
+  private seen(mark: 'hot' | 'crack' | 'door', p: Part, i: number, ground: (x: number, z: number) => number) {
+    if (mark === 'hot') { const g = hotSpot(p.at[0], p.at[2], ground, p.at[1]); g.position.set(...p.at); this.scene.add(g); if (!i) this.scene.add((this.smoke = smoke((this.step as Extract<Step, { kind: 'inspect' }>).parts.map((q) => q.at)))); return; }
+    // The face of the wall, not the place of the camera: the nearest straight side.
+    const o = mark === 'crack' ? crack(i) : door(), side = Math.round(p.side / 90) * 90, f = headingVec(side); o.position.set(p.at[0] + f.x * 0.02, p.at[1], p.at[2] + f.z * 0.02); o.rotation.y = Math.PI - rad(side); this.scene.add(o);
   }
 
   private trolley() {

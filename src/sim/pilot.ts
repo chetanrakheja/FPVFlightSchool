@@ -55,7 +55,8 @@ export class DemoPilot {
       case 'recover':
         if (this.t < 0.1) this.anchor.copy(d.pos).setY(Math.max(6, d.pos.y - 8));
         this.track(d, this.anchor.clone().setY(d.pos.y), new Vector3(), new Vector3(), this.heading); break;
-      case 'land': case 'charge': this.land(run, d, s.at, pace); break;
+      case 'signal': this.goto(d, this.anchor.clone().setY(s.up), pace, this.heading); break;
+      case 'land': case 'charge': this.land(run, d, s.at, pace, s.high); break;
       case 'trick': this.trick(run, d); break;
       default: this.work(run, d, pace);
     }
@@ -112,7 +113,7 @@ export class DemoPilot {
     this.track(d, null, v, new Vector3(), heading);
   }
 
-  private land(run: LessonRunner, d: Drone, at: [number, number], pace: number) {
+  private land(run: LessonRunner, d: Drone, at: [number, number], pace: number, high?: number) {
     const target = new Vector3(at[0], d.pos.y, at[1]);
     // Go round any closed airspace: aim beside the zone until it is behind us.
     for (const z of run.lesson.zones ?? []) {
@@ -124,7 +125,9 @@ export class DemoPilot {
       if (d.power < 0.08) this.wantArm = false;
       return;
     }
-    target.y = off > 0.8 ? Math.max(2.5, Math.min(d.pos.y, 4)) : d.pos.y - 0.7;
+    const ground = run.world.heightAt(at[0], at[1]);
+    target.y = off > 0.8 ? ground + Math.max(2.5, Math.min(d.pos.y - ground, 4)) : d.pos.y - 0.7;
+    if (high && off > 3) { target.y = high; if (d.pos.y < high - 4) target.setX(d.pos.x).setZ(d.pos.z); }
     this.goto(d, target, pace, off > 5 ? this.bearing(d, target) : d.heading);
   }
 

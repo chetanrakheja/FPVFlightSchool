@@ -4,7 +4,7 @@
 
 **Fly now: https://fpv.chetanrakheja.com/**
 
-A browser simulator that teaches FPV drone flying, from the first take-off to racing. It has 30 lessons, 33 jobs and games on 15 maps, races, and a knock-out cup. The jobs include deliveries on a line, mapping, crop spraying, inspection, search, filming, landing on a moving trolley and drone football. It works with RadioMaster and other EdgeTX/OpenTX radios, other USB joysticks, game controllers, a keyboard, or touch.
+A browser simulator that teaches FPV drone flying, from the first take-off to racing. It has 30 lessons, 40 jobs and games on 15 maps, races, and a knock-out cup. The jobs include deliveries on a line, mapping, crop spraying, inspection, search, filming, landing on a moving trolley and drone football. It works with RadioMaster and other EdgeTX/OpenTX radios, other USB joysticks, game controllers, a keyboard, or touch.
 
 ## Run it
 
@@ -61,6 +61,7 @@ There is no server of ours: lap times, ghosts and courses stay on the device. Th
 - `src/sim`: physics at 500 Hz (Betaflight "Actual" rates, motor lag, drag, prop wash, wind, battery), maps, collisions, and the demo pilot. No browser code.
 - `src/lessons`: the curriculum as data, and the engine that runs it. To add a lesson, add an entry to `curriculum.ts`.
 - `src/lessons/activities.ts`: the jobs and games, also as data. `jobs.ts` holds the rules of each kind of job: what counts, what to say, and where to fly next. The demo pilot, the small map and the coaching all use the same `guide`.
+- `src/lessons/missions`: newer jobs. `signal.ts` works out the video signal from what stands between pilot and drone, and `wildlife.ts` holds the animals that can be scared.
 - `src/sim/load.ts`: a load on a line. Nothing else in the physics changes when no load is carried.
 - `src/sim/sites.ts`: fixed places on the work maps. Jobs read their positions from it.
 - `src/race`: courses, lap timing, ghosts, tricks, the course of the day, and the rules of the course builder and its links. No drawing here. Everything that flies gates uses the same small `Course` (`course.ts`). A daily course depends on the maps, so changing a map can change the course of a day. New maps join only from a fixed later date (`STRICT` in `daily.ts`).
@@ -91,6 +92,13 @@ npm run thumbs     # rebuild the map pictures
 - Photo overlap: a [Survey of India mapping tender](https://surveyofindia.gov.in/documents/tenders/document-27567-tender.pdf) (80% front, 70% side) and [Pix4D](https://support.pix4d.com/hc/en-us/articles/115002471546).
 - Village maps: [SVAMITVA](https://svamitva.nic.in/).
 - Sun needed for heat pictures of solar panels: [IEA PVPS T13-25:2022](https://iea-pvps.org/wp-content/uploads/2022/11/IEA-PVPS-Report-T13-25-2022-OandM-Guidelines.pdf).
+- Mountain delivery, Keylong to Tholang: [The Tribune, October 2023](https://www.tribuneindia.com/news/himachal/pilot-run-icmr-uses-drone-to-deliver-medicines-in-tough-terrains-of-himachal-pradesh-554787).
+- Forest fire season: [NDRF](https://ndrf.gov.in/sites/default/files/Forset%20Fire.pdf). Satellite fire alerts: [Forest Survey of India](https://fsi.nic.in/focus-areas?pgID=focus-areas).
+- Animals and drones: [a study of African antelopes](https://journals.plos.org/plosone/article?id=10.1371%2Fjournal.pone.0288975) (fewer react to a higher drone) and [a review](https://edepot.wur.nl/693434) (40 to 80 m).
+- Nilgai: [Mongabay India](https://india.mongabay.com/2025/03/farmers-see-red-as-blue-bulls-raid-their-fields/).
+- Yearly bridge inspection after the monsoon: [Indian Railways Bridge Manual](https://www.scribd.com/document/892354838/IRS-Bridge-Manual-2024) (a copy; we did not find the official page).
+- Climbing to get the video back, and failsafe: [Betaflight GPS Rescue](https://betaflight.com/docs/wiki/guides/current/GPS-Rescue).
+- Light on a drone at night in the USA: [14 CFR 107.29](https://www.ecfr.gov/current/title-14/chapter-I/subchapter-F/part-107/subpart-B/section-107.29).
 - We found no single official distance for turbine or power line inspection. The game uses distances like those inspection companies publish, and says so.
 
 ## Limits

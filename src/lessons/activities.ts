@@ -5,6 +5,9 @@ import type { Cargo } from '../sim/load';
 import type { V3 } from '../sim/world';
 import { arm, takeoff } from './curriculum';
 import { HARBOUR_GAMES, HARBOUR_INSPECTIONS } from './missions/harbour';
+import { BRIDGE_CHECK, LOST_SIGNAL, PATROL } from './missions/checks';
+import { LONG_HAUL, POWER_CUT } from './missions/deliveries';
+import { FIRE_WATCH, WILDLIFE } from './missions/lookout';
 import type { Lesson, Module, Part, Step } from './types';
 
 const air = (x: number, y: number, z: number, heading = 0) => ({ at: [x, y, z] as V3, heading, air: true });
@@ -104,6 +107,7 @@ export const ACTIVITY_MODULES: Module[] = [
         steps: [1.4, 1.8].map((speed, i): Step => ({ kind: 'trolley', speed, start: air(RAILWAY.trolley, 3.5, 10), pace: 3,
           text: i ? 'A little faster now. Match its speed and land.' : 'Match the trolley. Sink onto the ring.' })),
       }),
+      LONG_HAUL, POWER_CUT,
     ],
   },
   {
@@ -199,6 +203,7 @@ export const ACTIVITY_MODULES: Module[] = [
             parts: [{ at: [1, 10.55, RAILWAY.footbridge - 2.4], side: 0, name: 'Footbridge roof' }] }],
       }),
       ...HARBOUR_INSPECTIONS,
+      BRIDGE_CHECK, PATROL,
     ],
   },
   {
@@ -231,6 +236,7 @@ export const ACTIVITY_MODULES: Module[] = [
         steps: [{ kind: 'search', start: air(-11.5, 18, 5), what: 'goat', targets: FORT.goats, one: 'a goat', area: FORT.area,
           y: 18, tall: 3, gap: 21, range: 36, pace: 5, text: 'Find all five goats. Stay above the walls.' }],
       }),
+      FIRE_WATCH, WILDLIFE, LOST_SIGNAL,
     ],
   },
   {

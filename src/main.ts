@@ -52,6 +52,7 @@ import { rulesPage } from './ui/rules';
 import { MODES } from './modes';
 import type { ModeFlight, ModeHost, ModeView, Play } from './modes/types';
 import { ModeBar } from './ui/modebar';
+import { Noise } from './ui/noise';
 import { homeFlight } from './lessons/home';
 
 type Tab = 'lessons' | 'jobs' | 'modes' | 'race' | 'free' | 'controller' | 'settings' | 'rules';
@@ -71,6 +72,7 @@ try { view = new View($<HTMLCanvasElement>('scene')); } catch (e) {
   throw e;
 }
 
+const noise = new Noise(); $('hud').before(noise.root);
 const mission = new MissionView(); view.scene.add(mission.root);
 const rival = new GhostDrone(), rivalPos = new Vector3(), rivalTurn = new Quaternion(); view.scene.add(rival.root);
 /** The best lap, at the same moment of the lap as the pilot is now. */
@@ -238,7 +240,7 @@ function onLesson(e: RunnerEvent) {
   if (e === 'latch') { sound.beep([440, 660]); buzz(40); say('Hooked on', 1.2); }
   if (e === 'release') { sound.beep([660, 440]); buzz(30); say('Let go', 1); }
   if (e === 'step') { sound.beep([660, 990]); buzz(25); say('Well done', 1.1); }
-  if (e === 'retry' || e === 'missed') sound.beep([330, 220], 0.12);
+  if (e === 'retry' || e === 'missed' || e === 'scare') sound.beep([330, 220], 0.12);
   if (e === 'crash') { sound.crash(); buzz(120); }
   if (e === 'done') { sound.beep([660, 880, 1320], 0.12); finishLesson(); }
 }
@@ -367,13 +369,13 @@ function renderFlight() {
         ...st.options.map((o, i) => h('button', { class: r.picked === i ? (i === st.answer ? 'right' : 'wrong') : '', onclick: () => { r.answer(i); sound.beep(i === st.answer ? [660, 880] : [260]); } }, o)),
         ...(r.picked === null ? [] : r.picked === st.answer ? [h('p', {}, st.why), h('button', { class: 'btn go', onclick: () => r.continueQuiz() }, 'Continue')] : [h('p', {}, 'Not that one. Try again.')])] : []));
       answers.style.display = st.kind === 'quiz' ? '' : 'none'; coach.style.display = st.kind === 'quiz' ? 'none' : '';
-      prog.style.display = r.job || ['hover', 'recover', 'stick', 'gates', 'charge'].includes(st.kind) ? '' : 'none';
+      prog.style.display = r.job || ['hover', 'recover', 'stick', 'gates', 'charge', 'signal'].includes(st.kind) ? '' : 'none';
     }
     set(coach, drone.freeze > 0 ? `Get ready${who.radio && who.source === 'controller' ? ': throttle a little below the middle' : ''}. ${Math.ceil(drone.freeze)}` : r.time < r.noticeUntil && r.notice ? r.notice : store.settings.hints || drone.onGround ? speak(r.coach, who) : '');
     // Green means carry on, orange means do something.
     if (stepShown !== r.index) { stepShown = r.index; openUntil = clock + 6; }
     const mini = who.source === 'touch' && st.kind !== 'quiz' && !st.alarm && clock > openUntil; task.classList.toggle('mini', mini); task.classList.toggle('silent', !coach.textContent);
-    coach.classList.toggle('good', /^(Good|Hooked|Climbing\. Good)/.test(r.coach) || (r.ok && !/\{[tpyr][+-]\}/i.test(r.coach))); set(data, mini ? (r.job?.status ?? '').split('   ').slice(0, 2).join('   ') : r.job?.status ?? ''); data.style.display = r.job?.status ? '' : 'none';
+    coach.classList.toggle('good', /^(Good|Hooked|Climbing\. Good)/.test(r.coach) || (r.ok && !/\{[tpyr][+-]\}/i.test(r.coach))); set(data, mini ? r.status.split('   ').slice(0, 2).join('   ') : r.status); data.style.display = r.status ? '' : 'none';
     // Offer a demonstration to somebody who has been trying the same thing for a while.
     help.style.display = !s.demo && !s.lesson.bench && st.kind !== 'quiz' && (r.crashes + r.retries >= 3 || r.stepTime > (r.job ? s.lesson.par : 45)) ? '' : 'none';
     set(left, st.alarm ? `${st.alarm}${r.timeLeft === null ? '' : `  ${Math.ceil(r.timeLeft)} s`}` : r.timeLeft === null ? '' : `${Math.ceil(r.timeLeft)} s`);
@@ -624,6 +626,7 @@ function frame(now: number) {
   if (session.kind === 'free') session.cup?.draw(view.camera, arm);
   if (session.kind === 'free' && session.mates) { const m = session.mates; m.send(now, drone.pos, drone.q, drone.crashed); m.draw(now, view.camera); m.text(now, drone.armed, arm); }
   if (session.kind === 'free') session.play?.view.update(dt, view.camera);
+  noise.update(dt, session.kind === 'lesson' && session.runner.signal && camera !== 'los' ? (1 - session.runner.signal.value) * (camera === 'fpv' ? 1 : 0.75) : 0);
   mission.update(session.kind !== 'free' && (!menu || seen) ? session.runner : null, dt);
   // On a phone, upright or sideways, the panel covers everything, and the course builder always does, so there is nothing to draw behind it.
   if (seen) { draw(); keepUp(now, dt); }
@@ -670,12 +673,12 @@ function drawHud(heightAt: (x: number, z: number) => number, tilt: number) {
     if (session.demo) sticks = session.demo.sticks;
     if (s.kind === 'hover') { goal = { at: s.at, r: s.r, tall: s.tall }; if (s.look && Math.hypot(p.x - s.at[0], p.z - s.at[2]) < s.r * 1.3) look = s.look; }
     if (s.kind === 'land' || s.kind === 'charge') goal = { at: [s.at[0], p.y, s.at[1]], r: s.r, tall: 1 };
-    at = look ? look.at : s.kind === 'hover' ? s.at : s.kind === 'land' || s.kind === 'charge' ? [s.at[0], 0.5, s.at[1]] : s.kind === 'gates' ? s.gates[r.gateIndex]?.at ?? null : null;
+    at = look ? look.at : s.kind === 'hover' ? s.at : s.kind === 'land' || s.kind === 'charge' ? [s.at[0], heightAt(...s.at) + 0.5, s.at[1]] : s.kind === 'gates' ? s.gates[r.gateIndex]?.at ?? null : null;
     const j = r.job, g = j?.guide;
     if (j && g) {
       goal = { at: g.at, r: g.r, tall: g.tall }; at = g.look ?? g.at; name = g.label; quiet = s.kind === 'cover' || s.kind === 'search';
       if (j instanceof Cover) plan = { id: j, version: j.version, nx: j.nx, nz: j.nz, good: j.good, some: j.n, area: j.s.area, way: j.way, leg: j.leg, dots: [], at: [j.spot.x, j.spot.z] };
-      if (s.kind === 'search') { const q = j as Search; plan = { id: j, version: 0, nx: 0, nz: 0, good: null, some: null, area: s.area, way: q.way, leg: q.leg, dots: s.targets.filter((_, i) => q.found[i]).map((t) => [t[0], t[2]]), at: [p.x, p.z] }; focus = { angle: 24, part: q.focus, ok: r.ok }; }
+      if (s.kind === 'search') { const q = j as Search; plan = { id: j, version: 0, nx: 0, nz: 0, good: null, some: null, area: s.area, way: q.way, leg: q.leg, dots: q.at.filter((_, i) => q.found[i]).map((t) => [t[0], t[2]]), at: [p.x, p.z] }; focus = { angle: 24, part: q.focus, ok: r.ok }; }
       if (s.kind === 'inspect') focus = { angle: 11, part: (j as Inspect).focus, ok: r.ok };
       if (s.kind === 'follow' && s.film) focus = { angle: 27, part: r.hold, ok: r.ok };
     }
@@ -710,7 +713,7 @@ function skip(seconds: number, pace = 5) {
   const r = session.runner; if (helper.run !== r) { helper.run = r; helper.pilot = new DemoPilot(); }
   for (let i = 0; i < seconds / STEP && !r.done; i++) flyDemo(session.demo ?? helper.pilot, r);
 }
-if (params.has('test')) Object.assign(window, { __fpv: { tracks: builtIns().map((c) => c.name), jobs: ACTIVITIES.map((l) => l.title), modes: MODES.map((m) => m.title), mode: () => playing(), behind: () => { showBehind(); return { key: behind, drawn }; }, drone, input, view, draw, skip, friends, fly: tick, builder: () => race.builder, state: () => ({ kind: session.kind, paused, tab, camera, race: session.kind === 'free' && session.fly.laps ? { id: session.fly.course!.id, gates: session.fly.laps.gates.length, map: session.fly.map.id, gate: session.fly.laps.gate, last: session.fly.laps.last, ahead: session.fly.ahead, cup: session.cup?.flight.time, passes: session.cup?.flight.passes ?? session.mates?.room.passes ?? null, ghost: session.fly.ghost?.time ?? null, seen: rival.root.visible, going: session.fly.laps.start !== null } : null, runner: session.kind === 'free' ? null : { time: session.runner.time, par: session.runner.lesson.par, index: session.runner.index, gate: session.runner.gateIndex, done: session.runner.done, crashes: session.runner.crashes, stars: session.runner.stars, step: session.runner.step.kind, hold: session.runner.hold, retries: session.runner.retries, coach: session.runner.coach, status: session.runner.job?.status ?? '' } }) } });
+if (params.has('test')) Object.assign(window, { __fpv: { tracks: builtIns().map((c) => c.name), jobs: ACTIVITIES.map((l) => l.title), modes: MODES.map((m) => m.title), mode: () => playing(), behind: () => { showBehind(); return { key: behind, drawn }; }, drone, input, view, draw, skip, friends, fly: tick, builder: () => race.builder, state: () => ({ kind: session.kind, paused, tab, camera, race: session.kind === 'free' && session.fly.laps ? { id: session.fly.course!.id, gates: session.fly.laps.gates.length, map: session.fly.map.id, gate: session.fly.laps.gate, last: session.fly.laps.last, ahead: session.fly.ahead, cup: session.cup?.flight.time, passes: session.cup?.flight.passes ?? session.mates?.room.passes ?? null, ghost: session.fly.ghost?.time ?? null, seen: rival.root.visible, going: session.fly.laps.start !== null } : null, runner: session.kind === 'free' ? null : { time: session.runner.time, par: session.runner.lesson.par, index: session.runner.index, gate: session.runner.gateIndex, done: session.runner.done, crashes: session.runner.crashes, stars: session.runner.stars, step: session.runner.step.kind, hold: session.runner.hold, retries: session.runner.retries, coach: session.runner.coach, status: session.runner.status } }) } });
 
 // The browser tests never ask a public server. They can name one of their own.
 if (params.has('test')) friends.stun = params.has('stun') ? [`stun:${params.get('stun')}`] : [];
