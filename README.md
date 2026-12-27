@@ -116,7 +116,7 @@ There is no server of ours: lap times, ghosts and courses stay on the device. Be
 
 - **Light** (`haze.ts`): the sky lights everything and shows in smooth surfaces. The light is made from the sky shader itself, once for each map or change of weather, and the plain lamp steps back by as much.
 - **Water** (`water.ts`): ripples that only bend the light, never the height, and a true mirror picture for one level of water on each map (`MIRROR` in `scene.ts`). Other water mirrors the sky. Painted strokes stay visible, so that height can be judged.
-- **Haze and grading** (`haze.ts`): far things fade into exactly the colour of the sky behind them, warmer towards a low sun. The grading is a few sums at the end of each material, so it needs no extra pass. Low has both. Rain and fog hide things exactly as before.
+- **Haze and grading** (`haze.ts`): far things fade into exactly the colour of the sky behind them, warmer towards a low sun. The grading is a few sums at the end of each material, so it needs no extra pass. Low has the haze only. Rain and fog hide things exactly as before.
 - **Surfaces** (`textures.ts`): the colour pictures also serve as height pictures. Everything is still drawn in code, nothing is downloaded.
 - **Mountains** (`mountains.ts`): rock, loose stones and snow are painted on the same triangles as before. The peaks behind them stand outside the area where anybody can fly.
 - **Clouds** (`clouds.ts`): soft pictures in one draw call, from 84 m up, above every job.

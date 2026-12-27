@@ -22,9 +22,8 @@ export const AIR_GLSL = /* glsl */`
   vec3 farAir(vec3 d){ float a = .5 + .5 * dot(normalize(d.xz + vec2(1e-5)), hazeDir.xz); return mix(hazeLow, hazeGlow, hazeOn * a * a * a); }
   /** A little more colour and contrast, cool shadows and warm light. Works on finished screen colours, so it needs no extra pass. */
   vec3 graded(vec3 c){
-    float l = dot(c, vec3(.3, .59, .11));
-    c = mix(vec3(l), c, 1. + .1 * gradeOn); c = clamp(c, 0., 1.); c = mix(c, c * c * (3. - 2. * c), gradeMore * gradeOn);
-    return clamp(c + gradeOn * (gradeDark * (1. - l) * (1. - l) + gradeLight * l * l), 0., 1.);
+    float l = dot(c, vec3(.3, .59, .11)), k = 1. - l; c = clamp(mix(vec3(l), c, 1.1), 0., 1.); c = mix(c, c * c * (3. - 2. * c), gradeMore);
+    return clamp(c + gradeDark * k * k + gradeLight * l * l, 0., 1.);
   }`;
 
 // Every material of three.js with fog takes part. This runs once, before the first one is made.
@@ -34,11 +33,17 @@ ShaderChunk.fog_pars_fragment = ShaderChunk.fog_pars_fragment.replace('varying f
 ShaderChunk.fog_fragment = /* glsl */`
 #ifdef USE_FOG
   {
-    vec3 way = (vec4(vHaze, 0.) * viewMatrix).xyz; float far = mix(vFogDepth, length(vHaze), hazeOn * hazeFair);
-    float fogFactor = 1. - exp(-fogDensity * fogDensity * far * far);
-    // Air is thinner higher up, so peaks stay clear above a hazy valley.
-    fogFactor *= mix(1., exp(-max(0., cameraPosition.y + way.y * .6) / 260.), hazeOn * hazeFair);
-    gl_FragColor.rgb = graded(mix(gl_FragColor.rgb, hazeOn > .5 ? linearToOutputTexel(vec4(farAir(way), 1.)).rgb : fogColor, fogFactor));
+    // Near things have hardly any air in front of them. Skipping the rest for those makes up for most of the cost.
+    float far = mix(vFogDepth, length(vHaze), hazeOn * hazeFair), fogFactor = 1. - exp(-fogDensity * fogDensity * far * far); vec3 c = gl_FragColor.rgb;
+    if (fogFactor > .003) {
+      if (hazeOn > .5) {
+        vec3 way = (vec4(vHaze, 0.) * viewMatrix).xyz;
+        // Air is thinner higher up, so peaks stay clear above a hazy valley.
+        fogFactor *= mix(1., exp(-max(0., cameraPosition.y + way.y * .6) / 260.), hazeFair);
+        c = mix(c, linearToOutputTexel(vec4(farAir(way), 1.)).rgb, fogFactor);
+      } else c = mix(c, fogColor, fogFactor);
+    }
+    gl_FragColor.rgb = gradeOn > .5 ? graded(c) : c;
   }
 #endif`;
 for (const kind of ['basic', 'lambert', 'phong', 'standard', 'points', 'dashed', 'sprite', 'physical'] as const) Object.assign(ShaderLib[kind].uniforms, AIR);
@@ -72,7 +77,7 @@ export function skyDome(uniforms: SkyUniforms) {
     fragmentShader: `varying vec3 p; ${AIR_GLSL} ${SKY_GLSL}
       void main(){ gl_FragColor = vec4(skyColor(normalize(p), 1.), 1.);
         #include <colorspace_fragment>
-        gl_FragColor.rgb = graded(gl_FragColor.rgb); }` }));
+        if (gradeOn > .5) gl_FragColor.rgb = graded(gl_FragColor.rgb); }` }));
   m.frustumCulled = false; m.renderOrder = -1; return m;
 }
 /** The same sky as a source of light: without the disc of the sun, and with the colour of the ground below. */

@@ -1,6 +1,7 @@
 // Repeatable pictures and clips of the scenery, for comparing how two versions of the game look. The same camera, clock and light every time.
 //   node e2e/film.mjs stills [words]    1280 x 720 pictures
 //   node e2e/film.mjs clips [words]     1080 x 1920 films, 30 pictures a second (needs ffmpeg)
+//   node e2e/film.mjs pilot taj         the demo pilot flies a lap, 1080 x 1920
 //   node e2e/film.mjs measure [words]   milliseconds for one picture, on the real graphics card
 // DIST=folder films another build. OUT=folder says where to save. FX=a,b shows only these effects ('none' for no effect at all). QUALITY=low.
 // BLUR=8 mixes eight pictures into one, like the open shutter of a film camera. The game itself never does that: it would hide what a learner must see.
@@ -37,6 +38,13 @@ const CLIPS = {
   'field-night': ['field', 'night', 6, [[-40, 14, 30], [-20, 6, 0], [10, 3, -20], [40, 8, -30]], [[10, 4, -30], [20, 3, -40], [30, 4, 10], [0, 5, 55]]],
 };
 
+// One long flight up the river that shows every effect, for cutting from one effect to the next. FROM and TO are seconds.
+CLIPS.upgrades = ['valley', 'dusk', 24, up([95, 70, 45, 20, 0, -20, -40, -58, -76, -95, -115], -3).map(([x, y, z], i) => [x, y + [1, 0, 0, 1, 3, 2, 0, 0, 2, 6, 12][i], z]), up([40, 20, -5, -35, -60, -80, -100, -120, -140, -165, -190], 2).map(([x, y, z], i) => [x, y + i * 0.6, z])];
+CLIPS.taj = ['taj', 'day', 12, [[0, 3, 62], [0, 6, 42], [0, 3, 14], [0, 1.6, -20], [0, 1.9, -46], [0, 5, -66], [9, 16, -84], [27, 26, -100], [40, 34, -132]], [[0, 14, -100], [0, 13, -100], [0, 12, -120], [0, 12, -120], [0, 14, -120], [0, 18, -125], [0, 24, -132], [0, 28, -132], [0, 28, -132]]];
+CLIPS['taj-dusk'] = ['taj', 'dusk', 8, [[60, 12, -70], [34, 18, -78], [6, 24, -82], [-24, 30, -84]], [[0, 18, -132], [0, 22, -132], [0, 25, -132], [0, 26, -132]]];
+CLIPS.station = ['railway', 'day', 5, [[-10, 2.2, 32], [-13.5, 2, 24], [-13, 2.4, 17], [-9, 4, 10]], [[-18, 0.9, 24], [-18, 0.9, 20], [-18, 0.9, 17], [-18, 1.2, 16]]];
+const FROM = Number(process.env.FROM ?? 0), TO = Number(process.env.TO ?? 999);
+
 const at = (list, t) => { // Catmull-Rom through the list, t from 0 to 1
   const n = list.length - 1, k = Math.min(n - 1e-6, Math.max(0, t * n)), i = Math.floor(k), f = k - i, p = (j) => list[Math.max(0, Math.min(n, j))];
   return [0, 1, 2].map((a) => { const [A, B, C, D] = [p(i - 1)[a], p(i)[a], p(i + 1)[a], p(i + 2)[a]]; return 0.5 * (2 * B + (C - A) * f + (2 * A - 5 * B + 4 * C - D) * f * f + (3 * B - A - 3 * C + D) * f ** 3); });
@@ -62,7 +70,7 @@ async function stage(map, time, weather, viewport, q = quality, dpr = 1) {
     const v = window.__fpv.view, real = v.render; v.easeOff = () => false; window.shot = null;
     v.render = function () {
       const s = window.shot;
-      if (s) { const c = v.camera; c.clearViewOffset(); c.fov = s.fov; c.up.set(0, 1, 0); c.position.set(...s.eye); c.lookAt(...s.look); c.updateProjectionMatrix(); v.streaks.visible = false;
+      if (s) { const c = v.camera; c.clearViewOffset(); c.fov = s.fov; c.up.set(0, 1, 0); c.position.set(...s.eye); c.lookAt(...s.look); c.updateProjectionMatrix(); v.streaks.visible = v.lesson.visible = v.target.visible = false; if (s.show) { v.drone.visible = true; v.drone.scale.setScalar(s.show); }
         v.sky.position.copy(c.position); v.sun.position.sub(v.sun.target.position).add(c.position); v.sun.target.position.copy(c.position); }
       real.call(v);
     };
@@ -81,9 +89,10 @@ if (what === 'stills') {
 }
 if (what === 'clips') await each(Object.entries(CLIPS).filter(([n]) => wanted(n)), 3, async ([name, [map, time, seconds, eyes, looks]]) => {
   const p = await stage(map, time, 'clear', { width: 1080, height: 1920 }), n = seconds * FPS;
-  const film = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'mjpeg', '-r', String(FPS), '-i', '-', '-c:v', 'libx264', '-crf', '16', '-preset', 'fast', '-pix_fmt', 'yuv420p', `${out}${name}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
+  const film = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'mjpeg', '-r', String(FPS), '-i', '-', '-c:v', 'libx264', '-crf', '16', '-preset', 'fast', '-pix_fmt', 'yuv420p', `${out}${name}${process.env.AS ?? ''}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
   const done = new Promise((ok) => film.on('close', ok));
-  for (let i = 0; i < n; i++) {
+  if (FROM) await p.evaluate(([n]) => { const v = window.__fpv.view, r = v.render; v.render = () => {}; for (let i = 0; i < n; i++) window.step(1000 / 30); v.render = r; }, [Math.round(FROM * FPS)]);
+  for (let i = Math.round(FROM * FPS); i < Math.min(n, Math.round(TO * FPS)); i++) {
     // With a shutter of half a picture, the mixed pictures cover half the time to the next one.
     const shots = Array.from({ length: blur }, (_, k) => { const t = (i + (k / blur) * 0.5) / (n - 1); return { eye: at(eyes, t), look: at(looks, t), fov: 75, ms: blur === 1 ? 1000 / FPS : k ? 500 / FPS / blur : 1000 / FPS - (500 / FPS / blur) * (blur - 1) }; });
     const data = await p.evaluate((shots) => {
@@ -95,6 +104,28 @@ if (what === 'clips') await each(Object.entries(CLIPS).filter(([n]) => wanted(n)
   }
   film.stdin.end(); await done; await p.context().close(); console.log('filmed', name);
 });
+if (what === 'pilot') {
+  // The demo pilot flies a lap of a map with a circuit. FAST=2 shows it at twice the speed. It is seen from behind, then from the camera of the drone.
+  const map = words[0] ?? 'taj', fast = Number(process.env.FAST ?? 2), behind = Number(process.env.BEHIND ?? 9), p = await stage(map, process.env.TIME ?? 'day', 'clear', { width: 1080, height: 1920 }), sub = Math.max(1, blur);
+  const film = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'mjpeg', '-r', String(FPS), '-i', '-', '-c:v', 'libx264', '-crf', '16', '-preset', 'fast', '-pix_fmt', 'yuv420p', `${out}pilot-${map}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] }), done = new Promise((ok) => film.on('close', ok));
+  await p.evaluate(() => { const f = window.__fpv; f.view.render = ((r) => function () { if (window.quiet) return; r.call(this); })(f.view.render); window.quiet = true; for (let i = 0; i < 40 && f.drone.pos.y < 1.6; i++) f.skip(0.1, 7); });
+  for (let i = 0, last = null; i < 70 * FPS; i++) {
+    const r = await p.evaluate(([step, sub, chase, i]) => {
+      const f = window.__fpv, v = f.view, d = f.drone, el = document.getElementById('scene'), mix = (window.mix ??= Object.assign(document.createElement('canvas'), { width: el.width, height: el.height })), c = mix.getContext('2d');
+      for (let k = 0; k < sub; k++) {
+        const dt = step / sub; f.skip(dt, 7); const h = (d.heading * Math.PI) / 180, w = (window.eye ??= { x: d.pos.x, y: d.pos.y + 1, z: d.pos.z + 3 }), q = Math.min(1, dt * 3.2), far = 2.5;
+        w.x += (d.pos.x - Math.sin(h) * far - w.x) * q; w.y += (d.pos.y + 0.75 - w.y) * q; w.z += (d.pos.z + Math.cos(h) * far - w.z) * q; v.water.u.clock.value += dt;
+        // Half of the pictures of a step are mixed: a shutter that is open half of the time.
+        if (k < sub / 2 && sub > 1) continue; window.shot = chase ? { eye: [w.x, w.y, w.z], look: [d.pos.x + Math.sin(h) * 3, d.pos.y + 0.4, d.pos.z - Math.cos(h) * 3], fov: 78, show: 1.5 } : null; window.quiet = false; window.step(0); window.quiet = true;
+        const n = sub > 1 ? k - Math.ceil(sub / 2) : 0; c.globalAlpha = 1 / (n + 1); c.drawImage(el, 0, 0);
+      }
+      const s = f.state().race; return { data: mix.toDataURL('image/jpeg', 0.95), last: s.last, crashed: d.crashed };
+    }, [fast / FPS, sub, i < behind * FPS, i]);
+    if (!film.stdin.write(Buffer.from(r.data.split(',')[1], 'base64'))) await new Promise((ok) => film.stdin.once('drain', ok));
+    if (r.crashed) { console.log('CRASHED'); process.exitCode = 1; break; } if (r.last) { last = r.last; console.log('lap', last.toFixed(1), 's, film', (i / FPS).toFixed(1), 's'); break; }
+  }
+  film.stdin.end(); await done; await p.context().close();
+}
 if (what === 'measure') {
   // One at a time, and reading a pixel back makes the browser wait until the card has really finished.
   const screens = { desktop: [{ width: 1920, height: 1080 }, 1], phone: [{ width: 844, height: 390 }, 3], retina: [{ width: 1710, height: 1000 }, 2] };

@@ -12,7 +12,7 @@ import { archTop, World } from '../src/sim/world';
 
 const ids = Object.keys(MODELS) as ModelId[], file = (id: string) => new URL(`../public/props/${id}.glb`, import.meta.url);
 describe('effects', () => {
-  it('Low keeps only the cheap ones', () => { expect([...effectsFor(false)]).toEqual(['haze', 'grade']); expect([...effectsFor(true)]).toEqual([...EFFECTS]); });
+  it('Low keeps only the cheap one', () => { expect([...effectsFor(false)]).toEqual(['haze']); expect([...effectsFor(true)]).toEqual([...EFFECTS]); });
   it('tests can choose some of them', () => { expect([...effectsFor(true, 'water,light')]).toEqual(['light', 'water']); expect(effectsFor(true, 'none').size).toBe(0); });
 });
 describe('models made by others', () => {
