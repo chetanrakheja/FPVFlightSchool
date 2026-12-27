@@ -1,6 +1,6 @@
 import { t } from '../lang';
 import type { MapId } from '../sim/maps';
-import { h } from './dom';
+import { h, setMark } from './dom';
 import { drawMap, sharp, type Sight } from './plan';
 
 /** What lies on the table: gates or tasks. The table only knows where they are. */
@@ -29,7 +29,7 @@ export class Table {
   private readonly fingers = new Map<number, [number, number]>(); private drag: { what: 'pan' | 'move' | 'turn' | 'pinch'; dx: number; dz: number; from: [number, number]; moved: boolean; gap: number } | null = null;
 
   constructor(private readonly desk: Desk, label: string, /** The name box: a tap on the map takes the keyboard away from it. */ private readonly name: HTMLElement) {
-    this.canvas.setAttribute('aria-label', label);
+    setMark(this.canvas, 'aria-label', label);
     this.root = h('div', { class: 'table-top' }, this.canvas, this.note, h('div', { class: 'zoom' }, h('button', { 'aria-label': 'Closer', onclick: () => this.zoom(1.4) }, '+'), h('button', { 'aria-label': 'Further away', onclick: () => this.zoom(1 / 1.4) }, '−'), h('button', { class: 'all', onclick: () => { this.frame(); this.draw(); } }, 'All')));
     this.pointers(); this.canvas.onkeydown = (e) => this.key(e);
     new ResizeObserver(() => this.resize()).observe(this.root);
