@@ -4,7 +4,7 @@
 
 **Fly now: https://fpv.chetanrakheja.com/**
 
-A browser simulator that teaches FPV drone flying, from the first take-off to racing. It has 30 lessons, 40 jobs and games on 15 maps, races, and a knock-out cup. The jobs include deliveries on a line, mapping, crop spraying, inspection, search, filming, landing on a moving trolley and drone football. It works with RadioMaster and other EdgeTX/OpenTX radios, other USB joysticks, game controllers, a keyboard, or touch.
+A browser simulator that teaches FPV drone flying, from the first take-off to racing. It has 30 lessons, 41 jobs and games on 15 maps, races, and a knock-out cup. The jobs include deliveries on a line, mapping, crop spraying, inspection, search, filming, landing on a moving trolley and drone football. It works with RadioMaster and other EdgeTX/OpenTX radios, other USB joysticks, game controllers, a keyboard, or touch.
 
 ## Run it
 
@@ -50,6 +50,8 @@ Lesson text uses tokens such as `{y+}` (`src/lessons/words.ts`), which become "p
 
 - **Race > Fly with friends**: up to four pilots fly around together or race, each on their own device. The host sends an invite link, the friend sends a reply code back, and the browsers connect directly (WebRTC). It nearly always works on the same Wi-Fi. Between other networks it depends on the network, because there is no relay (TURN) server.
 
+- **Free flight** can also have rain or fog. A train, cars, a tractor, a boat and birds move about there. The vehicles are solid; the birds keep away. They stay out of races, challenges, flights with friends, and every mission that does not ask for them.
+
 - **Challenges**: longer games with their own rules. Landing roulette, Delivery rush (choose orders, carry parcels, plan the charging), Battery run (small tasks in growing wind), Explore (five hidden stones on every map) and Precision (pipes, windows, train carriages, the house).
 
 - **Pilot log** (on the Lessons page): a rank and 16 badges for lessons, jobs, races, tricks and the cup. **Jobs and games** also has a job of the day.
@@ -62,6 +64,7 @@ There is no server of ours: lap times, ghosts and courses stay on the device. Th
 - `src/lessons`: the curriculum as data, and the engine that runs it. To add a lesson, add an entry to `curriculum.ts`.
 - `src/lessons/activities.ts`: the jobs and games, also as data. `jobs.ts` holds the rules of each kind of job: what counts, what to say, and where to fly next. The demo pilot, the small map and the coaching all use the same `guide`.
 - `src/lessons/missions`: newer jobs. `signal.ts` works out the video signal from what stands between pilot and drone, and `wildlife.ts` holds the animals that can be scared.
+- `src/sim/traffic.ts` and `birds.ts`: what moves on the maps. A position depends only on the clock. `weather.ts` holds the numbers for rain and fog. A lesson can ask for both with `traffic` and `weather`.
 - `src/sim/load.ts`: a load on a line. Nothing else in the physics changes when no load is carried.
 - `src/sim/sites.ts`: fixed places on the work maps. Jobs read their positions from it.
 - `src/race`: courses, lap timing, ghosts, tricks, the course of the day, and the rules of the course builder and its links. No drawing here. Everything that flies gates uses the same small `Course` (`course.ts`). A daily course depends on the maps, so changing a map can change the course of a day. New maps join only from a fixed later date (`STRICT` in `daily.ts`).

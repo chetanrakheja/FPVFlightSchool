@@ -18,7 +18,17 @@ const FPV = { view: 'fpv', quality: 'low' };
 const fly = (name, seconds) => async (p) => {
   await mission(name)(p); await tab(p, 'Start'); await p.evaluate((s) => window.__fpv.skip(s), seconds); await p.waitForTimeout(150);
 };
+/** Free flight, some seconds later, with the drone held at a place. */
+const free = (map, buttons, at, heading, view, seconds = 0) => async (p) => {
+  await tab(p, 'Free flight'); await p.locator('.map').getByText(map, { exact: true }).click(); for (const b of buttons) await tab(p, b); await tab(p, 'Fly');
+  await p.evaluate(([at, heading, view, seconds]) => { const { drone: d, fly, input } = window.__fpv; while (window.__fpv.state().camera !== view) input.onAction('camera'); d.pos.set(...at); d.q.set(0, Math.sin(-heading * Math.PI / 360), 0, Math.cos(heading * Math.PI / 360)); d.up.set(0, 1, 0); d.forward.set(Math.sin(heading * Math.PI / 180), 0, -Math.cos(heading * Math.PI / 180)); d.vel.set(0, 0, 0); for (let i = 0; i < seconds * 500; i++) { d.freeze = 9; fly(); } d.freeze = 999; }, [at, heading, view, seconds]);
+};
 const S = {
+  train: [free('Railway station', [], [2, 7, -28], 75, 'fpv', 3), {}, FPV], 'train-night': [free('Railway station', ['Night'], [13, 3.2, -84], 185, 'fpv', 3), {}, FPV], 'train-warn': [free('Railway station', [], [15, 2.6, 8], 0, 'chase', 13.5)], cars: [free('Village', [], [-6, 6, -20], 310, 'fpv', 8), {}, { ...FPV, quality: 'high' }],
+  tractor: [free('Farm', [], [34, 4, -8], 335, 'fpv', 1), {}, FPV], boat: [free('Harbour', [], [-24, 5, -60], 20, 'fpv', 6), {}, FPV], cart: [free('Warehouse', [], [8, 2, -4], 0, 'fpv', 5), {}, FPV], 'birds-fort': [free('Hill fort', [], [0, 20, -8], 25, 'fpv', 4), {}, { ...FPV, quality: 'high' }], 'birds-valley': [free('Mountain valley', [], [0, 36, -60], 10, 'fpv', 4), {}, FPV],
+  rain: [free('Village', ['Rain'], [-20, 5, -24], 330, 'fpv', 8), {}, { ...FPV, quality: 'high' }], 'rain-chase': [free('School ground', ['Rain'], [0, 3, -8], 0, 'chase')], 'rain-night': [free('Harbour', ['Rain', 'Night'], [-10, 6, -6], 60, 'fpv'), {}, FPV], 'rain-phone': [free('School ground', ['Rain'], [0, 3, -8], 0, 'fpv'), small, FPV], fog: [free('Village', ['Fog'], [-20, 5, -24], 330, 'fpv', 8), {}, FPV], 'fog-night': [free('Harbour', ['Fog', 'Night'], [-10, 6, -6], 60, 'fpv'), {}, FPV],
+  weather: [async (p) => { await tab(p, 'Free flight'); await tab(p, 'Fog'); await p.locator('.field', { hasText: 'Weather' }).scrollIntoViewIfNeeded(); }], 'weather-phone': [async (p) => { await tab(p, 'Free flight'); await tab(p, 'Rain'); await p.locator('.field', { hasText: 'Weather' }).scrollIntoViewIfNeeded(); }, small],
+  mist: [fly('Train in the mist', 12), {}, FPV], 'mist-home': [fly('Train in the mist', 40), {}, FPV], 'mist-phone': [fly('Train in the mist', 12), small, FPV],
   delivery: [then(mode('Delivery rush'), hold([-9, 9, 14], 5))], 'delivery-page': [card('Delivery rush')], 'delivery-fpv': [then(mode('Delivery rush'), hold([-9, 2.6, 4], 0, 'fpv'))],
   'delivery-carry': [then(mode('Delivery rush'), hold([20, 14, -20], 0, 'chase', carry))], 'delivery-phone': [then(mode('Delivery rush'), hold([-9, 9, 14], 5)), small],
   survival: [then(mode('Battery run'), hold([0, 4, -4], 0))], 'survival-star': [then(mode('Battery run'), hold([0, 5, -8], 0, 'chase', "f.tasks = 9; f.task = { kind: 'collect', at: [0, 5, -22], items: [[-4, 4, -22], [3, 6, -24], [1, 5, -18]], got: [false, false, false] }; d.charge = 0.2;"))],
