@@ -1,4 +1,5 @@
 import { cleanNick, inviteLink, NAME, read, replyCode, type Signal } from '../friends/code';
+import { tagPlaces } from '../friends/tag';
 import { finished, GuestRoom, HostRoom, places, type Room, type RoomEvent } from '../friends/room';
 import { STUN, Wire } from '../friends/rtc';
 import { LAPS, MOST, type Person, type Plan } from '../friends/wire';
@@ -28,14 +29,19 @@ export interface FriendsHost {
 
 /** One colour for each place in the room. None of them is the orange or green of a gate. */
 export const COLORS = ['#ffe14a', '#ff5fc4', '#7ce8ff', '#c39bff'];
+/** The colour of whoever is "it". */
+export const IT = '#ff4634';
 /** Minutes an invite or a reply is good for, and seconds to wait once both sides have their codes. */
 const MINUTES = 10, SECONDS = 30, NICK = 'fpv-school-nick';
 const nick = () => { try { return cleanNick(localStorage.getItem(NICK) ?? '', ''); } catch { return ''; } };
 const keepNick = (n: string) => { try { localStorage.setItem(NICK, n); } catch { /* private window */ } };
 const clockText = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 export const raceTime = (ms: number) => `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(2).padStart(5, '0')}`;
+export const tagTime = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 const nth = (n: number) => ['1st', '2nd', '3rd', '4th'][n - 1] ?? `${n}th`;
 const ENDS = { full: 'This room is full. A room has places for four pilots.', version: 'You have different versions of the simulator. Reload the page on both devices, then try again.', end: 'The host closed the room.', noise: 'The connection was closed because too much was sent.', lost: 'The connection to the host is lost.', left: '' };
+
+const RULE = 'One pilot is "it", and must come close to another one to pass it on. The least time as "it" wins. After a change, there are 3 seconds to get away.';
 
 interface Invite { wire: Wire; id: number; state: 'making' | 'waiting' | 'connecting' | 'failed'; link: string; until: number; why: string }
 
@@ -51,7 +57,7 @@ export class FriendsPages {
   /** For the Race page. */
   card() {
     const r = this.room;
-    return h('section', { class: 'module' }, h('h3', {}, 'Fly with friends'), h('p', { class: 'muted' }, r ? `You are in a room with ${r.others.map((p) => p.name).join(', ') || 'nobody else yet'}.` : 'Up to four pilots, each on their own phone or computer. Fly around together or race.'),
+    return h('section', { class: 'module' }, h('h3', {}, 'Fly with friends'), h('p', { class: 'muted' }, r ? `You are in a room with ${r.others.map((p) => p.name).join(', ') || 'nobody else yet'}.` : 'Up to four pilots, each on their own phone or computer. Fly around together, race, or play tag.'),
       h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => this.open() }, r ? 'Back to the room' : 'Fly with friends')));
   }
   open() { if (this.room) this.page(); else this.start(); }
@@ -194,25 +200,27 @@ export class FriendsPages {
       return [h('h3', {}, 'Your drone'), this.host.field('Drone', best ? `The ${DRONES[best].name.toLowerCase()} suits this place best.` : DRONES[this.drone].note, seg(this.drone, Object.values(DRONES).map((d) => [d.id, d.name]), (v) => { this.drone = this.own = v; r.mine({ drone: v }); })),
         this.host.field('Mode', { angle: 'Levels itself.', horizon: 'Levels itself, but full stick flips.', acro: 'No levelling at all.' }[store.free.mode], seg<FlightMode>(store.free.mode, [['angle', 'Self-level'], ['horizon', 'Horizon'], ['acro', 'Acro']], (v) => { store.free.mode = v; save(); }))];
     });
-    const name = plan.mode === 'race' ? `Race: ${plan.course!.name}` : `Fly freely: ${getMap(plan.map).name}`, self = r.self, btn = (t: string, go: () => void, off = false, cls = 'go') => h('button', { class: `btn ${cls}`, disabled: off, onclick: go }, t);
-    this.part('bar', [name, plan.laps, r.phase, r.others.map((p) => p.ready), self?.ready, r.over], () => {
-      const late = busy && plan.mode === 'free', racing = busy && plan.mode === 'race', wait = r.others.filter((p) => !p.ready).map((p) => p.name);
-      const text = racing ? 'A race is on. Wait for the results.' : late ? 'Your friends are flying now.' : r instanceof HostRoom ? (!r.others.length ? 'Invite a friend to start.' : wait.length ? `Waiting for ${wait.join(', ')} to press Ready.` : 'Everybody is ready.') : self?.ready ? 'Waiting for the host to start.' : 'Press Ready when you want to fly.';
+    const name = plan.mode === 'race' ? `Race: ${plan.course!.name}` : plan.mode === 'tag' ? `Tag: ${getMap(plan.map).name}` : `Fly freely: ${getMap(plan.map).name}`, self = r.self, btn = (t: string, go: () => void, off = false, cls = 'go') => h('button', { class: `btn ${cls}`, disabled: off, onclick: go }, t);
+    const old = r instanceof HostRoom ? r.behind : [];
+    this.part('bar', [name, plan.laps, old, r.phase, r.others.map((p) => p.ready), self?.ready, r.over], () => {
+      const late = busy && plan.mode === 'free', racing = busy && plan.mode !== 'free', wait = r.others.filter((p) => !p.ready).map((p) => p.name);
+      const text = racing ? `${plan.mode === 'tag' ? 'A game' : 'A race'} is on. Wait for the results.` : old.length ? `${old.join(' and ')} ${old.length > 1 ? 'have' : 'has'} an older version, without tag. Reload the page there, or choose something else.` : late ? 'Your friends are flying now.' : r instanceof HostRoom ? (!r.others.length ? 'Invite a friend to start.' : wait.length ? `Waiting for ${wait.join(', ')} to press Ready.` : 'Everybody is ready.') : self?.ready ? 'Waiting for the host to start.' : 'Press Ready when you want to fly.';
       return [h('div', {}, h('b', {}, name), h('span', {}, text)), h('div', { class: 'row' },
         r instanceof HostRoom && busy && btn('End', () => r.gather(), false, ''),
         late ? btn('Fly', () => { r.mine({ flying: true }); this.go(); }) : racing ? null : r instanceof HostRoom ? btn('Start', () => r.start(), !r.canStart) : btn(self?.ready ? 'Not ready' : 'Ready', () => r.mine({ ready: !self?.ready }), false, self?.ready ? '' : 'go'))];
     });
   }
   private planPart(r: Room, busy: boolean): Kid[] {
-    const p = r.plan, laps = `${p.laps} ${p.laps === 1 ? 'lap' : 'laps'}`;
-    if (!(r instanceof HostRoom) || busy) return [h('h3', {}, 'What you fly'), h('p', {}, p.mode === 'race' ? `A race: ${p.course!.name}, ${p.course!.gates.length} gates, ${laps}${p.course!.name === getMap(p.map).name ? '' : `, ${getMap(p.map).name}`}.` : `Free flight together at ${getMap(p.map).name}. No tasks.`), p.course && coursePicture(p.course, 560, 260, 'plan big')];
+    const p = r.plan, laps = `${p.laps} ${p.laps === 1 ? 'lap' : 'laps'}`, minutes = `${p.laps} ${p.laps === 1 ? 'minute' : 'minutes'}`;
+    if (!(r instanceof HostRoom) || busy) return [h('h3', {}, 'What you fly'), h('p', {}, p.mode === 'race' ? `A race: ${p.course!.name}, ${p.course!.gates.length} gates, ${laps}${p.course!.name === getMap(p.map).name ? '' : `, ${getMap(p.map).name}`}.` : p.mode === 'tag' ? `Tag at ${getMap(p.map).name}, ${minutes}. ${RULE}` : `Free flight together at ${getMap(p.map).name}. No tasks.`), p.course && coursePicture(p.course, 560, 260, 'plan big')];
     const list: Course[] = [today(), ...builtIns(), ...courses()], same = (c: Course) => p.course !== null && courseText(c) === courseText(p.course);
     // Everybody flies the course as it arrives over the line, the host too, so it is the same for all.
     const race = (c: Course) => { const course = cleanCourse(courseFrom(courseText(c))); if (course) r.setPlan({ mode: 'race', map: course.map, course, laps: p.laps }); }, pick = (label: string, options: [string, string, boolean][], set: (i: number) => void) => h('select', { class: 'name', 'aria-label': label, onchange: (e: Event) => set((e.target as HTMLSelectElement).selectedIndex) }, options.map(([v, t, on]) => h('option', { value: v, selected: on }, t)));
     const seg = (options: [string, boolean, () => void][]) => h('div', { class: 'seg' }, options.map(([t, on, go]) => h('button', { 'aria-pressed': String(on), onclick: go }, t)));
     return [h('h3', {}, 'What you fly'),
-      this.host.field('Together', p.mode === 'race' ? 'First through all the gates wins. After a crash you go on from your last gate.' : 'No tasks. Fly where you like. Drones cannot hit each other.', seg([['Fly freely', p.mode === 'free', () => r.setPlan({ ...p, mode: 'free', course: null })], ['Race', p.mode === 'race', () => { if (p.mode !== 'race') race(list[0]); }]])),
-      p.mode === 'free' ? this.host.field('Place', '', pick('Place', MAP_IDS.map((id) => [id, getMap(id).name, id === p.map]), (i) => r.setPlan({ ...p, map: MAP_IDS[i] as MapId }))) : this.host.field('Course', 'Your own courses are in this list too.', pick('Course', list.map((c, i) => [String(i), `${i ? '' : "Today's course: "}${c.name}${c.name === getMap(c.map).name ? '' : `, ${getMap(c.map).name}`}`, same(c)]), (i) => race(list[i]))),
+      this.host.field('Together', p.mode === 'race' ? 'First through all the gates wins. After a crash you go on from your last gate.' : p.mode === 'tag' ? RULE : 'No tasks. Fly where you like. Drones cannot hit each other.', seg([['Fly freely', p.mode === 'free', () => r.setPlan({ ...p, mode: 'free', course: null })], ['Race', p.mode === 'race', () => { if (p.mode !== 'race') race(list[0]); }], ['Tag', p.mode === 'tag', () => r.setPlan({ ...p, mode: 'tag', course: null, laps: p.mode === 'tag' ? p.laps : 3 })]])),
+      p.mode !== 'race' ? this.host.field('Place', '', pick('Place', MAP_IDS.map((id) => [id, getMap(id).name, id === p.map]), (i) => r.setPlan({ ...p, map: MAP_IDS[i] as MapId }))) : this.host.field('Course', 'Your own courses are in this list too.', pick('Course', list.map((c, i) => [String(i), `${i ? '' : "Today's course: "}${c.name}${c.name === getMap(c.map).name ? '' : `, ${getMap(c.map).name}`}`, same(c)]), (i) => race(list[i]))),
+      p.mode === 'tag' && this.host.field('Minutes', 'In every place you may fly as far as the map goes. A small place makes a fast game.', seg(LAPS.map((n) => [String(n), n === p.laps, () => r.setPlan({ ...p, laps: n })]))),
       p.mode === 'race' && this.host.field('Laps', '', seg(LAPS.map((n) => [String(n), n === p.laps, () => r.setPlan({ ...p, laps: n })]))), p.course && coursePicture(p.course, 560, 260, 'plan big')];
   }
 
@@ -230,6 +238,7 @@ export class FriendsPages {
     if (e.t === 'plan') { this.pickDrone(); this.drone = suits(getMap(r.plan.map)) ?? this.own; this.note = ''; if (r.self && r.self.drone !== this.drone) r.mine({ drone: this.drone }); this.refresh(); }
     if (e.t === 'go') this.go();
     if (e.t === 'note') { const t = { joined: `${e.name} joined.`, left: `${e.name} left.`, lost: `The connection to ${e.name} is lost.` }[e.what]; this.host.beep(e.what === 'joined' ? [660, 990] : [440, 330]); if (flying) this.host.say(t, 4); this.note = e.what === 'joined' ? '' : t; if (!this.invite) this.showInvite(); this.refresh(); }
+    if (e.t === 'tag' && flying) { const me = e.it === r.me, who = r.people.find((p) => p.id === e.it)?.name ?? ''; this.host.beep(me ? [880, 440, 880, 440] : [660, 990]); this.host.say(`${e.from === null ? 'That pilot left. ' : ''}${me ? 'You are "it"! Fly close to somebody.' : e.from === r.me ? `Passed on! ${who} is "it". Get away!` : `${who} is "it" now.`}`, 4); }
     if (e.t === 'results' && flying) this.showResults(true);
     if (e.t === 'back' && flying) { this.host.land(); this.note = r.host ? '' : 'The host brought everybody back to the room.'; this.page(); }
     if (e.t === 'end') {
@@ -238,15 +247,16 @@ export class FriendsPages {
       else { const there = this.parts?.people.isConnected; this.room = null; if (there) this.start(this.note); }
     }
   }
-  private table: Person[] = [];
+  private table: { id: number; name: string; place: number; text: string }[] = [];
   private showResults(first = false) {
     const r = this.room; if (!r) return; const again = r.phase === 'results';
-    if (first) this.table = places(r.people).map((p) => ({ ...p }));
+    if (first) this.table = r.plan.mode === 'tag' && r.tag ? tagPlaces(r.people, r.tag).map((p, i) => { const out = r.tag!.out.includes(p.id); return { id: p.id, name: p.name, place: out ? 0 : i + 1, text: out ? 'Left early' : `"it" for ${tagTime(r.itTime(p.id))}` }; })
+      : places(r.people).map((p, i) => { const done = finished(p, r.plan); return { id: p.id, name: p.name, place: done ? i + 1 : 0, text: done ? raceTime(p.at) : 'Did not finish' }; });
     if (first || !this.results) { this.results = h('div', {}); this.host.modal(h('h2', {}, 'Results'), this.results); }
     if (!again) return; const wait = r.others.filter((p) => !p.ready).map((p) => p.name), self = r.self;
-    this.results.replaceChildren(h('ol', { class: 'places' }, this.table.map((p, i) => h('li', {}, h('b', {}, finished(p, r.plan) ? nth(i + 1) : '–'), h('i', { style: `background:${COLORS[p.id]}` }), h('span', {}, `${p.name}${p.id === r.me ? ' (you)' : r.people.some((x) => x.id === p.id && x.name === p.name) ? '' : ' (left)'}`), h('em', {}, finished(p, r.plan) ? raceTime(p.at) : 'Did not finish')))),
-      h('p', { class: 'small muted' }, r.host ? (!r.others.length ? 'Everybody else has left.' : wait.length ? `Waiting for ${wait.join(', ')} to press Ready.` : 'Everybody is ready.') : self?.ready ? 'Waiting for the host to start the next race.' : 'Press Ready to race again.'),
-      h('div', { class: 'row' }, r instanceof HostRoom ? h('button', { class: 'btn go', disabled: !r.canStart, onclick: () => r.start() }, 'Race again') : h('button', { class: `btn ${self?.ready ? '' : 'go'}`, onclick: () => r.mine({ ready: !self?.ready }) }, self?.ready ? 'Not ready' : 'Ready'),
+    this.results.replaceChildren(h('ol', { class: 'places' }, this.table.map((p) => h('li', {}, h('b', {}, p.place ? nth(p.place) : '–'), h('i', { style: `background:${COLORS[p.id]}` }), h('span', {}, `${p.name}${p.id === r.me ? ' (you)' : r.people.some((x) => x.id === p.id && x.name === p.name) ? '' : ' (left)'}`), h('em', {}, p.text)))),
+      h('p', { class: 'small muted' }, r.host ? (!r.others.length ? 'Everybody else has left.' : wait.length ? `Waiting for ${wait.join(', ')} to press Ready.` : 'Everybody is ready.') : self?.ready ? 'Waiting for the host to start again.' : r.plan.mode === 'tag' ? 'The least time wins. Press Ready to play again.' : 'Press Ready to race again.'),
+      h('div', { class: 'row' }, r instanceof HostRoom ? h('button', { class: 'btn go', disabled: !r.canStart, onclick: () => r.start() }, r.plan.mode === 'tag' ? 'Play again' : 'Race again') : h('button', { class: `btn ${self?.ready ? '' : 'go'}`, onclick: () => r.mine({ ready: !self?.ready }) }, self?.ready ? 'Not ready' : 'Ready'),
         h('button', { class: 'btn', onclick: () => { this.results = null; this.host.land(); this.page(); } }, 'To the room')));
   }
 }
