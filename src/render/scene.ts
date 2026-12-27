@@ -333,7 +333,7 @@ export class View {
     for (const p of props) {
       if (p.t === 'tree') continue;
       if (p.t === 'cyl' || p.face === undefined) deep.add(p.m);
-      const g = p.t === 'box' ? boxGeometry(p) : new CylinderGeometry(p.r, p.r, p.h, city && p.r < 1 ? 12 : sides).translate(p.p[0], p.p[1] + p.h / 2, p.p[2]);
+      const g = p.t === 'box' ? boxGeometry(p) : new CylinderGeometry(p.r, p.r, p.h, city && (p.r < 1 || !this.high) ? (this.high ? 12 : 7) : sides).translate(p.p[0], p.p[1] + p.h / 2, p.p[2]);
       if (p.t === 'cyl' && p.m === 'sandstone') {
         const uv = g.attributes.uv as BufferAttribute;
         for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.round(Math.PI * p.r), uv.getY(i) * p.h / 2);
