@@ -15,6 +15,20 @@ npm run dev        # open the printed http://localhost address
 
 `npm run build` writes a static site to `dist/`. Any static host can serve it, from any folder. It must be served over **https** (or localhost), because browsers only allow controllers there. There is no server, account or tracking. Progress stays in the browser.
 
+## Without internet
+
+After one visit over https the whole game is kept on the device: every map, lesson and mission then works without internet. **Settings** shows when it is ready, and has an **Install** button where the browser offers one. On an iPhone: Share > Add to Home Screen, then open it once from there with internet, because it keeps its own copy (and its own stars). Safari deletes the data of a website nobody used for seven days; a game on the Home Screen keeps it. Flying with friends needs a network.
+
+How it works: `src/offline/worker.js` is a small service worker. The build lists every file of `dist/` with its checksum and writes that list into `dist/sw.js`, so nothing is kept by hand. `npm run dev`, plain http and browsers without service workers play as always, with nothing kept. The only thing asked on the network is this website's own files.
+
+**Updates.** A page always gets all its files from one version. The browser looks for a new version when the game is opened, when somebody comes back to the page, and once an hour, never during a flight. It is loaded beside the old one, and it only counts when every file matches its checksum, so a half published website is never used. It takes over the next time the game is opened, before anything is on the screen, if no other window of the game is open. **Settings > Use it now** does it at once. So after a release a pilot plays the old version at most until the visit after the one that loaded it. GitHub Pages can add ten minutes.
+
+**The way out.** If a published service worker turns out to be bad:
+
+1. In `vite.config.ts` write `plugins: [offline(false)]`, and publish as usual.
+2. `sw.js` is then a worker that takes over at once, deletes the kept files and removes itself. Each browser gets it on its next visit, and the visit after that is a plain website. Stars and times stay.
+3. Do not just delete `sw.js`: browsers would keep the bad one. Leave this version online until everybody has been back, then a repaired one can go out with `offline(true)`.
+
 ## Connect a RadioMaster
 
 1. Turn the radio on and plug in a USB data cable.
@@ -62,7 +76,7 @@ Lesson text uses tokens such as `{y+}` (`src/lessons/words.ts`), which become "p
 - **Coach**: small counts of what goes wrong lead to one suggested lesson at a time, which can be dismissed.
 - **Flight mode**: five games can also be flown in Horizon or Acro, each with its own best time.
 
-There is no server of ours: lap times, ghosts and courses stay on the device. The only thing ever asked on the network is one public STUN server, `stun.cloudflare.com`, and only after somebody presses Host or Join. Friends who connect can see each other's network address, and the page says so.
+There is no server of ours: lap times, ghosts and courses stay on the device. Besides the files of this website, the only thing ever asked on the network is one public STUN server, `stun.cloudflare.com`, and only after somebody presses Host or Join. Friends who connect can see each other's network address, and the page says so.
 
 ## How it is built
 
@@ -82,6 +96,7 @@ There is no server of ours: lap times, ghosts and courses stay on the device. Th
 - `src/lessons/missions/drills.ts` and `src/lessons/trouble.ts`: emergency drills. A step with `trouble` gets a weak motor, a gust or a lost picture.
 - `src/sim/fleet.ts`: the drones and everything that depends on which one it is (weight, look, sound, line, camera). `hold.ts` is the position hold of the camera drone, `gimbal.ts` its camera, and `src/render/drones.ts` draws each shape.
 - `src/modes/films.ts` holds the shots of the Cinematic challenge, and `reel.ts` its scoring.
+- `src/offline`: flying without internet. `worker.js` is the service worker with the rule for updates, `build.ts` writes the file list, `remove.js` is the way out, and `page.ts` and `start.ts` are the side of the page.
 - `src/render/ghost.ts`: a see-through drone with a colour and a name.
 - `src/input`: controller detection, mapping and the setup wizard.
 - `src/render`, `src/ui`: three.js scene, HUD and menus.
@@ -94,6 +109,7 @@ npm run e2e        # the real interface with pretend controllers, in Chromium
 npm run e2e -- Phone   # only the tests with this word in their name
 node e2e/race.mjs      # after a build: pictures of the Race tab, ghost, tricks and builder, in .screenshots/race/
 node e2e/friends.mjs   # after a build: two pages that fly together, in .screenshots/friends/
+node e2e/offline.mjs   # without internet, updates between two builds, broken downloads and the way out (makes its own builds)
 node e2e/missions.mjs  # after a build: pictures of every job, desktop and phone, in .screenshots/missions/
 npm run shots      # screenshots into .screenshots/
 npm run thumbs     # rebuild the map pictures
