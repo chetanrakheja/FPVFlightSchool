@@ -1,6 +1,7 @@
 import { bareMap, courseStart, type Course } from '../race/course';
 import { RIVER_Y, type MapId } from '../sim/maps';
 import { CROWN, headingVec, rad, type Gate, type Prop } from '../sim/world';
+import { modelSolids } from '../sim/models';
 import { h } from './dom';
 
 /** Metres at the middle of the picture, and pixels for one metre. */
@@ -10,6 +11,7 @@ interface Shape { x: number; z: number; r: number; pts?: [number, number][]; y0:
 const shapes = new Map<MapId, Shape[]>(), hills = new Map<MapId, { c: HTMLCanvasElement; from: number; size: number }>();
 function shape(p: Prop): Shape {
   if (p.t === 'arch') return shape({ t: 'box', p: [p.p[0], p.p[1] + p.h / 2, p.p[2]], s: [p.w, p.h, p.d], yaw: p.yaw, m: p.m });
+  if (p.t === 'model') return shape({ t: 'box', p: [p.p[0], p.p[1] + p.h / 2, p.p[2]], s: [modelSolids(p.id)[0][1][0], p.h, modelSolids(p.id)[0][1][2]], yaw: p.yaw, m: 'metal' });
   if (p.t === 'turned') return { x: p.p[0], z: p.p[2], r: Math.max(...p.ring.map(([r]) => r)), y0: p.p[1], y1: p.p[1] + p.h, kind: 'solid' };
   if (p.t === 'tree') return { x: p.p[0], z: p.p[2], r: p.h * CROWN[p.kind], y0: p.p[1], y1: p.p[1] + p.h * 0.92, kind: 'tree' };
   if (p.t === 'cyl') return { x: p.p[0], z: p.p[2], r: p.r, y0: p.p[1], y1: p.p[1] + p.h, kind: 'solid' };

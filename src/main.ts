@@ -38,13 +38,14 @@ import { MissionView } from './render/mission';
 import { View, type ViewMode } from './render/scene';
 import { droneMode } from './sim/fleet';
 import { Drone, DRONES, holdThrottle, liftThrottle, STEP, type FlightMode } from './sim/drone';
+import { MODELS } from './sim/models';
 import { getMap, MAP_IDS, type MapId } from './sim/maps';
 import { DemoPilot } from './sim/pilot';
 import { RATE_PRESETS } from './sim/rates';
 import { FOOT, headingVec, type MapDef, type V3 } from './sim/world';
 import { CROSS, save, store, type Free, type Cross } from './store';
 import { ControllerPage } from './ui/controller';
-import { h, rich, starRow, setText, remade } from './ui/dom';
+import { asIs, h, rich, starRow, setText, remade } from './ui/dom';
 import { langButton, langField, langOffer, startLang } from './ui/language';
 import { FriendsPages } from './ui/friends';
 import { Mates } from './ui/mates';
@@ -550,7 +551,7 @@ function modesPage() {
   shell(statusBar(), h('h2', {}, 'Challenges'), h('p', {}, 'Longer games with their own rules. Your best scores are kept.'),
     h('div', { class: 'maps' }, MODES.map((m) => h('button', { class: 'map', onclick: () => { ui.querySelector('.scroll')?.scrollTo(0, 0); m.page(modeHost); } }, h('img', { src: mapPicture(m.map), alt: '', loading: 'lazy' }), h('div', {}, h('b', {}, m.title), m.about, m.note?.() ? h('span', { class: 'best' }, m.note()) : null)))));
 }
-const mapPicture = (id: string) => `./maps/${id}.jpg?v=2`;
+const mapPicture = (id: string) => `./maps/${id}.jpg?v=3`;
 
 function brief(l: Lesson) {
   tab = tabOf(l); if (session.kind !== 'menu') openMenu(tab);
@@ -626,6 +627,8 @@ function settingsPage() {
     field('Graphics', 'Choose Low on a slow computer.', seg(s.quality, [['high', 'High'], ['low', 'Low']], (v) => { s.quality = v; drawn = ''; })),
     ...offlineFields(field),
     h('h3', {}, 'Progress'), h('p', { class: 'small muted' }, 'Stars, lap times and controller setups are saved in this browser only.'),
+    h('h3', {}, 'Credits'), h('p', { class: 'small muted' }, 'Four models at the railway station are by Polyfork, under the licence CC BY 4.0. We joined their parts and made the files smaller.'),
+    h('ul', { class: 'watch small' }, Object.values(MODELS).map((m) => h('li', {}, h('a', { href: m.page, target: '_blank', rel: 'noopener' }, asIs(m.name)))), h('li', {}, h('a', { href: 'https://creativecommons.org/licenses/by/4.0/', target: '_blank', rel: 'noopener' }, asIs('CC BY 4.0')))),
     h('button', { class: 'btn', onclick: () => { if (confirm(tr('Delete your career, all stars, best times, challenge scores, ghosts, tricks, medals, cup results, pilot log and job days?'))) { store.deliveries = 0; store.scores = {}; store.modes = {}; store.coach = noHabits(); store.medals = {}; store.cup = {}; store.badges = []; store.jobDays = []; store.stars = {}; store.missionBest = {}; store.best = {}; store.laps = {}; store.streak = { last: '', run: 0, best: 0 }; store.tricks = { count: {}, best: 0, of: [] }; dropGhosts(); save(); renderMenu(); } } }, 'Delete my stars and times'));
   ui.querySelector('.scroll')!.scrollTop = top;
 }

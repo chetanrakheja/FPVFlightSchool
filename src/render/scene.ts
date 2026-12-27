@@ -18,6 +18,8 @@ import { Clouds } from './clouds';
 import { effectsFor } from './effects';
 import { AIR, lightDome, put, skyDome, skyUniforms } from './haze';
 import { hollow, mountainMaterial, peaks } from './mountains';
+import { addModels } from './models';
+import { modelSolids } from '../sim/models';
 import { Water } from './water';
 
 export type TimeOfDay = 'day' | 'dusk' | 'night';
@@ -106,7 +108,7 @@ export class View {
   private person: Group | null = null;
   private shown: Step | null = null;
   private readonly v = new Vector3(); private readonly q = new Quaternion(); private readonly chase = new Vector3(); /** Where the camera behind the drone is: its compass direction and distance. */ private swing = 0; private back = 1.5;
-  private tufts: InstancedMesh | null = null; private grade = 0; private outside = true; private dark = false;
+  private tufts: InstancedMesh | null = null; private grade = 0; private outside = true; private lastWorld = {}; private dark = false;
   private well = false;
   /** Charging pads, and the lit windows by night. A lesson may switch some of them off. */
   private pads = new Group(); private panes: MeshStandardMaterial | null = null;
@@ -234,6 +236,7 @@ export class View {
     this.outside = !inside; this.dark = time === 'night'; this.ground(map, high);
     if ((map.id === 'arena' || map.id === 'harbour' || map.steps) && time !== 'day') this.fairLights(map);
     this.solids(map.props, time, map.id === 'house' && !high ? 8 : 20, map.steps);
+    const group = this.lastWorld = {}; addModels(map.props, this.world, (p) => mergeGeometries(modelSolids(p.id).map(([at, size]) => new BoxGeometry(...size).translate(...at)))!, () => this.lastWorld === group);
     this.trees(map.props.filter((p) => p.t === 'tree'), high);
     this.world.add(this.pads = buildPads(map.chargers ?? [], (k) => this.texture(k), this.texture('glow'), time !== 'day'));
     this.person = this.buildPerson(map.pilot, map.heightAt(map.pilot[0], map.pilot[2]));
@@ -371,7 +374,7 @@ export class View {
   private solids(props: Prop[], time: TimeOfDay, sides: number, city = false) {
     const by = new Map<Material, BufferGeometry[]>(), deep = new Set<Material>();
     for (const p of props) {
-      if (p.t === 'tree') continue;
+      if (p.t === 'tree' || p.t === 'model') continue;
       if (p.t !== 'box' || p.face === undefined) deep.add(p.m);
       const g = p.t === 'box' ? boxGeometry(p) : p.t === 'turned' ? turnedGeometry(p, this.high ? (p.ring.some(([r]) => r > 2) ? 40 : 14) : p.ring.some(([r]) => r > 2) ? 20 : 7) : p.t === 'arch' ? archGeometry(p, this.high ? 24 : 12) : new CylinderGeometry(p.r, p.r, p.h, city && (p.r < 1 || !this.high) ? (this.high ? 12 : 7) : sides).translate(p.p[0], p.p[1] + p.h / 2, p.p[2]);
       if (p.t === 'cyl' && p.m === 'sandstone') {

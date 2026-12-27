@@ -129,6 +129,9 @@ export function railway(): MapDef {
   p.push({ t: 'cyl', p: [-24, 11, -25], r: 4, h: 4, m: 'plaster' }, { t: 'cyl', p: [-24, 14, -25], r: 4.1, h: 0.8, m: 'blue' });
   p.push(block(46, -22, 12, 6, 28, 'plaster'), block(46, -22, 14, 0.4, 30, 'roof', 6), block(46, -8, 3, 4, 0.3, 'wood'));
   for (let z = -34; z <= -10; z += 4) p.push(block(40, z, 0.28, 2.5, 2, 'glass', 1.6), block(39.5, z, 1.4, 0.2, 2.5, 'roof', 4.1));
+  // Outside the station: rickshaws and a taxi wait, and somebody sells tea and vada pav on the platforms.
+  for (const [z, yaw] of [[15, 78], [18.4, 84], [21.8, 96]]) p.push({ t: 'model', id: 'rickshaw', p: [-18, 0, z], h: 1.7, yaw });
+  p.push({ t: 'model', id: 'taxi', p: [-18.5, 0, 26], h: 1.75, yaw: 90 }, { t: 'model', id: 'teastall', p: [4.3, 1, -27.4], h: 2.4, yaw: 90 }, { t: 'model', id: 'vadapav', p: [20, 1, -29.5], h: 2.16, yaw: 90 });
   for (let i = 0; i < 96; i++) {
     const a = i % 2 ? -30 - r() * 20 : 52 + r() * 20, b = 46 - r() * 210;
     if (b > -126 && b < -98) continue;

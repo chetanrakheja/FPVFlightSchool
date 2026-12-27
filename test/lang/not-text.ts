@@ -5,6 +5,8 @@ export const NOT_TEXT: (string | RegExp)[] = [
   /^[a-z]=/, /^candidate:/, /^srflx /, /^FPV-/, /^[AT]?AET?R$|^TAER$/,
   // Signs in the world.
   'SKY JUNCTION', /^CRICKET /, /^OVERS /,
+  // Names of models, as their maker wrote them, and the name of a licence.
+  /^Mumbai /, 'CC BY 4.0',
   // The same in every language.
   /^REC /, '{1} a few times',
 ];

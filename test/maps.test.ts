@@ -193,7 +193,7 @@ it('the Taj Mahal: every arch of the gate house and the space behind the towers 
   const w = new World(getMap('taj')), C = TAJ.z;
   fly(w, [[0, 1.5, 6], [0, 6, 28], [0, 6, 52]]); solid(w, 0, 15, TAJ.gate); solid(w, 6, 3, TAJ.gate);
   for (const s of [-1, 1]) fly(w, [[s * 25, 12, C + 40], [s * 25, 12, C - 40]]); fly(w, [[-40, 12, C - 26], [40, 12, C - 26]]);
-  solid(w, 0, 40, C + 8); solid(w, 0, 10, C + 16.2); solid(w, TAJ.towers, 20, C + TAJ.towers + 2);
+  solid(w, 0, 40, C + 8); solid(w, 0, 10, C + 15.9); solid(w, TAJ.towers, 20, C + TAJ.towers + 2);
   fly(w, [[0, 8, C + 24], [0, 8, C + 16.4]]); // The great arch is a deep alcove.
   expect(w.heightAt(0, -30)).toBe(TAJ.pool.y); expect(w.heightAt(0, C)).toBe(TAJ.plinth);
 });

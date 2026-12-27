@@ -4,7 +4,7 @@
 
 **Fly now: https://fpv.chetanrakheja.com/**
 
-A browser simulator that teaches FPV drone flying, from the first take-off to racing. It has 30 lessons, 50 jobs and games on 17 maps, races, and a knock-out cup. The jobs include deliveries on a line, mapping, crop spraying, inspection, search, filming, landing on a moving trolley and drone football. It works with RadioMaster and other EdgeTX/OpenTX radios, other USB joysticks, game controllers, a keyboard, or touch.
+A browser simulator that teaches FPV drone flying, from the first take-off to racing. It has 30 lessons, 51 jobs and games on 18 maps, races, and a knock-out cup. The jobs include deliveries on a line, mapping, crop spraying, inspection, search, filming, landing on a moving trolley and drone football. It works with RadioMaster and other EdgeTX/OpenTX radios, other USB joysticks, game controllers, a keyboard, or touch.
 
 ## Run it
 
@@ -93,7 +93,7 @@ There is no server of ours: lap times, ghosts and courses stay on the device. Be
 - `src/lessons/own`: missions that players make. `mission.ts` checks every value and turns a mission into a `Lesson`, `check.ts` finds tasks that cannot be done, `share.ts` is the link, `edit.ts` the builder without a screen. Links are never trusted: `cleanMission` is the only way in. Both builders share the map in `src/ui/table.ts`.
 - `src/sim/load.ts`: a load on a line. Nothing else in the physics changes when no load is carried.
 - `src/sim/sites.ts`: fixed places on the work maps. Jobs read their positions from it.
-- `src/race`: courses, lap timing, ghosts, tricks, the course of the day, and the rules of the course builder and its links. No drawing here. Everything that flies gates uses the same small `Course` (`course.ts`). A daily course depends on the maps, so changing a map can change the course of a day. New maps join only from a fixed later date (`STRICT` in `daily.ts`).
+- `src/race`: courses, lap timing, ghosts, tricks, the course of the day, and the rules of the course builder and its links. No drawing here. Everything that flies gates uses the same small `Course` (`course.ts`). A daily course depends on the maps, so changing a map can change the course of a day. New maps join only from a fixed later date (`STRICT` and `TAJ_FROM` in `daily.ts`).
 - `src/race/cup.ts` and `medals.ts`: the rules of the cup and the medal times.
 - `src/modes`: the challenges. The rules (`delivery.ts`, `survival.ts`, `explore.ts`, `precision.ts`) hold no drawing. `places.ts` lists the hidden stones by map, and `tight.ts` the precision courses.
 - `src/career`: the Career mode. `contracts.ts` lists every contract as data, and `rules.ts` holds money, repairs, reputation and offers. No browser code. The pages are in `src/modes/career-page.ts`. A mission flown for somebody is an `Order` (`src/modes/types.ts`), and `main.ts` only reports to it.
@@ -107,6 +107,21 @@ There is no server of ours: lap times, ghosts and courses stay on the device. Be
 - `src/render/ghost.ts`: a see-through drone with a colour and a name.
 - `src/input`: controller detection, mapping and the setup wizard.
 - `src/render`, `src/ui`: three.js scene, HUD and menus.
+- `src/sim/taj.ts`: the Taj Mahal, built from two shapes of its own, `turned` (domes, towers) and `arch` (a wall with a pointed arch). Like every `Prop` they make the picture and the walls of the physics from the same numbers.
+- `src/sim/models.ts` and `src/render/models.ts`: a few models made by others, with their credits and collision boxes. `e2e/props.mjs` packs them.
+
+## Graphics
+
+`src/render/effects.ts` lists what High adds. The physics knows nothing of any of it: ground, water and walls stay exactly where they were.
+
+- **Light** (`haze.ts`): the sky lights everything and shows in smooth surfaces. The light is made from the sky shader itself, once for each map or change of weather, and the plain lamp steps back by as much.
+- **Water** (`water.ts`): ripples that only bend the light, never the height, and a true mirror picture for one level of water on each map (`MIRROR` in `scene.ts`). Other water mirrors the sky. Painted strokes stay visible, so that height can be judged.
+- **Haze and grading** (`haze.ts`): far things fade into exactly the colour of the sky behind them, warmer towards a low sun. The grading is a few sums at the end of each material, so it needs no extra pass. Low has both. Rain and fog hide things exactly as before.
+- **Surfaces** (`textures.ts`): the colour pictures also serve as height pictures. Everything is still drawn in code, nothing is downloaded.
+- **Mountains** (`mountains.ts`): rock, loose stones and snow are painted on the same triangles as before. The peaks behind them stand outside the area where anybody can fly.
+- **Clouds** (`clouds.ts`): soft pictures in one draw call, from 84 m up, above every job.
+
+When High is too slow, the mirror picture, the clouds and the sharpness of dense screens go first, then shadows and more sharpness, as before (`easeOff`). Motion blur exists only in `e2e/film.mjs`, for films about the game: in flight it would hide what a learner must see.
 
 ## Checks
 
@@ -120,6 +135,7 @@ node e2e/offline.mjs   # without internet, updates between two builds, broken do
 node e2e/missions.mjs  # after a build: pictures of every job, desktop and phone, in .screenshots/missions/
 npm run shots      # screenshots into .screenshots/
 npm run thumbs     # rebuild the map pictures
+node e2e/film.mjs stills   # after a build: the same views every time, for comparing two versions. Also clips and measure, see the file
 ```
 
 ## Sources for the jobs
@@ -135,7 +151,19 @@ npm run thumbs     # rebuild the map pictures
 - Yearly bridge inspection after the monsoon: [Indian Railways Bridge Manual](https://www.scribd.com/document/892354838/IRS-Bridge-Manual-2024) (a copy; we did not find the official page).
 - Climbing to get the video back, and failsafe: [Betaflight GPS Rescue](https://betaflight.com/docs/wiki/guides/current/GPS-Rescue).
 - Light on a drone at night in the USA: [14 CFR 107.29](https://www.ecfr.gov/current/title-14/chapter-I/subchapter-F/part-107/subpart-B/section-107.29).
+- Drones at the Taj Mahal: [Dos and Don'ts, official website](https://www.tajmahal.gov.in/dos-and-donts.aspx): "Drone camera is strictly prohibited inside and around the Taj Mahal." Read on 28 December 2026.
 - We found no single official distance for turbine or power line inspection. The game uses distances like those inspection companies publish, and says so.
+
+## Models by others
+
+Four models at the railway station are by [Polyfork](https://polyfork.dev), used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ([their licence page](https://polyfork.dev/licensing), read on 28 December 2026). Changed: the parts of each are joined into one mesh and packed into a smaller file. The credits are also in Settings and in each file.
+
+- [Mumbai Auto-Rickshaw](https://polyfork.dev/asset/mumbai-auto-rickshaw-e397c9) by Polyfork, CC BY 4.0
+- [Mumbai Black-and-Yellow Taxi](https://polyfork.dev/asset/mumbai-black-and-yellow-85934e) by Polyfork, CC BY 4.0
+- [Mumbai Vada Pav Cart](https://polyfork.dev/asset/mumbai-vada-pav-cart-df37ef) by Polyfork, CC BY 4.0
+- [Mumbai Paan and Tea Kiosk](https://polyfork.dev/asset/mumbai-paan-and-tea-e5da20) by Polyfork, CC BY 4.0
+
+Only their mesh files may be here. The `.mjs` source modules of Polyfork must not be added to this repository.
 
 ## Limits
 

@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import type { Charger } from './chargers';
+import { modelSolids, type ModelId } from './models';
 
 export type V3 = [number, number, number];
 export type Material =
@@ -16,7 +17,9 @@ export type Prop =
   /** Something turned on a lathe, such as a dome or a round tower: rings of a radius at a height above `p`, from the bottom up. `h` is the height of the last one. */
   | { t: 'turned'; p: V3; ring: [r: number, y: number][]; h: number; m: Material; ghost?: undefined }
   /** A wall with an open pointed arch in it. `p` is the middle of its foot, `open` the half width, the height of the straight sides and the height of the point. */
-  | { t: 'arch'; p: V3; w: number; h: number; d: number; open: [number, number, number]; yaw?: number; m: Material; ghost?: undefined };
+  | { t: 'arch'; p: V3; w: number; h: number; d: number; open: [number, number, number]; yaw?: number; m: Material; ghost?: undefined }
+  /** A model from public/props. `p` is the middle of its foot. */
+  | { t: 'model'; id: ModelId; p: V3; h: number; yaw?: number; ghost?: undefined };
 /** How high the opening of an arch is, `x` metres from its middle. */
 export const archTop = ([half, side, top]: [number, number, number], x: number) => side + (top - side) * Math.max(0, 1 - (Math.abs(x) / half) ** 1.5) ** 0.6;
 /** Width of a tree as a part of its height. */
@@ -133,6 +136,9 @@ export class World {
     } else if (p.t === 'cyl') {
       if (p.ghost) return;
       this.insert({ t: 'cyl', x: p.p[0], z: p.p[2], y0: p.p[1], y1: p.p[1] + p.h, r: p.r }, p.p[0], p.p[2], p.r, p.r);
+    } else if (p.t === 'model') {
+      const c = Math.cos(rad(p.yaw ?? 0)), s = Math.sin(rad(p.yaw ?? 0));
+      for (const [[x, y, z], size] of modelSolids(p.id)) this.add({ t: 'box', p: [p.p[0] + x * c - z * s, p.p[1] + y, p.p[2] + x * s + z * c], s: size, yaw: p.yaw, m: 'metal' });
     } else if (p.t === 'turned') {
       // A stack of short cylinders, each as wide as the middle of its piece.
       for (let i = 1; i < p.ring.length; i++) { const [r0, y0] = p.ring[i - 1], [r1, y1] = p.ring[i]; this.insert({ t: 'cyl', x: p.p[0], z: p.p[2], y0: p.p[1] + y0, y1: p.p[1] + y1, r: (r0 + r1) / 2 }, p.p[0], p.p[2], Math.max(r0, r1), Math.max(r0, r1)); }

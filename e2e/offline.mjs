@@ -73,7 +73,7 @@ const tests = {
     assert.ok(await p.evaluate(async () => { const all = [...document.fonts]; const got = await Promise.all(all.map((f) => f.load().then(() => true, () => false))); return all.length > 5 && got.every(Boolean); }), 'fonts');
     assert.deepEqual(await p.evaluate(async () => { const m = await (await fetch('./manifest.webmanifest')).json(), l = [...document.querySelectorAll('link[rel*=icon]')].map((x) => x.href), bad = []; for (const u of [...m.icons.map((i) => i.src), ...l]) if (!(await fetch(u)).ok) bad.push(u); return bad; }), []);
     await fly(p); await button(p, 'All lessons').catch(() => leave(p));
-    await button(p, 'Free flight'); const maps = await p.locator('.map b').allTextContents(); assert.equal(maps.length, 17);
+    await button(p, 'Free flight'); const maps = await p.locator('.map b').allTextContents(); assert.equal(maps.length, 18);
     assert.deepEqual(await p.evaluate(async () => { const bad = []; for (const i of document.querySelectorAll('.map img')) { i.loading = 'eager'; await i.decode().catch(() => bad.push(i.src)); } return bad; }), []);
     for (const m of maps) { await p.locator('.map').getByText(m, { exact: true }).click(); await button(p, 'Fly'); await leave(p); }
     await p.evaluate(() => window.__fpv.draw()); assert.deepEqual(failed, []); assert.equal(s.asked.length, asked); assert.deepEqual(out, []);

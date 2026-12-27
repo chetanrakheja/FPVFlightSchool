@@ -1,4 +1,4 @@
-/** The Taj Mahal: the map, its flight and its hidden places. */
+/** The Taj Mahal: the map, its flight and its hidden places. And the credits for models made by others. */
 export default {
   'Taj Mahal': 'ताजमहल',
   'White marble, a long pool and four tall towers. You can’t fly a drone here in real life.': 'सफ़ेद संगमरमर, एक लंबा जलकुंड और चार ऊँची मीनारें। असल ज़िंदगी में आप यहाँ ड्रोन नहीं उड़ा सकते।',
@@ -23,5 +23,7 @@ export default {
   'The river side of the terrace, where visitors rarely stop.': 'चबूतरे का नदी वाला किनारा, जहाँ लोग कम ही रुकते हैं।',
   'Low over the water, in the middle of the garden.': 'पानी के ऊपर नीचे, बाग़ के ठीक बीच में।',
   'One place has its own rule. The official website of the Taj Mahal says that drone cameras are strictly prohibited inside and around it. The map in this game is the only way to fly there.': 'एक जगह का अपना नियम है। ताजमहल की सरकारी वेबसाइट कहती है कि उसके अंदर और आसपास ड्रोन कैमरा सख़्त मना है। वहाँ उड़ने का एक ही तरीका है: इस गेम का मैप।',
+  'Credits': 'आभार',
+  'Four models at the railway station are by Polyfork, under the licence CC BY 4.0. We joined their parts and made the files smaller.': 'रेलवे स्टेशन के चार मॉडल Polyfork के बनाए हुए हैं, CC BY 4.0 लाइसेंस के तहत। हमने उनके हिस्से जोड़े और फ़ाइलें छोटी कीं।',
   'Taj Mahal, official website: Dos and Don’ts': 'ताजमहल की सरकारी वेबसाइट: क्या करें और क्या न करें',
 };
