@@ -67,11 +67,11 @@ export abstract class Job {
 class Pickup extends Job {
   private near = 0;
   constructor(run: LessonRunner, private readonly s: Of<'pickup'>) { super(run); this.respawn(); }
-  override respawn() { const l = (this.d.load = this.run.load = new Load(this.s.cargo)); l.place(...this.s.at); this.near = 0; }
+  override respawn() { const l = (this.d.load = this.run.load = new Load(this.s.cargo, this.d.spec)); l.place(...this.s.at); this.near = 0; }
   update(dt: number) {
-    const d = this.d, l = this.run.load!, name = this.s.cargo.name, up = d.pos.y - l.pos.y;
+    const d = this.d, l = this.run.load!, name = this.s.cargo.name, up = d.pos.y - l.pos.y, { low, high, best, tall } = l.hook;
     if (l.held) {
-      this.guide = { at: [l.pos.x, this.s.at[1] + 3, l.pos.z], r: 2, tall: 0.8 };
+      this.guide = { at: [l.pos.x, this.s.at[1] + 3 + (l.line - Load.LINE), l.pos.z], r: 2, tall: 0.8 };
       const lift = l.pos.y - l.r - this.s.at[1];
       this.ok = true; this.progress = clamp(0.5 + lift / 1.2, 0.5, 1);
       this.coach = 'Hooked on. {T+} slowly. It is heavier now.';
@@ -79,10 +79,10 @@ class Pickup extends Job {
       return;
     }
     const off = Math.hypot(d.pos.x - l.pos.x, d.pos.z - l.pos.z);
-    this.guide = { at: [l.pos.x, l.pos.y + 0.8, l.pos.z], r: 1, tall: 0.45, label: off > 3 ? name.toUpperCase() : undefined };
-    this.ok = off < 1 && up > 0.2 && up < 1.35 && d.speed < 1.3 && d.armed;
-    this.coach = this.ground() || (d.pos.y < l.pos.y + 0.5 && off > 1.2 ? 'A little low. {T+} a little.' : '') || this.run.steer(l.pos.x, l.pos.z, 0.85, name, 3)
-      || (up >= 1.35 ? (d.vel.y < -1.2 ? 'Too fast. {T+} a little.' : `You are over the ${name}. {T-} slowly, down to 1 m.`) : 'Good. Stay still. The hook is catching it.');
+    this.guide = { at: [l.pos.x, l.pos.y + best, l.pos.z], r: 1, tall, label: off > 3 ? name.toUpperCase() : undefined };
+    this.ok = off < 1 && up > low && up < high && d.speed < 1.3 && d.armed;
+    this.coach = this.ground() || (d.pos.y < l.pos.y + (low + 0.3) && off > 1.2 ? 'A little low. {T+} a little.' : '') || this.run.steer(l.pos.x, l.pos.z, 0.85, name, 3)
+      || (up >= high ? (d.vel.y < -1.2 ? 'Too fast. {T+} a little.' : `You are over the ${name}. {T-} slowly, down to ${Math.round(best + 0.2)} m.`) : 'Good. Stay still. The hook is catching it.');
     this.near = this.ok ? this.near + dt : Math.max(0, this.near - dt * 2);
     this.progress = Math.min(0.5, this.near / 1.2);
     if (this.near > 0.6) { l.held = true; this.run.note('latch'); }
@@ -100,7 +100,7 @@ class Drop extends Job {
   }
   override respawn() {
     this.steady = this.settled = 0; this.let = false;
-    if (this.run.carrying && !this.d.load?.held) { this.d.load = this.run.load = new Load(this.run.carrying); this.run.load.hang(this.d); }
+    if (this.run.carrying && !this.d.load?.held) { this.d.load = this.run.load = new Load(this.run.carrying, this.d.spec); this.run.load.hang(this.d); }
   }
   release() { const l = this.run.load; if (this.let || !l?.held) return; this.let = true; l.release(); this.run.note('release'); }
   update(dt: number) {
@@ -116,10 +116,10 @@ class Drop extends Job {
       else { this.done = true; this.run.carrying = null; this.run.placed.push(l); if (stack) settle(this.run); }
       return;
     }
-    const wantY = at[1] + Load.LINE + l.r + Math.min(soft * 0.45, 4), dx = d.pos.x - at[0], dz = d.pos.z - at[2], far = Math.hypot(dx, dz);
-    const travel = far > r + 3, cruise = travel ? Math.max(wantY, high ?? at[1] + 3.4) : wantY;
+    const wantY = at[1] + l.line + l.r + Math.min(soft * 0.45, 4), dx = d.pos.x - at[0], dz = d.pos.z - at[2], far = Math.hypot(dx, dz);
+    const travel = far > r + 3, long = l.line - Load.LINE, cruise = travel ? Math.max(wantY, high ?? at[1] + 3.4 + long) : wantY;
     this.guide = { at: [at[0], cruise, at[2]], r: r * 0.7, tall: travel ? 2.5 : Math.max(0.4, soft * 0.4), label: far > 8 ? name.toUpperCase() : undefined };
-    const low = far > r && d.pos.y < at[1] + 2;
+    const low = far > r && d.pos.y < at[1] + 2 + long;
     // Where would it land if it were let go now? It keeps its speed while it falls.
     const fall = Math.sqrt(Math.max(0, above) / 4.9), lands = Math.hypot(l.pos.x + l.vel.x * fall - at[0], l.pos.z + l.vel.z * fall - at[2]);
     this.ok = far < r * 0.8 && off < r * 0.8 && lands < r * 0.75 && above < soft && d.speed < 1.1;

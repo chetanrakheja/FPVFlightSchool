@@ -7,7 +7,7 @@ import { courseFrom, courseText } from '../race/share';
 import { cleanNick } from './code';
 
 /* Everything two computers say to each other. What arrives is checked here, and nowhere trusted before that. */
-export const VERSION = 1, MOST = 4, MAX_TEXT = 6000;
+export const VERSION = 2, MOST = 4, MAX_TEXT = 6000;
 export const LAPS = [1, 2, 3, 5];
 
 /** What to fly together. */

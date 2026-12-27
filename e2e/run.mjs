@@ -222,7 +222,7 @@ const tests = {
     for (const v of [-1, 1]) { await p.evaluate((x) => { for (const a of [0, 2, 3, 5]) window.pad.axes[a] = x; }, v); await p.waitForTimeout(80); }
     await p.evaluate(() => { for (const a of [0, 2, 3]) window.pad.axes[a] = 0; }); await p.getByRole('button', { name: 'Next' }).click();
     await p.locator('.wiz h3', { hasText: 'ARM' }).waitFor(); await p.evaluate(() => { window.pad.axes[7] = 1; });
-    await p.locator('.wiz h3', { hasText: 'flight mode' }).waitFor(); for (let i = 0; i < 3; i++) await p.getByRole('button', { name: 'Skip' }).click();
+    await p.locator('.wiz h3', { hasText: 'flight mode' }).waitFor(); for (let i = 0; i < 4; i++) await p.getByRole('button', { name: 'Skip' }).click();
     await p.locator('.wiz h3', { hasText: 'Ready' }).waitFor();
     await p.evaluate(() => { window.pad.axes[5] = -1; window.pad.axes[3] = -1; }); await p.waitForTimeout(100);
     const s = await p.evaluate(() => ({ ...window.__fpv.input.sticks })); assert.ok(s.throttle > 0.98 && s.pitch > 0.98, JSON.stringify(s));
@@ -516,6 +516,19 @@ const tests = {
   async 'Drill: the picture goes, the height stays, and the ground view still works'() {
     const p = await page(); await openJob(p, 'Lost picture'); await until(p, 's.index === 1 && s.hold > 0'); await p.evaluate(() => { const f = window.__fpv; for (let i = 0; i < 99 && !document.body.dataset.x; i++) { f.skip(0.1); if (f.state().runner.blind) document.body.dataset.x = 1; } });
     await p.waitForFunction(() => document.body.classList.contains('blind')); assert.ok(await p.locator('.osd.bl').isVisible()); await p.keyboard.press('c'); await p.keyboard.press('c'); await p.waitForFunction(() => !document.body.classList.contains('blind'));
+  },
+  async 'Camera tilt: keys, direction pad, screen buttons and an untouched knob'() {
+    const free = async (p) => { await button(p, 'Free flight'); await button(p, 'Camera drone'); await button(p, 'Fly'); }, tilt = (p) => p.evaluate(() => window.__fpv.drone.camera);
+    const k = await page(); await free(k); assert.equal(await tilt(k), 0); await k.keyboard.down('z'); await k.waitForFunction(() => window.__fpv.drone.camera < -15); await k.keyboard.up('z'); await k.keyboard.down('q'); await k.waitForFunction(() => window.__fpv.drone.camera > 5); await k.keyboard.up('q');
+    await k.keyboard.press('m'); await k.getByText('always levels itself').waitFor(); assert.equal(await k.evaluate(() => window.__fpv.drone.mode), 'angle');
+    const x = await page({}, ['Xbox 360 Controller (STANDARD GAMEPAD Vendor: 045e Product: 028e)', [0, 0, 0, 0], 17, 'standard']); await free(x); await x.evaluate(() => { window.pad.buttons[13].value = 1; }); await x.waitForFunction(() => window.__fpv.drone.camera < -15);
+    const t = await page({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true }); await free(t); const down = t.getByRole('button', { name: 'Camera down' }); await down.waitFor(); const b = await down.boundingBox(); await t.mouse.move(b.x + 20, b.y + 20); await t.mouse.down(); await t.waitForFunction(() => window.__fpv.drone.camera < -10); await t.mouse.up(); await t.waitForTimeout(600); const at = await tilt(t); await t.waitForTimeout(300); assert.ok(Math.abs(await tilt(t) - at) < 0.5);
+    const r = await page({}, RADIO); await r.evaluate(() => { const i = window.__fpv.input; i.useMap({ ...i.map, tilt: { kind: 'dial', src: { k: 'a', i: 6 }, down: 1, up: -1 } }); }); await free(r); await r.waitForTimeout(400); assert.equal(await tilt(r), 0); await r.evaluate(() => { window.pad.axes[6] = 1; }); await r.waitForFunction(() => window.__fpv.drone.camera < -80);
+  },
+  async 'Cinematic: opens in FPV, a film ends with reasons in words, and the score is kept'() {
+    const p = await page(); await button(p, 'Challenges'); await p.locator('.map', { hasText: 'Cinematic' }).click(); await p.locator('.map', { hasText: 'Village morning' }).click(); assert.equal((await state(p)).camera, 'fpv');
+    await p.evaluate(() => { const { fly, drone: d, mode, input } = window.__fpv, f = mode(); f.started = true; f.reset(); d.freeze = 0; input.sticks.throttle = 0.5; for (let i = 0; i < 3000 && f.stage !== 'film'; i++) { d.camera = -7; fly(); } const r = f.reel; if (!r) throw new Error(f.text); for (let i = 0; i < 2500; i++) fly(); f.reels.push(r, r, r); f.reel = null; f.finish(); fly(); });
+    await p.getByText('What cost points').waitFor(); await p.getByText('Too slow').waitFor(); await button(p, 'All challenges'); await p.locator('.map', { hasText: 'Cinematic' }).getByText('Finished: 1 of 3 films').waitFor();
   },
   async 'Every map opens in free flight'() {
     const p = await page();

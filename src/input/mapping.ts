@@ -1,4 +1,5 @@
 import type { Sticks } from '../sim/drone';
+import { CROSS_TILT, type Tilt } from './tilt';
 
 /** One physical input: an axis, or a button (some browsers report a radio channel as an analogue button). */
 export interface Src { k: 'a' | 'b'; i: number }
@@ -10,6 +11,8 @@ export interface DeviceMap {
   arm?: Switch; mode?: Src; reset?: Switch;
   /** Lets go of a load. */
   release?: Switch;
+  /** Tilts the camera of a camera drone. */
+  tilt?: Tilt;
   /** Game controllers: the throttle stick springs back to the middle. */
   sprung: boolean;
   deadband: number;
@@ -44,7 +47,7 @@ export const padMap = (mode: 1 | 2): DeviceMap => ({
   throttle: chan(mode === 2 ? 1 : 3, true), pitch: chan(mode === 2 ? 3 : 1, true),
   arm: { src: { k: 'b', i: 0 }, off: -1, on: 1, momentary: true },
   reset: { src: { k: 'b', i: 3 }, off: -1, on: 1, momentary: true },
-  release: { src: { k: 'b', i: 1 }, off: -1, on: 1, momentary: true },
+  release: { src: { k: 'b', i: 1 }, off: -1, on: 1, momentary: true }, tilt: CROSS_TILT,
 });
 
 /** Best first guess for a device, and whether the pilot should confirm it with the setup wizard. */

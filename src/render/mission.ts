@@ -20,6 +20,7 @@ const CARGO: Record<CargoKind, { size: V3; color: string; band: string }> = {
   crate: { size: [0.4, 0.34, 0.4], color: '#a8743c', band: '#6b4520' }, medicine: { size: [0.42, 0.32, 0.34], color: '#fbfaf5', band: '#d8301f' },
   parcel: { size: [0.42, 0.3, 0.34], color: '#c79a63', band: '#2b6fb5' }, relief: { size: [0.46, 0.32, 0.36], color: '#2f79c2', band: '#fffaf0' }, sandbag: { size: [0.4, 0.26, 0.3], color: '#d9b36a', band: '#ff5a1f' },
   jackets: { size: [0.5, 0.26, 0.42], color: '#ff6a1a', band: '#f7e04a' }, block: { size: [2 * HALF, 0.6, 2 * HALF], color: '#e8a13a', band: '#fffaf0' },
+  tank: { size: [1, 0.9, 1], color: '#26333a', band: '#58c4ff' }, part: { size: [0.9, 0.8, 0.9], color: '#8e9aa0', band: '#f5b31b' }, container: { size: [1.05, 0.9, 1.05], color: '#c2502f', band: '#fffaf0' },
 };
 const solid = (color: string, extra: object = {}) => new MeshStandardMaterial({ color, roughness: 0.75, ...extra });
 const flat = (color: string, opacity = 1) => new MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity >= 1, side: DoubleSide });
@@ -106,7 +107,7 @@ export class MissionView {
       const near = (s.near + s.far) / 2, f = headingVec(p.side), o = this.add(new TorusGeometry(near * 0.1, near * 0.008, 8, 40), new MeshBasicMaterial({ color: PAPER, transparent: true, depthTest: false }), p.at[0] + f.x * 0.06, p.at[1], p.at[2] + f.z * 0.06);
       if (s.mark) this.seen(s.mark, p, s.parts.indexOf(p), ground);
       const lean = s.tilt ?? r.lesson.tilt; o.rotation.set(lean < 0 ? rad(lean) : 0, Math.PI - rad(p.side), 0, 'YXZ'); o.renderOrder = 4; this.parts.push(o);
-      if (r.lesson.drone === 'whoop') { const card = this.add(new PlaneGeometry(0.36, 0.24), flat('#ffffff'), p.at[0] + f.x * 0.02, p.at[1], p.at[2] + f.z * 0.02); card.rotation.y = -rad(p.side) + Math.PI; for (let i = 0; i < 9; i++) { const b = this.add(new PlaneGeometry(0.008 + (i % 3) * 0.006, 0.13), flat('#111111')); card.add(b); b.position.set(-0.13 + i * 0.032, 0, 0.004); } }
+      if (r.drone.spec.small) { const card = this.add(new PlaneGeometry(0.36, 0.24), flat('#ffffff'), p.at[0] + f.x * 0.02, p.at[1], p.at[2] + f.z * 0.02); card.rotation.y = -rad(p.side) + Math.PI; for (let i = 0; i < 9; i++) { const b = this.add(new PlaneGeometry(0.008 + (i % 3) * 0.006, 0.13), flat('#111111')); card.add(b); b.position.set(-0.13 + i * 0.032, 0, 0.004); } }
     } else if (s.kind === 'search') s.targets.forEach((t, i) => this.hidden(s.what, t, i, ground(t[0], t[2])));
     else if (s.kind === 'collect') s.items.forEach((p, i) => this.parts.push(s.what === 'balloon' ? this.balloon(p, i) : this.coin(p)));
     else if (s.kind === 'follow') this.parts.push(s.what === 'jeep' ? this.jeep() : this.firefly());

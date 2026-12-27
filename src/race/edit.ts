@@ -1,4 +1,5 @@
 import { getMap, type MapId } from '../sim/maps';
+import { DRONES } from '../sim/fleet';
 import { headingVec, type Gate, type World } from '../sim/world';
 import { bareWorld, LIMITS, problems, reach, stand, suits } from './course';
 
@@ -33,7 +34,7 @@ export class Editor {
   }
   private put(i: number, g: Gate, up: number) { this.gates[i] = this.settle(g, up); this.changed(); }
 
-  private get small() { return suits(getMap(this.draft.map)) === 'whoop' || this.draft.map === 'warehouse'; }
+  private get small() { return !!DRONES[suits(getMap(this.draft.map)) ?? '']?.small; }
   private first() {
     const s = getMap(this.draft.map).start, [w, h] = SIZES[this.small ? 2 : 4]; let g: Gate | null = null;
     // Straight ahead if there is room, or else a little to the side.

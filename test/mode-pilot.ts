@@ -14,7 +14,7 @@ export const hits = (w: World, p: Vector3, r: number) => { let hit = p.y - r < w
 /** Flies a challenge with the sticks of the demo pilot: to a place, or down on to a pad. */
 export class ModePilot {
   private readonly pilot = new DemoPilot(); private readonly run;
-  constructor(readonly f: ModeFlight) { this.run = { drone: f.drone, index: 0, crashes: 0, retries: 0, lesson: {}, step: { kind: 'arm', text: '' } as Step }; }
+  constructor(readonly f: ModeFlight) { this.run = { drone: f.drone, world: f.world, index: 0, crashes: 0, retries: 0, lesson: {}, step: { kind: 'arm', text: '' } as Step }; }
   private tick(step: Step) {
     const d = this.f.drone; if (step.kind !== this.run.step.kind) this.run.index++; this.run.step = step;
     const s = this.pilot.fly(this.run as unknown as LessonRunner, STEP); if (this.pilot.wantArm === false) d.disarm();

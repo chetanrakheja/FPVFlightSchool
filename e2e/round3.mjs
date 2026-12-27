@@ -27,9 +27,27 @@ const fall = (name, play) => async (p) => {
 };
 const drill = (name, seconds) => async (p) => { await mission(name)(p); await tab(p, 'Start'); await p.evaluate((s) => window.__fpv.skip(s), seconds); };
 const chosen = (name, mode) => async (p) => { await mission(name)(p); await tab(p, mode); };
-const film = "const k = f.kites.all[f.target].pos; d.pos.set(k.x + 4.6, k.y + 1, k.z + 2.6); d.spawn({ at: d.pos.toArray(), heading: 300, air: true }, f.world); f.started = true;";
-const string = "const m = f.kites.all[3].line[5]; d.spawn({ at: [m.x + 2.6, m.y + 0.4, m.z + 0.4], heading: 280, air: true }, f.world); f.started = true;";
+const kiteFilm = "const k = f.kites.all[f.target].pos; d.pos.set(k.x + 4.6, k.y + 1, k.z + 2.6); d.spawn({ at: d.pos.toArray(), heading: 300, air: true }, f.world); f.started = true;";
+const kiteString = "const m = f.kites.all[3].line[5]; d.spawn({ at: [m.x + 2.6, m.y + 0.4, m.z + 0.4], heading: 280, air: true }, f.world); f.started = true;";
+/** Start one film, go to the start of a shot, and film for a moment. */
+const film = (name, shot = 0, point = 0, view = 'fpv', extra = '') => then(card('Cinematic', name), (p) => p.evaluate(([shot, point, view, extra]) => {
+  const { drone: d, fly, mode, input } = window.__fpv, f = mode(); while (window.__fpv.state().camera !== view) input.onAction('camera');
+  f.started = true; f.index = shot; f.reset(); const aim = () => { d.camera = Math.max(-90, Math.min(20, Math.atan2(f.shot.subject[1] - d.pos.y, Math.hypot(f.shot.subject[0] - d.pos.x, f.shot.subject[2] - d.pos.z)) * 57.3)); };
+  d.freeze = 0; aim(); input.sticks.throttle = 0.5; for (let i = 0; i < 700; i++) { aim(); fly(); }
+  for (let k = 1; k <= point; k++) { const at = f.shot.path[k], s = f.shot.subject; d.spawn({ at, heading: Math.atan2(s[0] - at[0], at[2] - s[2]) * 57.3, air: true }, f.world); d.freeze = 0; aim(); for (let i = 0; i < 60; i++) { aim(); fly(); } }
+  if (extra) new Function('f', 'd', 'fly', extra)(f, d, fly); d.freeze = 99;
+}, [shot, point, view, extra]));
+/** Free flight with one of the drones. */
+const free = (drone, at, view = 'chase', heading = 0) => async (p) => { await tab(p, 'Free flight'); await p.getByRole('button', { name: drone, exact: true }).click(); await tab(p, 'Fly'); await p.evaluate(([at, view, heading]) => { const { drone: d, input, fly } = window.__fpv; while (window.__fpv.state().camera !== view) input.onAction('camera'); if (at[1]) d.spawn({ at, heading, air: true }, { heightAt: () => 0 }); for (let i = 0; i < 20; i++) { d.freeze = 9; fly(); } d.camera = -25; }, [at, view, heading]); };
 const S = {
+  cinematic: [card('Cinematic')], 'cinematic-small': [card('Cinematic'), small], 'film-start': [film('Village morning', 0, 0, 'chase')], 'film-reveal': [film('Village morning', 0, 20), {}, FPV], 'film-tower': [film('Village morning', 2, 12), {}, FPV],
+  'film-turbine': [film('Power of the wind', 1, 14), {}, FPV], 'film-ship': [film('Ships and light', 1, 18), {}, { ...FPV, quality: 'high' }], 'film-light': [film('Ships and light', 2, 20, 'chase')],
+  'film-lost': [film('Ships and light', 2, 10, 'fpv', "d.spawn({ at: d.pos.toArray(), heading: d.heading + 70, air: true }, f.world); d.freeze = 0; fly();"), {}, FPV],
+  'film-phone': [film('Ships and light', 2, 10), small, FPV], 'film-side': [film('Village morning', 1, 14), { ...phone, viewport: { width: 568, height: 320 } }, FPV],
+  'film-end': [async (p) => { await film('Village morning', 0, 4)(p); await p.evaluate(() => { const f = window.__fpv.mode(), r = f.reel; f.reels.push(r, r, r); f.reel = null; f.finish(); window.__fpv.fly(); }); await p.getByText('What cost points').waitFor(); }],
+  'drone-camera': [free('Camera drone', [0, 2, -4])], 'drone-lifter': [free('Heavy lifter', [0, 3, -4])], 'drone-lifter-ground': [free('Heavy lifter', [0, 0, 0])], 'drone-camera-los': [free('Camera drone', [0, 3, -4], 'los')], 'drone-camera-phone': [free('Camera drone', [0, 3, -4], 'fpv'), small, FPV],
+  'free-drones': [async (p) => { await tab(p, 'Free flight'); await p.getByRole('button', { name: 'Heavy lifter', exact: true }).click(); await p.getByRole('button', { name: 'Heavy lifter', exact: true }).scrollIntoViewIfNeeded(); }, small],
+  watertank: [fly('Water tank to the roof', 7)], 'watertank-roof': [fly('Water tank to the roof', 34), {}, FPV], turbinepart: [fly('Spare part', 40)], 'turbinepart-fpv': [fly('Spare part', 36), {}, FPV], shipcrate: [fly('Last box', 26)], 'shipcrate-phone': [fly('Last box', 22), phone, FPV],
   delivery: [then(mode('Delivery rush'), hold([-9, 9, 14], 5))], 'delivery-page': [card('Delivery rush')], 'delivery-fpv': [then(mode('Delivery rush'), hold([-9, 2.6, 4], 0, 'fpv'))],
   'delivery-carry': [then(mode('Delivery rush'), hold([20, 14, -20], 0, 'chase', carry))], 'delivery-phone': [then(mode('Delivery rush'), hold([-9, 9, 14], 5)), small],
   survival: [then(mode('Battery run'), hold([0, 4, -4], 0))], 'survival-star': [then(mode('Battery run'), hold([0, 5, -8], 0, 'chase', "f.tasks = 9; f.task = { kind: 'collect', at: [0, 5, -22], items: [[-4, 4, -22], [3, 6, -24], [1, 5, -18]], got: [false, false, false] }; d.charge = 0.2;"))],
@@ -47,7 +65,7 @@ const S = {
   'drill-motor': [drill('Weak motor', 15)], 'drill-gust': [drill('Sudden gust', 6)], 'drill-battery': [drill('Low battery', 6)], 'drill-picture': [drill('Lost picture', 11)], 'drill-picture-wide': [drill('Lost picture', 11), wide],
   coach: [async (p) => { await p.evaluate(() => localStorage.setItem('fpv-school-v1', JSON.stringify({ stars: { hover: 2 }, coach: { n: { gates: 5 } } }))); await p.reload(); }, { keep: true }], 'coach-small': [async (p) => { await p.evaluate(() => localStorage.setItem('fpv-school-v1', JSON.stringify({ stars: { hover: 2 }, coach: { n: { gates: 5 } } }))); await p.reload(); }, { ...small, keep: true }],
   'coach-after': [async (p) => { await p.evaluate(() => localStorage.setItem('fpv-school-v1', JSON.stringify({ coach: { n: { gates: 5 } } }))); await p.reload(); await p.locator('.lesson', { hasText: 'Take off and land' }).click(); await tab(p, 'Start'); await p.evaluate(() => window.__fpv.skip(40)); await p.locator('.card').waitFor(); }, { keep: true }],
-  kites: [card('Kite festival')], 'kites-phone': [card('Kite festival'), small], 'kites-fly': [then(mode('Kite festival'), hold([10, 26, -40], 300))], 'kites-film': [then(mode('Kite festival'), hold([0, 25, 0], 0, 'fpv', film))], 'kites-string': [then(mode('Kite festival'), hold([0, 25, 0], 0, 'fpv', string)), small],
+  kites: [card('Kite festival')], 'kites-phone': [card('Kite festival'), small], 'kites-fly': [then(mode('Kite festival'), hold([10, 26, -40], 300))], 'kites-film': [then(mode('Kite festival'), hold([0, 25, 0], 0, 'fpv', kiteFilm))], 'kites-string': [then(mode('Kite festival'), hold([0, 25, 0], 0, 'fpv', kiteString)), small],
   'kites-many': [async (p) => { await card('Kite festival')(p); await tab(p, '26 kites'); await tab(p, 'Start'); await p.waitForTimeout(400); await hold([-70, 34, 20], 60)(p); }],
   'kites-sky': [async (p) => { await card('Kite festival')(p); await tab(p, '26 kites'); await tab(p, 'Start'); await p.waitForTimeout(400); await hold([-30, 15, -30], 80, 'fpv')(p); }],
   sweets: [mission('Sweets over the roofs')], floodrescue: [mission('Flood rescue')], 'floodrescue-phone': [mission('Flood rescue'), small],

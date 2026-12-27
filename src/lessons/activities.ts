@@ -8,6 +8,7 @@ import { FLOOD_RESCUE, ROOF_DELIVERY } from './missions/city';
 import { HARBOUR_GAMES, HARBOUR_INSPECTIONS } from './missions/harbour';
 import { BRIDGE_CHECK, LOST_SIGNAL, PATROL } from './missions/checks';
 import { LONG_HAUL, POWER_CUT } from './missions/deliveries';
+import { HEAVY } from './missions/heavy';
 import { FIRE_WATCH, WILDLIFE } from './missions/lookout';
 import { DRILLS } from './missions/drills';
 import type { Lesson, Module, Part, Step } from './types';
@@ -110,7 +111,7 @@ export const ACTIVITY_MODULES: Module[] = [
         steps: [1.4, 1.8].map((speed, i): Step => ({ kind: 'trolley', speed, start: air(RAILWAY.trolley, 3.5, 10), pace: 3,
           text: i ? 'A little faster now. Match its speed and land.' : 'Match the trolley. Sink onto the ring.' })),
       }),
-      LONG_HAUL, POWER_CUT,
+      LONG_HAUL, POWER_CUT, ...HEAVY,
     ],
   },
   {

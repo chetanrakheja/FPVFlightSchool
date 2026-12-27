@@ -349,3 +349,9 @@ details summary { cursor: pointer; font-weight: 600; padding: 8px 0; } .launch .
 @media (orientation: portrait) { .touch .offer { bottom: calc(352px + env(safe-area-inset-bottom)); width: calc(100% - 24px); max-width: 380px; gap: 5px; padding: 8px 10px; } }
 @media (max-width: 480px) { .replay { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 10px 12px; } .replay .step, .replay .progress { width: 100%; } .replay .row { justify-content: center; } }
 @media (max-height: 380px) { .touch .offer { gap: 4px; padding: 6px 10px; bottom: 62px; } .touch .offer .btn { min-height: 34px; padding: 3px 12px; } .replay { padding: 8px 14px; } .replay .say b { font-size: 15px; margin-bottom: 5px; } }
+
+/* ---- camera tilt on a touch screen ---- */
+.tilt-pad { display: none; } .touch.flying.tilts .tilt-pad { display: grid; }
+.tilt-pad { position: fixed; z-index: 1; right: calc(50% - 126px); bottom: calc(72px + env(safe-area-inset-bottom)); justify-items: center; gap: 1px; color: #fffaf0; font: 600 11.5px var(--body); text-shadow: 0 0 4px #0c1411, 0 1px 2px #0c1411; }
+.tilt-pad button { width: 48px; height: 44px; border: 2px solid rgba(255, 250, 240, .5); border-radius: 8px; background: rgba(12, 20, 17, .55); color: #fffaf0; font-size: 17px; touch-action: none; } .tilt-pad .held { background: var(--orange); border-color: #fffaf0; }
+@media (orientation: portrait) { .tilt-pad { right: auto; left: calc(18px + env(safe-area-inset-left)); bottom: calc(346px + env(safe-area-inset-bottom)); } }

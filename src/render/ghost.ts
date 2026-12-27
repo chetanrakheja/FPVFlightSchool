@@ -1,15 +1,6 @@
-import { BoxGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, Quaternion, Sprite, SpriteMaterial, Vector3, type BufferGeometry, type Camera } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-
-let shape: BufferGeometry | null = null;
-/** One light mesh, shared by every ghost: a frame and four rings, with the front marked by its shape. */
-function ghostShape() {
-  if (shape) return shape;
-  const parts: BufferGeometry[] = [new BoxGeometry(0.06, 0.045, 0.17), new BoxGeometry(0.03, 0.03, 0.06).translate(0, 0.03, -0.09)];
-  for (const s of [-1, 1]) parts.push(new BoxGeometry(0.024, 0.012, 0.32).rotateY((s * Math.PI) / 4));
-  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) parts.push(new CylinderGeometry(0.066, 0.066, 0.014, 18).translate(x * 0.112, 0.026, z * 0.112));
-  return (shape = mergeGeometries(parts)!);
-}
+import { CanvasTexture, Color, DoubleSide, Group, Mesh, MeshBasicMaterial, Quaternion, Sprite, SpriteMaterial, Vector3, type BufferGeometry, type Camera } from 'three';
+import { DRONES } from '../sim/fleet';
+import { ghostShape } from './drones';
 
 /** A see-through drone that is only a picture: nothing can hit it. For a recorded lap now, and for other people later. */
 export class GhostDrone {
@@ -17,9 +8,11 @@ export class GhostDrone {
   private readonly body: Mesh<BufferGeometry, MeshBasicMaterial>;
   private label: Sprite | null = null;
   private readonly size: number;
-  constructor(o: { color?: string; name?: string; small?: boolean } = {}) {
-    this.size = o.small ? 0.45 : 1;
-    this.body = new Mesh(ghostShape(), new MeshBasicMaterial({ transparent: true, depthWrite: false, side: DoubleSide, fog: false, toneMapped: false }));
+  /** A large drone needs less help to be seen far away. */
+  private readonly wide: number;
+  constructor(o: { color?: string; name?: string; drone?: string } = {}) {
+    const look = (DRONES[o.drone ?? ''] ?? DRONES.trainer).look; this.size = look.scale; this.wide = Math.max(1, look.ring);
+    this.body = new Mesh(ghostShape(look.shape), new MeshBasicMaterial({ transparent: true, depthWrite: false, side: DoubleSide, fog: false, toneMapped: false }));
     this.root.add(this.body); this.root.visible = false; this.style(o.color ?? '#ff2fa8', o.name ?? '');
   }
   style(color: string, name: string) {
@@ -34,7 +27,7 @@ export class GhostDrone {
     const far = pos.distanceTo(camera.position);
     // Close up it fades, so that it never blocks the view. Far away it is drawn larger, or nobody would see it.
     const solid = Math.min(1, Math.max(0, (far - 0.5) / 2)); this.root.visible = solid > 0.02; if (!this.root.visible) return;
-    this.root.position.copy(pos); this.body.quaternion.copy(q); this.body.scale.setScalar(this.size * Math.min(7, Math.max(1.15, far * 0.2))); this.body.material.opacity = 0.75 * solid;
+    this.root.position.copy(pos); this.body.quaternion.copy(q); this.body.scale.setScalar(this.size * Math.min(7, Math.max(1.15, (far * 0.2) / this.wide))); this.body.material.opacity = 0.75 * solid;
     if (this.label) { const h = Math.max(0.12, far * 0.06 * Math.max(1, 640 / innerHeight)); this.label.scale.set(h * this.label.userData.wide, h, 1); this.label.position.y = this.body.scale.x * 0.12 + h; this.label.material.opacity = solid; }
   }
   private dropLabel() { if (!this.label) return; this.root.remove(this.label); this.label.material.map?.dispose(); this.label.material.dispose(); this.label = null; }

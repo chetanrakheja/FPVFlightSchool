@@ -1,5 +1,6 @@
 import type { Input } from '../input/manager';
 import { padMap, radioMap, read, sources, srcName, type Src } from '../input/mapping';
+import type { Tilt } from '../input/tilt';
 import { Wizard } from '../input/wizard';
 import { store } from '../store';
 import { h } from './dom';
@@ -44,7 +45,7 @@ export class ControllerPage {
       h('ul', { class: 'watch' },
         h('li', {}, 'Any other RC radio with a USB joystick mode, or a USB simulator dongle.'),
         h('li', {}, 'Xbox, PlayStation and similar game controllers, by cable or Bluetooth.'),
-        h('li', {}, 'Keyboard: ', ...['W S', 'A D', 'Arrow keys', 'Space'].flatMap((k, i) => [h('span', { class: 'key' }, k), [' throttle, ', ' yaw, ', ' pitch and roll, ', ' arm. Hold Shift for full stick.'][i]])),
+        h('li', {}, 'Keyboard: ', ...['W S', 'A D', 'Arrow keys', 'Space'].flatMap((k, i) => [h('span', { class: 'key' }, k), [' throttle, ', ' yaw, ', ' pitch and roll, ', ' arm. Hold Shift for full stick. '][i]]), h('span', { class: 'key' }, 'Q Z'), ' camera tilt.'),
         h('li', {}, 'On a phone or tablet, two sticks appear on the screen.')),
       h('h3', {}, 'Still nothing?'),
       h('p', {}, 'Try Chrome or Edge, another cable (many only charge), and make sure no other program, such as a simulator, is using the radio. The page must be opened from https or localhost.'),
@@ -59,14 +60,15 @@ export class ControllerPage {
   private padView() {
     const { input } = this, m = input.map!, sticks = this.canvas(190);
     const bars = sources(input.pad!).slice(0, 24).map((s) => ({ s, el: h('i') }));
-    const armText = h('strong'), modeText = h('span');
+    const armText = h('strong'), modeText = h('span'), tiltText = h('span');
     // On a radio, axis 5 is what its own screen calls CH5.
     const label = (s: Src) => (input.radio && input.pad!.mapping !== 'standard' ? `CH${s.k === 'a' ? s.i + 1 : s.i + 9}` : srcName(s));
+    const tilt = (t?: Tilt) => (!t ? 'not set' : t.kind === 'pair' ? `${label(t.up)} and ${label(t.down)}` : label(t.kind === 'dial' ? t.src : t.button.src));
     this.live = () => {
       sticks.draw();
       for (const b of bars) b.el.style.setProperty('--v', `${(read(input.pad!, b.s) + 1) * 50}%`);
       armText.textContent = m.arm ? label(m.arm.src) : 'not set';
-      modeText.textContent = m.mode ? label(m.mode) : 'not set';
+      modeText.textContent = m.mode ? label(m.mode) : 'not set'; tiltText.textContent = tilt(m.tilt);
     };
     return [
       h('h2', {}, input.name),
@@ -74,7 +76,7 @@ export class ControllerPage {
         ? h('p', {}, input.radio ? 'Radio found, using the standard channel order: aileron, elevator, throttle, rudder.' : 'Connected. Check that the picture follows your hands.')
         : h('p', {}, h('strong', {}, 'We are guessing the layout of this controller. '), 'Run the setup once. It takes about a minute and is remembered.'),
       sticks.el,
-      h('p', { class: 'small muted' }, `Shown as Mode ${store.settings.stickMode}. Arm: `, armText, '. Flight mode: ', modeText, '. Arming also works with throttle down and yaw right, held for a second.'),
+      h('p', { class: 'small muted' }, `Shown as Mode ${store.settings.stickMode}. Arm: `, armText, '. Flight mode: ', modeText, '. Camera tilt: ', tiltText, '. Arming also works with throttle down and yaw right, held for a second.'),
       h('div', { class: 'row' },
         h('button', { class: `btn ${input.sure ? '' : 'go'}`, onclick: () => { this.wizard = new Wizard(); this.render(); } }, 'Set up my controller'),
         input.radio && h('button', { class: 'btn', onclick: () => { input.useMap(radioMap('AETR')); this.render(); } }, 'Channels are AETR'),

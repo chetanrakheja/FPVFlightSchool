@@ -92,7 +92,7 @@ export interface Lesson {
   /** Motors off: the drone is held on a stand and only shows what each stick does. */
   bench?: boolean;
   /** Which drone, when it is not the trainer. */
-  drone?: 'trainer' | 'whoop';
+  drone?: string;
   /** Lesson to do first, as a suggestion only. */
   after?: string;
   /** Camera uptilt in degrees. Negative looks down, as on a camera drone. */

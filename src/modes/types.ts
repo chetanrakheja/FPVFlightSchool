@@ -5,7 +5,9 @@ import type { MapDef, V3 } from '../sim/world';
 
 /** Where to go now. Drawn as a marker on the screen and on the small round map. */
 export interface Goal { at: V3; r: number; tall: number; label?: string; color?: string }
-export interface ModeResult { title: string; /** Name and value, one row each. */ rows: [string, string][]; /** A new best score. */ best?: boolean }
+export interface ModeResult { title: string; /** Name and value, one row each. */ rows: [string, string][]; /** A new best score. */ best?: boolean; /** What to do better, one line each. */ notes?: string[] }
+/** The lines in the picture of a film camera, in the FPV view. Places are -1..1 of the film picture, y up. */
+export interface Finder { /** Seconds filmed, or null before the start. */ rec: number | null; place: [number, number]; box: number; at: { x: number; y: number; front: boolean; side: number; up: number }; ok: boolean; name: string }
 /** A small label under the task text, such as an open order. `on` marks the one that is chosen now. */
 export interface Chip { mark: string; color: string; text: string; on?: boolean }
 export type ModeEvent = 'good' | 'great' | 'bad' | 'tick';
@@ -26,6 +28,8 @@ export abstract class ModeFlight extends FreeFlight {
   chips: Chip[] = [];
   /** Show the second picture that looks straight down (FPV view only), as in the delivery missions. */
   lookDown = false;
+  /** Set by a mode that films. */
+  finder: Finder | null = null;
   result: ModeResult | null = null;
   /** Seconds since the first take-off. The clock waits on the ground until then. */
   clock = 0; started = false; crashes = 0;
@@ -57,6 +61,8 @@ export interface Play {
   title: string; map: MapDef; drone: string; mode: FlightMode; time: 'day' | 'dusk' | 'night'; wind: number;
   /** True makes the battery run down, whatever the settings say. */
   battery?: boolean;
+  /** The view to begin with, when the game needs a certain one. */
+  camera?: 'fpv' | 'chase' | 'los';
   flight(drone: Drone, emit: (e: FreeEvent) => void): ModeFlight;
   view(f: ModeFlight): ModeView;
   /** Called once when `result` is set: save the best score here. */

@@ -23,7 +23,7 @@ export class Mates {
     for (const p of r.others) {
       const look = `${p.name}|${p.drone}`; let d = this.drones.get(p.id);
       if (d && d.look !== look) { d.ghost.dispose(); d = undefined; }
-      if (!d) { d = { look, ghost: new GhostDrone({ color: COLORS[p.id], name: p.name, small: p.drone === 'whoop' }) }; this.drones.set(p.id, d); this.scene.add(d.ghost.root); }
+      if (!d) { d = { look, ghost: new GhostDrone({ color: COLORS[p.id], name: p.name, drone: p.drone }) }; this.drones.set(p.id, d); this.scene.add(d.ghost.root); }
       const s = r.seen.get(p.id); if (p.flying && s?.path.at(now, this.p, this.q)) d.ghost.show(this.p, this.q, camera); else d.ghost.hide();
     }
   }
