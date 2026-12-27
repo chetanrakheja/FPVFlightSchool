@@ -10,8 +10,8 @@ import { cleanNick } from './code';
 export const VERSION = 2, MOST = 4, MAX_TEXT = 6000;
 export const LAPS = [1, 2, 3, 5];
 
-/** What to fly together. */
-export interface Plan { mode: 'free' | 'race'; map: MapId; course: Course | null; laps: number }
+/** What to fly together. In tag, `laps` is the number of minutes. */
+export interface Plan { mode: 'free' | 'race' | 'tag'; map: MapId; course: Course | null; laps: number }
 export type Phase = 'room' | 'fly' | 'results';
 export interface Person {
   id: number; name: string; drone: string;
@@ -21,9 +21,11 @@ export interface Person {
   /** Gates passed in this race, and the milliseconds since the start at the last one. */
   passes: number; at: number;
 }
-export interface State { phase: Phase; round: number; /** Milliseconds until the race is closed, once somebody has finished. */ closes: number | null; people: Person[] }
+/** The game of tag as the host sees it: who is it, milliseconds until that pilot can tag, how long each pilot was it, and who left the game early. */
+export interface Tag { it: number; safe: number; times: [number, number][]; out: number[] }
+export interface State { /** Only in a game of tag. Older versions do not know it and skip it. */ tag?: Tag; phase: Phase; round: number; /** Milliseconds until the race is closed, once somebody has finished. */ closes: number | null; people: Person[] }
 
-export type Up = { t: 'hi'; v: number; name: string; drone: string } | { t: 'me'; round: number; ready: boolean; flying: boolean; drone: string } | { t: 'pass'; round: number; n: number; at: number } | { t: 'pong'; k: number } | { t: 'bye' };
+export type Up = { t: 'hi'; v: number; name: string; drone: string; /** This version can play tag. Older ones do not say so. */ tag?: true } | { t: 'me'; round: number; ready: boolean; flying: boolean; drone: string } | { t: 'pass'; round: number; n: number; at: number } | { t: 'pong'; k: number } | { t: 'bye' };
 export type Down = { t: 'welcome'; v: number; id: number } | { t: 'plan'; plan: Plan } | { t: 'state'; state: State } | { t: 'go'; round: number; wait: number } | { t: 'note'; what: 'joined' | 'left' | 'lost'; name: string } | { t: 'ping'; k: number } | { t: 'bye'; why: 'full' | 'version' | 'end' | 'noise' };
 
 const int = (v: unknown, a: number, b: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= a && v <= b;
@@ -37,7 +39,7 @@ function open(text: unknown): Raw | null { if (typeof text !== 'string' || text.
 export function readUp(text: unknown): Up | null {
   const m = open(text); if (!m) return null;
   switch (m.t) {
-    case 'hi': return int(m.v, 0, 999) && drone(m.drone) ? { t: 'hi', v: m.v, name: cleanNick(m.name), drone: m.drone } : null;
+    case 'hi': return int(m.v, 0, 999) && drone(m.drone) ? { t: 'hi', v: m.v, name: cleanNick(m.name), drone: m.drone, ...(m.tag === 1 ? { tag: true as const } : {}) } : null;
     case 'me': return int(m.round, 0, 1e6) && bool(m.ready) && bool(m.flying) && drone(m.drone) ? { t: 'me', round: m.round, ready: m.ready, flying: m.flying, drone: m.drone } : null;
     case 'pass': return int(m.round, 1, 1e6) && int(m.n, 1, 1000) && int(m.at, 0, HOUR) ? { t: 'pass', round: m.round, n: m.n, at: m.at } : null;
     case 'pong': return int(m.k, 0, 1e9) ? { t: 'pong', k: m.k } : null;
@@ -60,7 +62,8 @@ export function readDown(text: unknown): Down | null {
         if (!int(id, 0, MOST - 1) || people.some((q) => q.id === id) || !drone(d) || !int(bits, 0, 7) || !int(passes, 0, 1000) || !int(at, 0, HOUR)) return null;
         people.push({ id, name: cleanNick(name), drone: d, ready: !!(bits & 1), flying: !!(bits & 2), weak: !!(bits & 4), passes, at });
       }
-      return { t: 'state', state: { phase, round: m.round, closes: m.closes as number | null, people } };
+      const tag = m.tag === undefined ? undefined : readTag(m.tag); if (tag === null) return null;
+      return { t: 'state', state: { phase, round: m.round, closes: m.closes as number | null, people, ...(tag ? { tag } : {}) } };
     }
     case 'go': return int(m.round, 1, 1e6) && int(m.wait, 0, 10000) ? { t: 'go', round: m.round, wait: m.wait } : null;
     case 'note': { const what = WHAT.find((w) => w === m.what); return what ? { t: 'note', what, name: cleanNick(m.name) } : null; }
@@ -69,13 +72,19 @@ export function readDown(text: unknown): Down | null {
     default: return null;
   }
 }
+function readTag(v: unknown): Tag | null {
+  if (!Array.isArray(v) || v.length !== 4) return null; const [it, safe, times, out] = v as unknown[], id = (x: unknown): x is number => int(x, 0, MOST - 1);
+  if (!id(it) || !int(safe, 0, 60000) || !Array.isArray(times) || times.length > MOST || !Array.isArray(out) || out.length > MOST || !(out as unknown[]).every(id)) return null;
+  const list: [number, number][] = []; for (const t of times as unknown[]) { if (!Array.isArray(t) || t.length !== 2 || !id(t[0]) || !int(t[1], 0, HOUR) || list.some(([i]) => i === t[0])) return null; list.push([t[0], t[1]]); }
+  return list.some(([i]) => i === it) ? { it, safe, times: list, out: [...out] as number[] } : null;
+}
 export const planText = (p: Plan) => JSON.stringify({ t: 'plan', mode: p.mode, map: p.map, laps: p.laps, course: p.course ? courseText(p.course) : '' });
 function readPlan(m: Raw): Plan | null {
-  if (!(m.mode === 'free' || m.mode === 'race') || typeof m.map !== 'string' || !(MAP_IDS as string[]).includes(m.map) || !LAPS.includes(m.laps as number) || typeof m.course !== 'string') return null;
-  if (m.mode === 'free') return { mode: 'free', map: m.map as MapId, course: null, laps: m.laps as number };
+  if (!(m.mode === 'free' || m.mode === 'race' || m.mode === 'tag') || typeof m.map !== 'string' || !(MAP_IDS as string[]).includes(m.map) || !LAPS.includes(m.laps as number) || typeof m.course !== 'string') return null;
+  if (m.mode !== 'race') return { mode: m.mode, map: m.map as MapId, course: null, laps: m.laps as number };
   const course = courseFrom(m.course); return course && course.map === m.map ? { mode: 'race', map: course.map, course, laps: m.laps as number } : null;
 }
-export const stateText = (s: State) => JSON.stringify({ t: 'state', phase: s.phase, round: s.round, closes: s.closes, people: s.people.map((p) => [p.id, p.name, p.drone, (p.ready ? 1 : 0) + (p.flying ? 2 : 0) + (p.weak ? 4 : 0), p.passes, p.at]) });
+export const stateText = (s: State) => JSON.stringify({ t: 'state', phase: s.phase, round: s.round, closes: s.closes, ...(s.tag ? { tag: [s.tag.it, s.tag.safe, s.tag.times, s.tag.out] } : {}), people: s.people.map((p) => [p.id, p.name, p.drone, (p.ready ? 1 : 0) + (p.flying ? 2 : 0) + (p.weak ? 4 : 0), p.passes, p.at]) });
 
 /* Where a drone is, about 20 times a second: 18 bytes. A lost one does not matter, the next is already on its way. */
 export const BYTES = 18;

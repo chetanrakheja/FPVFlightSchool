@@ -1,4 +1,4 @@
-// Pictures of flying with friends on three screens, in .screenshots/friends: two pages in one browser, really connected.
+// Pictures of flying with friends on three screens, in .screenshots/friends: two pages in one browser, really connected. Names pick a screen, or `tag` for the game of tag.
 import { mkdirSync } from 'node:fs';
 import { connect, open } from './lib.mjs';
 const only = process.argv.slice(2), dir = new URL('../.screenshots/friends/', import.meta.url).pathname; mkdirSync(dir, { recursive: true });
@@ -26,4 +26,15 @@ for (const [size, opts] of Object.entries(SCREENS)) {
   } catch (e) { console.log('FAILED', size, e.message.split('\n').slice(0, 3).join(' ')); }
   await a.context().close(); await b.context().close();
 }
+if (!only.length || only.includes('tag')) await Promise.all(['desktop', 'port'].map(async (size) => {
+  const page = async () => { const p = await (await browser.newContext(SCREENS[size])).newPage(); p.setDefaultTimeout(15000); await p.goto(url); return p; }, a = await page(), b = await page();
+  const shot = async (p, name) => { await p.evaluate(() => window.__fpv.draw()); await p.screenshot({ path: `${dir}${name}-${size}.jpg`, type: 'jpeg', quality: 80 }); };
+  const hover = (p, x, y, z) => p.evaluate(([x, y, z]) => { const d = window.__fpv.drone; d.armed = true; d.onGround = false; d.mode = 'angle'; setInterval(() => { d.pos.set(x, y, z); d.vel.set(0, 0, 0); }, 5); }, [x, y, z]);
+  try {
+    await connect(a, b, url); await tab(a, 'Tag'); await b.getByText('Tag at School ground').waitFor(); await a.getByRole('heading', { name: 'What you fly' }).scrollIntoViewIfNeeded(); await shot(a, 'tag-1-room'); await tab(b, 'Ready'); await tab(a, 'Start'); await b.locator('.count span', { hasText: 'first' }).waitFor(); await shot(b, 'tag-2-count');
+    await b.waitForFunction(() => window.__fpv.friends.room.goAt < performance.now() - 1300); await hover(a, 2.6, 4, -14); await hover(b, 0, 2.6, -5); await b.waitForTimeout(1200); await shot(a, 'tag-3-host'); await shot(b, 'tag-3-friend');
+    await a.evaluate(() => { window.__fpv.friends.room.closesAt = performance.now(); }); await b.getByRole('heading', { name: 'Results' }).waitFor(); await shot(b, 'tag-4-results'); console.log('saved tag', size);
+  } catch (e) { console.log('FAILED tag', size, e.message.split('\n').slice(0, 3).join(' ')); process.exitCode = 1; }
+  await a.context().close(); await b.context().close();
+}));
 await close();

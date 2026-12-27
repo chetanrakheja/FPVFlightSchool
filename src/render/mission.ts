@@ -109,7 +109,7 @@ export class MissionView {
       const lean = s.tilt ?? r.lesson.tilt; o.rotation.set(lean < 0 ? rad(lean) : 0, Math.PI - rad(p.side), 0, 'YXZ'); o.renderOrder = 4; this.parts.push(o);
       if (r.drone.spec.small) { const card = this.add(new PlaneGeometry(0.36, 0.24), flat('#ffffff'), p.at[0] + f.x * 0.02, p.at[1], p.at[2] + f.z * 0.02); card.rotation.y = -rad(p.side) + Math.PI; for (let i = 0; i < 9; i++) { const b = this.add(new PlaneGeometry(0.008 + (i % 3) * 0.006, 0.13), flat('#111111')); card.add(b); b.position.set(-0.13 + i * 0.032, 0, 0.004); } }
     } else if (s.kind === 'search') s.targets.forEach((t, i) => this.hidden(s.what, t, i, ground(t[0], t[2])));
-    else if (s.kind === 'collect') s.items.forEach((p, i) => this.parts.push(s.what === 'balloon' ? this.balloon(p, i) : this.coin(p)));
+    else if (s.kind === 'collect') s.items.forEach((p, i) => this.parts.push(s.what === 'balloon' ? this.balloon(p, i) : this.coin(p, Math.min(1, s.r / 1.4))));
     else if (s.kind === 'follow') this.parts.push(s.what === 'jeep' ? this.jeep() : this.firefly());
     else if (s.kind === 'orbit') {
       this.add(new SphereGeometry(1.1, 24, 16), solid('#f2c01d', { emissive: '#f2c01d', emissiveIntensity: 0.25 }), ...s.at); this.add(new CylinderGeometry(0.08, 0.08, s.at[1], 8), solid('#f4f1e8'), s.at[0], s.at[1] / 2, s.at[2]);
@@ -293,9 +293,9 @@ export class MissionView {
     this.add(new ConeGeometry(0.12, 0.18, 10), solid(color), 0, -1.08, 0, g); this.add(new CylinderGeometry(0.012, 0.012, 2.2, 5), solid('#f4f1e8'), 0, -2.2, 0, g);
     g.position.set(...p); this.scene.add(g); return g;
   }
-  private coin(p: V3) {
+  private coin(p: V3, size = 1) {
     const g = new Group(), gold = solid('#ffc52e', { metalness: 0.35, roughness: 0.3, emissive: '#c98a00', emissiveIntensity: 0.55 });
-    this.add(new CylinderGeometry(0.75, 0.75, 0.14, 28).rotateX(Math.PI / 2), gold, 0, 0, 0, g); this.add(new TorusGeometry(0.75, 0.08, 8, 28), gold, 0, 0, 0, g);
+    this.add(new CylinderGeometry(0.75 * size, 0.75 * size, 0.14 * size, 28).rotateX(Math.PI / 2), gold, 0, 0, 0, g); this.add(new TorusGeometry(0.75 * size, 0.08 * size, 8, 28), gold, 0, 0, 0, g);
     g.position.set(...p); this.scene.add(g); return g;
   }
   private collect(j: Collect, what: string, dt: number) {

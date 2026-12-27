@@ -60,15 +60,16 @@ Lesson text uses tokens such as `{y+}` (`src/lessons/words.ts`), which become "p
 - **Medals**: every course has bronze, silver and gold lap times, worked out from its gates.
 - **Race > Knock-out cup**: three rounds against computer pilots. The last one in each round is out. They are real flights by the demo pilot, recorded before the round starts, so they obey the same physics.
 - **Race > Build a course**: put gates on any map from above, by mouse, touch or keyboard (arrows move a gate, `[` and `]` turn it, Delete removes it, Ctrl+Z undoes). A course can be saved, flown at once, and shared as a link that holds the whole course.
+- **Jobs and games > Build a mission**: put tasks on any map (fly to a point, land, bring a parcel, collect coins, take a photo, charge), in any order, with a time for the third star. It warns about tasks that stand inside something or that no way leads to. The mission is flown with the ordinary engine and shared as a link that holds all of it. Results are kept apart: they never count as stars, badges or deliveries.
 - **Free flight** names tricks and joins them into a score. The trick list there shows how to do each one and what to try next.
 
-- **Race > Fly with friends**: up to four pilots fly around together or race, each on their own device. The host sends an invite link, the friend sends a reply code back, and the browsers connect directly (WebRTC). It nearly always works on the same Wi-Fi. Between other networks it depends on the network, because there is no relay (TURN) server.
+- **Race > Fly with friends**: up to four pilots fly around together, race, or play tag, each on their own device. The host sends an invite link, the friend sends a reply code back, and the browsers connect directly (WebRTC). It nearly always works on the same Wi-Fi. Between other networks it depends on the network, because there is no relay (TURN) server.
 
 - **Free flight** can also have rain or fog. A train, cars, a tractor, a boat and birds move about there. The vehicles are solid; the birds keep away. They stay out of races, challenges, flights with friends, and every mission that does not ask for them.
 
 - **Drones**: besides the FPV drones there is a camera drone (keeps its place, camera tilts with Q and Z, the direction pad, two screen buttons, or a knob from the setup wizard) and a heavy lifter for the large loads in Deliveries.
 
-- **Challenges**: longer games with their own rules. Landing roulette, Delivery rush (choose orders, carry parcels, plan the charging), Battery run (small tasks in growing wind), Explore (five hidden stones on every map), Precision (pipes, windows, train carriages, the house), Cinematic (film three shots smoothly with the camera drone) and Kite festival (film marked kites without touching a string).
+- **Challenges**: longer games with their own rules. Landing roulette, Delivery rush (choose orders, carry parcels, plan the charging), Battery run (small tasks in growing wind), Explore (five hidden stones on every map), Precision (pipes, windows, train carriages, the house), Cinematic (film three shots smoothly with the camera drone), Kite festival (film marked kites without touching a string) and Copy the pilot (watch a short flight, then repeat it at the same places and times).
 
 - **Pilot log** (on the Lessons page): a rank and 16 badges for lessons, jobs, races, tricks and the cup. **Jobs and games** also has a job of the day.
 
@@ -85,13 +86,14 @@ There is no server of ours: lap times, ghosts and courses stay on the device. Be
 - `src/lessons/activities.ts`: the jobs and games, also as data. `jobs.ts` holds the rules of each kind of job: what counts, what to say, and where to fly next. The demo pilot, the small map and the coaching all use the same `guide`.
 - `src/lessons/missions`: newer jobs. `signal.ts` works out the video signal from what stands between pilot and drone, and `wildlife.ts` holds the animals that can be scared.
 - `src/sim/traffic.ts` and `birds.ts`: what moves on the maps. A position depends only on the clock. `weather.ts` holds the numbers for rain and fog. A lesson can ask for both with `traffic` and `weather`.
+- `src/lessons/own`: missions that players make. `mission.ts` checks every value and turns a mission into a `Lesson`, `check.ts` finds tasks that cannot be done, `share.ts` is the link, `edit.ts` the builder without a screen. Links are never trusted: `cleanMission` is the only way in. Both builders share the map in `src/ui/table.ts`.
 - `src/sim/load.ts`: a load on a line. Nothing else in the physics changes when no load is carried.
 - `src/sim/sites.ts`: fixed places on the work maps. Jobs read their positions from it.
 - `src/race`: courses, lap timing, ghosts, tricks, the course of the day, and the rules of the course builder and its links. No drawing here. Everything that flies gates uses the same small `Course` (`course.ts`). A daily course depends on the maps, so changing a map can change the course of a day. New maps join only from a fixed later date (`STRICT` in `daily.ts`).
 - `src/race/cup.ts` and `medals.ts`: the rules of the cup and the medal times.
 - `src/modes`: the challenges. The rules (`delivery.ts`, `survival.ts`, `explore.ts`, `precision.ts`) hold no drawing. `places.ts` lists the hidden stones by map, and `tight.ts` the precision courses.
 - `src/progress`: the pilot log and the job of the day, worked out from the saved progress.
-- `src/friends`: flying together. `code.ts` squeezes a WebRTC description into a short code, `wire.ts` holds every message and checks what arrives, `room.ts` is the room and the race (no browser code), `smooth.ts` draws steady movement from 20 places a second, `rtc.ts` is the connection.
+- `src/friends`: flying together. `code.ts` squeezes a WebRTC description into a short code, `wire.ts` holds every message and checks what arrives, `room.ts` is the room and the race (no browser code), `tag.ts` holds the rules of tag, which only the host runs (new fields in messages are optional, so older versions stay in the room), `smooth.ts` draws steady movement from 20 places a second, `rtc.ts` is the connection.
 - `src/race/replay.ts`: the last ten seconds of flight and the reason for a crash. `src/progress/coach.ts`: the counts and the suggestion.
 - `src/lessons/missions/drills.ts` and `src/lessons/trouble.ts`: emergency drills. A step with `trouble` gets a weak motor, a gust or a lost picture.
 - `src/sim/fleet.ts`: the drones and everything that depends on which one it is (weight, look, sound, line, camera). `hold.ts` is the position hold of the camera drone, `gimbal.ts` its camera, and `src/render/drones.ts` draws each shape.

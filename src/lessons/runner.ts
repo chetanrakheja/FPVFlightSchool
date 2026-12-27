@@ -287,7 +287,7 @@ export class LessonRunner {
     if (this.rough) trouble(this, dt);
 
     // In the air, unarmed, with nowhere to go: treat it as a restart, not a puzzle.
-    if (!d.armed && d.onGround && this.stepTime > 4 && this.lastStart.air && s.kind !== 'land' && s.kind !== 'charge' && s.kind !== 'disarm') return this.retry('You landed. Starting again from the last point.');
+    if (!d.armed && d.onGround && this.stepTime > 4 && this.lastStart.air && s.kind !== 'land' && s.kind !== 'charge' && s.kind !== 'arm' && s.kind !== 'disarm') return this.retry('You landed. Starting again from the last point.');
 
     switch (s.kind) {
       case 'stick': {

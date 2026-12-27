@@ -22,14 +22,14 @@ export function builtIn(id: MapId): Course | null {
 }
 export const builtIns = () => MAP_IDS.map(builtIn).filter((c): c is Course => !!c);
 
-/** Courses with the same gates in the same place get the same id, on every computer. Moving a gate makes a new course with new lap times. */
-export function courseId(map: string, gates: Gate[]): string {
+/** A short name for a text, the same on every computer. */
+export function hashText(text: string): string {
   let a = 0x811c9dc5, b = 0x1b873593;
-  for (const ch of map + JSON.stringify(gates.map((g) => [...g.at, g.heading, g.w, g.h, g.ghost ? 1 : 0].map((v) => Math.round(v * 10))))) {
-    a = Math.imul(a ^ ch.charCodeAt(0), 0x01000193) >>> 0; b = Math.imul(b ^ ch.charCodeAt(0), 0x85ebca6b) >>> 0; b ^= b >>> 13;
-  }
-  return `c-${a.toString(36)}${(b >>> 0).toString(36)}`;
+  for (const ch of text) { a = Math.imul(a ^ ch.charCodeAt(0), 0x01000193) >>> 0; b = Math.imul(b ^ ch.charCodeAt(0), 0x85ebca6b) >>> 0; b ^= b >>> 13; }
+  return `${a.toString(36)}${(b >>> 0).toString(36)}`;
 }
+/** Courses with the same gates in the same place get the same id, on every computer. Moving a gate makes a new course with new lap times. */
+export const courseId = (map: string, gates: Gate[]) => `c-${hashText(map + JSON.stringify(gates.map((g) => [...g.at, g.heading, g.w, g.h, g.ghost ? 1 : 0].map((v) => Math.round(v * 10)))))}`;
 
 /** A map without its own gates, and without the marks on the ground that show the way round them. */
 export function bareMap(id: MapId): MapDef {
@@ -110,8 +110,8 @@ export function problems(w: World, gates: Gate[]): Problem[] {
 
 /** Hidden characters go, except the two joiners that Indian scripts need. */
 export const plainText = (v: unknown) => (typeof v === 'string' ? v.normalize('NFC').replace(/(?![\u200c\u200d])[\p{C}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim() : '');
-/** A course name from anywhere, made safe to show and to store. */
-export const cleanName = (v: unknown) => [...plainText(v)].slice(0, LIMITS.name).join('').trim() || 'My course';
+/** A name of a course or a mission from anywhere, made safe to show and to store. */
+export const cleanName = (v: unknown, or = 'My course') => [...plainText(v)].slice(0, LIMITS.name).join('').trim() || or;
 
 /** Check and round gates that came from outside. Null if any part of any gate is not right. */
 export function cleanGates(map: MapId, list: unknown): Gate[] | null {
