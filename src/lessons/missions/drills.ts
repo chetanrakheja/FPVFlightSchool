@@ -39,11 +39,11 @@ export const DRILLS: Module = {
     }),
     L({
       id: 'nopicture', title: 'Lost picture', goal: 'Stay calm when the video goes black.', map: 'arena', tilt: 5, par: 70, after: 'nosein',
-      brief: ['Walls, trees and distance can cut the video. It often comes back after a few seconds. What you do in those seconds decides the flight.', '**Let go of the right stick.** In self-level the drone levels itself. Then hold your height: the height reading still works.', 'You can also look at the drone itself: change the view to **Ground**. On a real flight, a second person watches the drone for this reason.'],
+      brief: ['Walls, trees and distance can cut the video. It often comes back after a few seconds. What you do in those seconds decides the flight.', '**Stop steering and let go.** In self-level the drone levels itself. Then hold your height: the height reading still works.', 'You can also look at the drone itself: change the view to **Ground**. On a real flight, a second person watches the drone for this reason.'],
       watch: ['Pulling the throttle down in a panic. The drone falls.', 'Turning or flying on. You cannot see what is in front of you.'],
       steps: [
         { kind: 'gates', start: air(0, 5, 0), gates: [ring(0, 5, -9)], pace: 3, text: '{P+} gently and fly through the ring.' },
-        { kind: 'hover', at: [0, 5, -18], r: 5, tall: 2.5, hold: 9, trouble: { after: 4, blind: 5, say: 'No picture! Let go of the right stick and hold your height.' }, text: 'Stop inside the box and stay there for 9 seconds.', tip: 'No picture? Do less, not more.', hint: { throttle: 0.42 } },
+        { kind: 'hover', at: [0, 5, -18], r: 5, tall: 2.5, hold: 9, trouble: { after: 4, blind: 5, say: 'No picture! Let go, and hold your height.' }, text: 'Stop inside the box and stay there for 9 seconds.', tip: 'No picture? Do less, not more.', hint: { throttle: 0.42 } },
         { kind: 'gates', gates: [ring(0, 5, -28), ring(0, 5, -40)], pace: 3, trouble: { after: 1.5, blind: 4, say: 'No picture again. Stop first: {p-} for a moment, then let go.' }, text: 'Go on through the two rings. If the picture goes, stop and wait.', tip: 'Wait for the picture. Then go on.' },
         { kind: 'land', at: [0, -46], r: 3, text: 'Land on the pad and {disarm}.' }],
     }),

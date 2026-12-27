@@ -330,6 +330,7 @@ details summary { cursor: pointer; font-weight: 600; padding: 8px 0; } .launch .
 .osd.tr { top: 16px; } .touch .osd .mode { font-size: 13px; padding: 3px 7px; margin-bottom: 2px; }
 .blind :is(#hud, #osd) { z-index: 1; } .blind #osd { position: fixed; }
 .blind .static { opacity: 1; background: repeating-linear-gradient(0deg, #161a19 0 2px, #0c0f0e 2px 5px); } .blind .static::after { content: 'NO PICTURE'; position: absolute; left: 0; right: 0; top: 48%; text-align: center; font: 700 22px var(--mono); color: #fffaf0; }
+.task.alarm .coach.good { color: #fff; } .touch:has(.offer) .task .tip { display: none; }
 .advice { border: 1.5px solid var(--ink); border-radius: 8px; padding: 12px 16px; margin: 16px 0; } .advice p { margin-bottom: 8px; } .advice .btn { min-height: 40px; padding: 6px 16px; }
 
 /* ---- crash replay ---- */
@@ -340,6 +341,6 @@ details summary { cursor: pointer; font-weight: 600; padding: 8px 0; } .launch .
 .replay { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(640px, calc(100% - 24px)); display: grid; grid-template-columns: 176px 1fr; gap: 6px 18px; align-items: center; padding: 12px 18px 14px; background: var(--paper); border-radius: 8px; box-shadow: 0 6px 24px rgba(12, 20, 17, .35); z-index: 3; }
 .replay .step { grid-column: 1 / -1; display: flex; justify-content: space-between; font: 400 13px var(--mono); color: var(--muted); } .replay .step b { color: var(--orange); }
 .replay canvas { position: static; width: 176px; height: 80px; } .replay .say b { display: block; font-weight: 600; font-size: 17px; line-height: 1.3; margin-bottom: 8px; } .replay .btn { padding: 6px 14px; min-height: 42px; } .replay .progress { grid-column: 1 / -1; margin: 4px 0 0; height: 5px; }
-@media (orientation: portrait) { .touch .offer { bottom: auto; top: 40%; max-width: calc(100% - 40px); } }
+@media (orientation: portrait) { .touch .offer { bottom: calc(352px + env(safe-area-inset-bottom)); width: calc(100% - 24px); max-width: 380px; gap: 5px; padding: 8px 10px; } }
 @media (max-width: 480px) { .replay { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 10px 12px; } .replay .step, .replay .progress { width: 100%; } .replay .row { justify-content: center; } }
 @media (max-height: 380px) { .touch .offer { gap: 4px; padding: 6px 10px; bottom: 62px; } .touch .offer .btn { min-height: 34px; padding: 3px 12px; } .replay { padding: 8px 14px; } .replay .say b { font-size: 15px; margin-bottom: 5px; } }
