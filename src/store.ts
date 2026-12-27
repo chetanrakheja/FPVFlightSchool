@@ -1,6 +1,8 @@
 import type { DeviceMap } from './input/mapping';
 import type { Course } from './race/course';
 import type { Draft } from './race/edit';
+import type { MissionDraft } from './lessons/own/edit';
+import type { Mission } from './lessons/own/mission';
 import type { Streak } from './race/daily';
 import { noHabits, type Habits } from './progress/coach';
 import { dropGhosts } from './race/ghost';
@@ -38,6 +40,8 @@ interface Saved {
   tricks: Tricks; streak: Streak;
   /** Courses people built or were sent, and the one being built now. */
   courses: Course[]; draft?: Draft | null;
+  /** The same for missions. Their results are kept apart from the stars. */
+  missions: Mission[]; missionDraft: MissionDraft | null; missionBest: Record<string, { stars: number; time: number }>;
   settings: Settings; free: Free;
   stars: Record<string, number>; best: Record<string, number>; laps: Record<string, number>;
   devices: Record<string, DeviceMap>;
@@ -47,7 +51,7 @@ const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)'
 const defaults: Saved = {
   settings: { rates: 'gentle', tilt: 20, fov: 95, volume: 0.5, stickMode: 2, ghost: true, hints: true, guides: true, cross: 'white', rules: true, battery: true, quality: phone ? 'low' : 'high', view: 'fpv' },
   free: { map: 'field', drone: 'trainer', mode: 'angle', time: 'day', wind: 0 },
-  scores: {}, modes: {}, coach: noHabits(), gameMode: {}, deliveries: 0, medals: {}, cup: {}, badges: [], jobDays: [], stars: {}, best: {}, laps: {}, devices: {}, tricks: { count: {}, best: 0, of: [] }, streak: { last: '', run: 0, best: 0 }, courses: [], draft: null,
+  scores: {}, modes: {}, coach: noHabits(), gameMode: {}, deliveries: 0, medals: {}, cup: {}, badges: [], jobDays: [], stars: {}, best: {}, laps: {}, devices: {}, tricks: { count: {}, best: 0, of: [] }, streak: { last: '', run: 0, best: 0 }, courses: [], draft: null, missions: [], missionDraft: null, missionBest: {},
 };
 function load(): Saved {
   try {

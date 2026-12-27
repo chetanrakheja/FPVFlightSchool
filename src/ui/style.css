@@ -349,3 +349,10 @@ details summary { cursor: pointer; font-weight: 600; padding: 8px 0; } .launch .
 @media (orientation: portrait) { .touch .offer { bottom: calc(352px + env(safe-area-inset-bottom)); width: calc(100% - 24px); max-width: 380px; gap: 5px; padding: 8px 10px; } }
 @media (max-width: 480px) { .replay { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 10px 12px; } .replay .step, .replay .progress { width: 100%; } .replay .row { justify-content: center; } }
 @media (max-height: 380px) { .touch .offer { gap: 4px; padding: 6px 10px; bottom: 62px; } .touch .offer .btn { min-height: 34px; padding: 3px 12px; } .replay { padding: 8px 14px; } .replay .say b { font-size: 15px; margin-bottom: 5px; } }
+
+/* ---- missions people make ---- */
+.kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; grid-column: 1 / -1; } .kinds .btn { padding: 8px 6px; font-size: 15px; min-height: 46px; }
+.own details { margin-top: 12px; } .own .goal { margin: 0; } .tasks { padding-left: 24px; margin: 0 0 14px; } .tasks li { padding: 2px 0; }
+.missions .tool.pick b { font-size: 19px; line-height: 1.1; }
+.missions .tools > .row { position: sticky; bottom: -14px; padding: 6px 0 8px; margin: 0; background: var(--paper); } @media (max-width: 720px), (max-height: 480px) { .missions .tools > .row { bottom: -8px; } }
+.mates .it { box-shadow: inset 0 0 0 2px #ff4634; } .mates .it span { color: #ff8d80; }

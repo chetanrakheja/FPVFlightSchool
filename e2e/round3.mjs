@@ -29,6 +29,9 @@ const drill = (name, seconds) => async (p) => { await mission(name)(p); await ta
 const chosen = (name, mode) => async (p) => { await mission(name)(p); await tab(p, mode); };
 const film = "const k = f.kites.all[f.target].pos; d.pos.set(k.x + 4.6, k.y + 1, k.z + 2.6); d.spawn({ at: d.pos.toArray(), heading: 300, air: true }, f.world); f.started = true;";
 const string = "const m = f.kites.all[3].line[5]; d.spawn({ at: [m.x + 2.6, m.y + 0.4, m.z + 0.4], heading: 280, air: true }, f.world); f.started = true;";
+/** Build a mission on a map from these kinds of task. */
+const own2 = (map, ...kinds) => async (p) => { await tab(p, 'Jobs and games'); await tab(p, 'Build a mission'); await p.locator('.map', { hasText: map }).click(); await p.waitForTimeout(150); for (const [i, k] of kinds.entries()) { if (i) await tab(p, 'Add a task'); await tab(p, k); } await tab(p, 'All'); await p.waitForTimeout(400); };
+const own = (...kinds) => own2('School ground', ...kinds);
 const S = {
   delivery: [then(mode('Delivery rush'), hold([-9, 9, 14], 5))], 'delivery-page': [card('Delivery rush')], 'delivery-fpv': [then(mode('Delivery rush'), hold([-9, 2.6, 4], 0, 'fpv'))],
   'delivery-carry': [then(mode('Delivery rush'), hold([20, 14, -20], 0, 'chase', carry))], 'delivery-phone': [then(mode('Delivery rush'), hold([-9, 9, 14], 5)), small],
@@ -51,6 +54,11 @@ const S = {
   'kites-many': [async (p) => { await card('Kite festival')(p); await tab(p, '26 kites'); await tab(p, 'Start'); await p.waitForTimeout(400); await hold([-70, 34, 20], 60)(p); }],
   'kites-sky': [async (p) => { await card('Kite festival')(p); await tab(p, '26 kites'); await tab(p, 'Start'); await p.waitForTimeout(400); await hold([-30, 15, -30], 80, 'fpv')(p); }],
   sweets: [mission('Sweets over the roofs')], floodrescue: [mission('Flood rescue')], 'floodrescue-phone': [mission('Flood rescue'), small],
+  'own-empty': [own()], 'own-build': [own('Fly to a point', 'Bring a parcel', 'Take a photo', 'Collect coins', 'Charge', 'Land on a pad')], 'own-build-small': [own('Fly to a point', 'Bring a parcel', 'Take a photo'), small], 'own-coins-small': [own('Fly to a point', 'Collect coins'), small], 'own-kinds-small': [own(), small], 'own-wide': [own('Fly to a point', 'Take a photo'), { ...small, viewport: { width: 568, height: 320 } }],
+  'own-bad': [then(own('Fly to a point', 'Land on a pad'), (p) => p.evaluate(() => { const b = window.__fpv.missions.builder; b.edit.mark(); b.edit.move(0, 62); }))], 'own-valley': [then(own2('Mountain valley', 'Fly to a point', 'Collect coins', 'Land on a pad'))], 'own-house': [own2('House and garden', 'Fly to a point', 'Collect coins', 'Take a photo'), small],
+  'own-page': [then(own('Fly to a point', 'Bring a parcel', 'Land on a pad'), (p) => tab(p, 'Save'), (p) => tab(p, 'Back'), async (p) => { await p.locator('.course', { hasText: 'My mission' }).click(); })], 'own-page-small': [then(own('Fly to a point', 'Bring a parcel', 'Land on a pad'), (p) => tab(p, 'Save'), (p) => tab(p, 'Back'), async (p) => { await p.locator('.course', { hasText: 'My mission' }).click(); }), small],
+  'own-list': [then(own('Fly to a point', 'Bring a parcel', 'Land on a pad'), (p) => tab(p, 'Save'), (p) => tab(p, 'Back'), async (p) => p.locator('.own').scrollIntoViewIfNeeded())], 'own-share-small': [then(own('Collect coins'), (p) => tab(p, 'Share')), small],
+  'own-fly': [then(own('Collect coins', 'Land on a pad'), (p) => tab(p, 'Fly'), (p) => p.evaluate(() => window.__fpv.skip(9)))], 'own-photo': [then(own('Take a photo'), (p) => tab(p, 'Fly'), (p) => p.evaluate(() => window.__fpv.skip(10))), small, FPV], 'own-done-small': [then(own('Fly to a point', 'Land on a pad'), (p) => tab(p, 'Fly'), (p) => p.evaluate(() => window.__fpv.skip(90))), small],
   home: [async () => {}], search: [mission('Search the earthquake')], coins: [mission('Coin rush')], stock: [mission('Stock check')], phone: [mission('Coin rush'), phone],
   valley: [async (p) => { await tab(p, 'Free flight'); await p.locator('.map', { hasText: 'Mountain valley' }).click(); }],
   night: [async (p) => { await tab(p, 'Free flight'); await tab(p, 'Night'); }],
