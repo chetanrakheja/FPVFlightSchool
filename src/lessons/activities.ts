@@ -4,6 +4,7 @@ import { riverX } from '../sim/maps';
 import type { Cargo } from '../sim/load';
 import type { V3 } from '../sim/world';
 import { arm, takeoff } from './curriculum';
+import { FLOOD_RESCUE, ROOF_DELIVERY } from './missions/city';
 import { HARBOUR_GAMES, HARBOUR_INSPECTIONS } from './missions/harbour';
 import type { Lesson, Module, Part, Step } from './types';
 
@@ -97,6 +98,7 @@ export const ACTIVITY_MODULES: Module[] = [
           ];
         }),
       }),
+      ROOF_DELIVERY,
       L({
         id: 'trolley', title: 'Land on a moving trolley', goal: 'Match the speed of the trolley and land twice.', map: 'railway', tilt: -32, par: 28, after: 'jeep',
         eye: [4, 3, 4],
@@ -219,6 +221,7 @@ export const ACTIVITY_MODULES: Module[] = [
           { kind: 'drop', at: [dx, 0, dz], r: 3, soft: 1, high: 15, name: 'drop zone', pace: 7, text: 'Take it to the drop zone. Lower it gently, then {release}.', tip: 'Stay above the broken buildings on the way.' },
           { kind: 'drop', start: air(0, 15, -20, 330), cargo: cargo('relief', 'food bag', 240), at: [dx, 0, dz], r: 2.6, soft: 5, high: 15, name: 'drop zone', pace: 7, text: 'This bag is padded. Let go from 5 m or lower: {release}.' }],
       }),
+      FLOOD_RESCUE,
       L({
         id: 'jeep', title: 'Follow the jeep', goal: 'Film a moving jeep for 35 seconds.', map: 'village', eye: [-45, 8.7, -62], tilt: -20, par: 100, after: 'turns',
         brief: ['A smooth moving shot is mostly about **matching speed**. Look at the jeep, but think about the road ahead of it.', 'Stay 7 to 17 m away, at about 6 m high. Turn the nose with the jeep, and add roll in the corners.', 'The jeep waits for you. It starts when you have it in the picture.'],

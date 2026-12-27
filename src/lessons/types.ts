@@ -57,6 +57,8 @@ export type Step = StepBase & (
   /** Stay with something that moves round a loop. With `film` it must also be in the picture. */
   | { kind: 'follow'; what: 'jeep' | 'firefly'; path: V3[]; speed: number; near: number; far: number; hold: number; film: boolean; y: number }
   | { kind: 'trolley'; speed: number }
+  /** Lead the rescue boat through the flooded streets to everybody who waits, and back. It goes where it sees the light of the drone. */
+  | { kind: 'lead'; people: V3[]; speed: number }
   | { kind: 'football'; goals: number }
   /** Touch every one, in any order. */
   | { kind: 'collect'; what: 'balloon' | 'coin'; items: V3[]; r: number }
@@ -95,6 +97,8 @@ export interface Lesson {
   wind?: { x: number; z: number; gust: number };
   /** Battery at the start, 0..1. With this the battery runs down, and empty means starting again. */
   battery?: number;
+  /** People who wait on their roofs while loads are dropped to them. */
+  people?: V3[];
   zones?: Zone[];
   ceiling?: number;
   /** One flight from start to end: after a crash it begins again, with a new clock. Other lessons go on from the last safe place. */

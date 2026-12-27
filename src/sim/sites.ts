@@ -109,16 +109,16 @@ export const ROOFTOPS = {
   /** Open roofs for the delivery and the charging pad. The y value is the height of the roof. */
   roofs: { sweets: [-31, 9.6, -63], grandmother: [40, 6.4, -23], chemist: [18, 12.8, -63], workshop: [-39.5, 6.4, -23], pad: [-18, 9.6, -40] } as Record<string, V3>,
   /** Roofs where kite flyers stand. */
-  flyers: [[-59, 9.6, 5], [-31, 6.4, 5], [-18, 9.6, -23], [18, 6.4, -23], [59, 9.6, -40], [31, 9.6, 5], [-59, 6.4, -63], [-8, 9.6, -63], [59, 6.4, -80], [-59, 9.6, -98], [-13, 6.4, -98], [31, 9.6, -80], [32, 6.4, -98], [59, 9.6, 5]] as V3[],
+  flyers: [[-53.8, 9.6, 4.3], [-31.2, 6.4, 4], [-18, 9.6, -22.8], [18.4, 6.4, -22.8], [53.7, 9.6, -39.8], [31.4, 9.6, 3.8], [-64.3, 6.4, -62.8], [-8.4, 9.6, -62.8], [53.9, 6.4, -80.8], [-64.1, 9.6, -98.8], [-18.4, 6.4, -98.8], [30.7, 9.6, -80.8], [31.3, 6.4, -98.8], [64.4, 9.6, 3.7]] as V3[],
 };
 
 export const FLOOD = {
   /** Height of the water, and the z of the edge of the dry bank. */
-  water: -1.6, bank: -9,
+  water: -1.5, bank: -9,
   /** Middle lines of the streets. All of them are open water, 8 m wide. */
   xs: [-42, -14, 14, 42], zs: [-18, -42, -66, -90], wide: 8,
   /** Where the rescue boat waits and brings people. */
   home: [0, -18] as [number, number],
   /** People who wait on roofs. The y value is the height of the roof. */
-  people: [[-24, 1.4, -31], [31, 1.4, -55], [-4, 1.4, -77]] as V3[],
+  people: [[-24, 1.5, -31], [31, 1.5, -55], [-4, 1.5, -77]] as V3[],
 };

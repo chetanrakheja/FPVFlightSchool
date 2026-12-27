@@ -13,6 +13,8 @@ const card = (name, what) => async (p) => { await tab(p, 'Challenges'); await p.
 const hold = (at, heading = 0, view = 'chase', extra = '') => (p) => p.evaluate(([at, heading, view, extra]) => { const { drone: d, fly, mode } = window.__fpv, f = mode(); while (window.__fpv.state().camera !== view) window.__fpv.input.onAction('camera'); d.spawn({ at, heading, air: true }, f.world); for (let i = 0; i < 40; i++) { d.freeze = 9; fly(); } if (extra) new Function('f', 'd', extra)(f, d); for (let i = 0; i < 40; i++) { d.freeze = 9; fly(); } }, [at, heading, view, extra]);
 const then = (...steps) => async (p) => { for (const s of steps) await s(p); };
 const carry = "const o = f.orders[0], P = d.pos.clone(); d.pos.set(o.at[0], o.at[1] + 1, o.at[2]); f.chosen = o; for (let i = 0; i < 400 && !f.carrying; i++) f.fetch(0.002); d.pos.copy(P); f.load.pos.copy(P); f.load.pos.y -= 1.2;";
+const film = "const k = f.kites.all[f.target].pos; d.pos.set(k.x + 4.6, k.y + 1, k.z + 2.6); d.spawn({ at: d.pos.toArray(), heading: 300, air: true }, f.world); f.started = true;";
+const string = "const m = f.kites.all[3].line[5]; d.spawn({ at: [m.x + 2.6, m.y + 0.4, m.z + 0.4], heading: 280, air: true }, f.world); f.started = true;";
 const S = {
   delivery: [then(mode('Delivery rush'), hold([-9, 9, 14], 5))], 'delivery-page': [card('Delivery rush')], 'delivery-fpv': [then(mode('Delivery rush'), hold([-9, 2.6, 4], 0, 'fpv'))],
   'delivery-carry': [then(mode('Delivery rush'), hold([20, 14, -20], 0, 'chase', carry))], 'delivery-phone': [then(mode('Delivery rush'), hold([-9, 9, 14], 5)), small],
@@ -21,6 +23,10 @@ const S = {
   explore: [card('Explore')], 'explore-phone': [card('Explore'), small], 'explore-tank': [then(card('Explore', 'School ground'), hold([52, 7.5, 47], 0))], 'explore-hall': [then(card('Explore', 'Hill fort'), hold([0, 3, -15], 0, 'fpv')), small], 'explore-house': [then(card('Explore', 'House and garden'), hold([4.5, 0.6, -5], 0))],
   precision: [card('Precision')], 'precision-pipes': [then(card('Precision', 'Pipe yard'), hold([0, 2.6, -2], 0))], 'precision-windows': [then(card('Precision', 'Four windows'), hold([0, 2.5, -22], 0))], 'precision-train': [then(card('Precision', 'Empty carriages'), hold([7, 4, -4], 10))],
   'precision-inside': [then(card('Precision', 'Empty carriages'), hold([9, 2.2, -16], 0, 'fpv')), small], 'precision-house': [then(card('Precision', 'Through the house'), hold([0, 1.2, -4], 0))],
+  kites: [card('Kite festival')], 'kites-phone': [card('Kite festival'), small], 'kites-fly': [then(mode('Kite festival'), hold([10, 26, -40], 300))], 'kites-film': [then(mode('Kite festival'), hold([0, 25, 0], 0, 'fpv', film))], 'kites-string': [then(mode('Kite festival'), hold([0, 25, 0], 0, 'fpv', string)), small],
+  'kites-many': [async (p) => { await card('Kite festival')(p); await tab(p, '26 kites'); await tab(p, 'Start'); await p.waitForTimeout(400); await hold([-70, 34, 20], 60)(p); }],
+  'kites-sky': [async (p) => { await card('Kite festival')(p); await tab(p, '26 kites'); await tab(p, 'Start'); await p.waitForTimeout(400); await hold([-30, 15, -30], 80, 'fpv')(p); }],
+  sweets: [mission('Sweets over the roofs')], floodrescue: [mission('Flood rescue')], 'floodrescue-phone': [mission('Flood rescue'), small],
   home: [async () => {}], search: [mission('Search the earthquake')], coins: [mission('Coin rush')], stock: [mission('Stock check')], phone: [mission('Coin rush'), phone],
   valley: [async (p) => { await tab(p, 'Free flight'); await p.locator('.map', { hasText: 'Mountain valley' }).click(); }],
   night: [async (p) => { await tab(p, 'Free flight'); await tab(p, 'Night'); }],

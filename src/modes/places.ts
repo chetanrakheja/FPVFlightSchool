@@ -73,4 +73,12 @@ export const PLACES: Record<string, Place[]> = {
     p('fuel', [89.5, 1.5, 22], 'Three round tanks stand in a row. Look behind the middle one.'),
     p('gantry', [52.8, 1.2, 19.4], 'Low between the containers, under the yellow gantry.'),
   ],
+  rooftops: [
+    p('gate', [-74, 3, -50.7], 'The market ends at an old gate in the west. Fly into it.'), p('hall', [13.2, 3, -85.3], 'A hall without walls, in front of the tall orange tower.'), p('dome', [-35.5, 7.7, -87.6], 'Two thin white towers and a round roof. Look behind it.'),
+    p('clock', [46.2, 15.3, -50.7], 'Four small pillars stand above the four clocks.'), p('lane', [24.7, 1.6, -39], 'A lane too narrow for a car, on the way from the start to the market.'),
+  ],
+  flood: [
+    p('temple', [0, 0.2, -27.3], 'Under an orange roof, close to the water.'), p('bus', [-44.6, 1.3, -33], 'This bus goes nowhere today. Only its roof is dry.'), p('stage', [0, -1, -10.6], 'Boats tie up here. Look under the wood.'),
+    p('school', [-28, 1, -87], 'The school with the blue windows has a side that you cannot see from the bank.'), p('tent', [-24.6, 1.1, 6.5], 'The rescue team sleeps in white tents.'),
+  ],
 };

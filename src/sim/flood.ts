@@ -3,11 +3,11 @@ import { finder, middle, paint, parapet, walls, windows, type Lot } from './lots
 import { FLOOD } from './sites';
 import { seeded, type MapDef, type Material, type Prop } from './world';
 
-const { water: W, bank, xs, zs, people } = FLOOD;
-/** The ground floor stands in 1.8 m of water. */
-const FLOOR = 3, BED = W - 1.8, PAD: [number, number] = [28, -30];
+const { water: W, bank, people } = FLOOD;
+/** The ground floor stands in 2 m of water. All heights are quarters of a metre, so a roof and the top of its box are exactly the same number. */
+const FLOOR = 3, BED = W - 2, PAD: [number, number] = [33.5, -30];
 const cyl = (x: number, z: number, r: number, h: number, m: Material, y = 0): Prop => ({ t: 'cyl', p: [x, y, z], r, h, m });
-const roofY = (floors: number) => Math.round((BED + floors * FLOOR) * 10) / 10 + 0.2;
+const roofY = (floors: number) => BED + floors * FLOOR + 0.25;
 
 const COLS = [[-62, -46], [-38, -18], [-10, 10], [18, 38], [46, 62]], ROWS = [[-38, -22], [-62, -46], [-86, -70], [-110, -94]];
 interface House extends Lot { tiled: boolean }
@@ -130,5 +130,3 @@ export function flood(): MapDef {
   return { id: 'flood', name: 'Flooded town', blurb: 'The streets are under water. Fly over the roofs and help the rescue team.', size: 480, ground: 'grass', steps: true, props: p,
     start: { at: [0, 0, 0], heading: 0 }, pilot: [-3, 1.7, 5], heightAt, cutout: { x0: -799, x1: 799, z0: -799, z1: bank + 0.5 } };
 }
-/** Streets of the town as straight lines of water. The rescue boat stays on them. */
-export const streets = { xs, zs };

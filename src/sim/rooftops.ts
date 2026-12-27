@@ -17,7 +17,7 @@ function plan(): { town: Lot[]; edge: Lot[] } {
   const r = seeded(1512), town: Lot[] = [], edge: Lot[] = [];
   const height = (x0: number, x1: number, z0: number, z1: number) => {
     const own = OPEN.find(([x, , z]) => x > x0 && x < x1 && z > z0 && z < z1), k = r();
-    return own ? own[1] : (k < 0.14 ? 1 : k < 0.5 ? 2 : k < 0.84 ? 3 : 4) * FLOOR;
+    return own ? own[1] : Math.round((k < 0.14 ? 1 : k < 0.5 ? 2 : k < 0.84 ? 3 : 4) * FLOOR * 10) / 10;
   };
   ROWS.forEach(([z0, z1], row) => COLS.forEach(([a, b], col) => {
     let [x0, x1] = [a, b];
