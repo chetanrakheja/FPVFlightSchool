@@ -11,7 +11,7 @@ import { hits, idle, ModePilot } from './mode-pilot';
 /** Can the drone get from here to the open sky, or to the air over the helipad? Searches on a grid, towards the helipad first, and checks every move for solids. */
 function wayOut(w: World, from: V3, r: number, cell: number): boolean {
   const p = new Vector3(), N = 1024, H = N / 2, key = (i: number, j: number, k: number) => ((i + H) * N + j + H) * N + k + H, seen = new Set([key(0, 0, 0)]), todo: [number, number, number][] = [[0, 0, 0]];
-  const at = (i: number, j: number, k: number) => p.set(from[0] + i * cell, from[1] + j * cell, from[2] + k * cell), [hx, hy, hz] = w.map.start.at, home = new Vector3(hx, hy + 1.2, hz), top = w.heightAt(from[0], from[2]) + 70;
+  const at = (i: number, j: number, k: number) => p.set(from[0] + i * cell, from[1] + j * cell, from[2] + k * cell), [hx, hy, hz] = w.map.start.at, home = new Vector3(hx, hy + 1.2, hz), top = Math.max(from[1], ...w.map.props.map((q) => q.t === 'box' ? q.p[1] + Math.hypot(...q.s) / 2 : q.p[1] + q.h)) + 1;
   if (hits(w, at(0, 0, 0), r)) return false;
   // How far down the sky reaches in each column. Every column is looked at once, from the top.
   const open = new Map<number, number>();
