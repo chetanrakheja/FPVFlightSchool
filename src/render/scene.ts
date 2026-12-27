@@ -10,6 +10,8 @@ import { FORT } from '../sim/sites';
 import { RIVER_Y, TERRAIN } from '../sim/maps';
 import { gateProps, headingVec, rad, seeded, type Gate, type MapDef, type Material, type Prop } from '../sim/world';
 import type { Lesson, Look, Step, Zone } from '../lessons/types';
+import { lensOf, lookFrom } from '../sim/gimbal';
+import { buildDrone, type DroneModel } from './drones';
 import { buildPads, powerPads } from './pads';
 import { textures } from './textures';
 
@@ -64,8 +66,7 @@ export class View {
   private readonly pad: Mesh;
   private readonly arrow: Group;
   private readonly drone = new Group();
-  private readonly discs: Mesh[] = [];
-  private readonly lamp: Mesh;
+  private model: (DroneModel & { shape: string }) | null = null;
   private tex: Partial<Record<keyof typeof textures, Texture>> = {};
   private losFov = 60;
   /** White: where the nose points. Coloured: where it should point. */
@@ -127,7 +128,7 @@ export class View {
     this.arrow = new Group();
     const cone = new Mesh(new ConeGeometry(0.5, 1.1, 4).rotateX(Math.PI), new MeshBasicMaterial({ color: ORANGE }));
     this.arrow.add(cone); this.target.add(this.arrow);
-    this.lamp = this.buildDrone(); this.buildGuides(); this.scene.add(this.streaks);
+    this.buildGuides(); this.scene.add(this.streaks);
     this.resize();
   }
 
@@ -164,19 +165,11 @@ export class View {
 
   private texture(k: keyof typeof textures) { return (this.tex[k] ??= textures[k]()); }
 
-  private buildDrone() {
-    const carbon = new MeshStandardMaterial({ color: '#23282a', roughness: 0.6 }), accent = new MeshStandardMaterial({ color: '#e4521b', roughness: 0.5 });
-    const add = (g: BufferGeometry, m: ThreeMaterial, x = 0, y = 0, z = 0, ry = 0) => { const o = new Mesh(g, m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = true; this.drone.add(o); return o; };
-    add(new BoxGeometry(0.05, 0.03, 0.16), carbon); add(new BoxGeometry(0.035, 0.03, 0.08), accent, 0, 0.03, 0.01);
-    for (const s of [-1, 1]) add(new BoxGeometry(0.024, 0.008, 0.32), carbon, 0, 0, 0, (s * Math.PI) / 4);
-    add(new BoxGeometry(0.02, 0.024, 0.02), carbon, 0, 0.02, -0.085);
-    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      add(new CylinderGeometry(0.013, 0.013, 0.02, 12), z < 0 ? accent : carbon, x * 0.11, 0.012, z * 0.11);
-      const disc = add(new CircleGeometry(0.063, 24).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: z < 0 ? '#ffb48f' : '#dfe6e6', transparent: true, opacity: 0.35, side: DoubleSide, depthWrite: false }), x * 0.11, 0.026, z * 0.11);
-      disc.castShadow = false; this.discs.push(disc);
-    }
-    const lamp = add(new SphereGeometry(0.014, 8, 6), new MeshBasicMaterial({ color: '#ff3b20' }), 0, 0.01, 0.09);
-    return lamp;
+  /** Another drone needs another model. */
+  private dress(d: Drone) {
+    const { shape } = d.spec.look; if (this.model?.shape === shape) return;
+    if (this.model) { this.drone.remove(this.model.root); this.clear(this.model.root); }
+    this.model = { shape, ...buildDrone(shape) }; this.drone.add(this.model.root);
   }
 
   private clear(g: Group) {
@@ -472,17 +465,17 @@ export class View {
 
   update(d: Drone, mode: ViewMode, pilot: [number, number, number], tilt: number, fov: number, dt: number, floor: number) {
     const cam = this.camera;
-    const above = d.pos.y - floor;
+    const above = d.pos.y - floor, look = d.spec.look; this.dress(d);
     if (this.shown?.kind === 'land' || this.shown?.kind === 'charge') this.arrow.visible = Math.hypot(d.pos.x - this.arrow.position.x, d.pos.z - this.arrow.position.z) > 4;
     this.blob.visible = !this.high && above < 30 && !(mode === 'fpv' && above < 0.5); this.blob.position.set(d.pos.x, floor + 0.03, d.pos.z);
-    this.blob.scale.setScalar(1 + above * 0.05); this.blob.material.opacity = 0.45 / (1 + above * 0.12);
+    this.blob.scale.setScalar((1 + above * 0.05) * (look.shape === 'quad' ? 1 : look.ring)); this.blob.material.opacity = 0.45 / (1 + above * 0.12);
     this.drone.position.copy(d.pos); this.drone.quaternion.copy(d.q);
     // From the ground the drone is drawn larger than life: a screen shows far less detail than an eye.
-    this.drone.scale.setScalar((d.spec.id === 'whoop' ? 0.45 : 1) * (mode === 'los' ? 2.2 : 1));
+    this.drone.scale.setScalar(look.scale * (mode === 'los' ? look.far : 1));
     this.drone.visible = mode !== 'fpv';
-    for (const p of this.discs) (p.material as MeshBasicMaterial).opacity = d.power > 0.01 ? 0.25 + d.power * 0.2 : 0.08;
-    this.lamp.visible = d.armed;
-    const small = d.spec.id === 'whoop' ? 0.5 : 1, help = this.guides && mode === 'chase' && !d.crashed;
+    for (const p of this.model!.discs) p.material.opacity = d.power > 0.01 ? 0.25 + d.power * 0.2 : 0.08;
+    this.model!.lamp.visible = d.armed; if (this.model!.eye) this.model!.eye.rotation.x = rad(d.camera);
+    const small = look.ring, help = this.guides && mode === 'chase' && !d.crashed;
     this.level.visible = help; this.drop.visible = help && above > 0.25 && above < 60;
     if (help) {
       this.level.position.copy(d.pos); this.level.rotation.y = -rad(d.heading); this.level.scale.setScalar(small);
@@ -502,7 +495,8 @@ export class View {
     let f = mode === 'fpv' && cam.aspect < 1 ? Math.max(fov, Math.min(112, (Math.atan(Math.tan(rad(34)) / cam.aspect) * 360) / Math.PI)) : fov;
     if (mode === 'fpv') {
       cam.position.copy(d.up).multiplyScalar(0.035).addScaledVector(d.forward, 0.08).add(d.pos);
-      cam.quaternion.copy(d.q).multiply(this.q.setFromAxisAngle(this.v.set(1, 0, 0), rad(tilt)));
+      if (d.spec.gimbal) { lookFrom(d, cam.quaternion); f = lensOf(d.spec, cam.aspect); }
+      else cam.quaternion.copy(d.q).multiply(this.q.setFromAxisAngle(this.v.set(1, 0, 0), rad(tilt)));
       this.chaseReady = false;
     } else if (mode === 'los') {
       cam.position.set(...pilot); this.v.copy(d.pos); this.v.y = Math.max(this.v.y, (this.well ? floor : 0) + 0.8);
@@ -515,7 +509,7 @@ export class View {
       this.chaseReady = false;
     } else {
       // Close enough to read the tilt. The camera swings round smoothly but never falls behind; with a load it stands back to show it.
-      const far = d.load ? 2.5 : (small < 1 ? 0.75 : 1.25) + Math.min(0.6, d.speed * 0.03), k = this.chaseReady ? Math.min(1, dt * 5) : 1;
+      const far = d.load ? look.loadBack : look.back + Math.min(0.6, d.speed * 0.03) * Math.max(1, look.back / 1.5), k = this.chaseReady ? Math.min(1, dt * 5) : 1;
       this.swing += (((d.heading - this.swing + 540) % 360 + 360) % 360 - 180) * k; this.back += (far - this.back) * k; this.chaseReady = true;
       headingVec(this.swing, this.chase).multiplyScalar(-this.back).setY(this.back * 0.5).add(d.pos);
       cam.position.copy(this.chase);
@@ -532,7 +526,7 @@ export class View {
           this.sight.at(0.001, cam.position);
         }
       }
-      cam.up.set(0, 1, 0); cam.lookAt(this.v.copy(d.pos).setY(d.pos.y + (d.load ? -0.45 : 0.1 * far))); f = 66;
+      cam.up.set(0, 1, 0); cam.lookAt(this.v.copy(d.pos).setY(d.pos.y + (d.load ? -0.18 * far : 0.1 * far))); f = 66;
     }
     if (Math.abs(cam.fov - f) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); }
     this.blow(d, dt);

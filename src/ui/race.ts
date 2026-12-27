@@ -6,6 +6,7 @@ import type { Draft } from '../race/edit';
 import { bestLap, courses, deleteCourse, draft, MOST, saveCourse, seconds, streak, tidy, today } from '../race/records';
 import { courseFrom, courseLink } from '../race/share';
 import { DRONES, type FlightMode } from '../sim/drone';
+import { RACERS } from '../sim/fleet';
 import { getMap, MAP_IDS, type MapId } from '../sim/maps';
 import { save, store } from '../store';
 import { logLink } from './log';
@@ -95,7 +96,7 @@ export class RacePages {
 
   course(c: Course) {
     this.host.place(c);
-    const best = bestLap(c), own = this.picked.get(c.id) ?? c.drone ?? store.free.drone, drone = DRONES[own] ? own : 'trainer', mode = store.free.mode, again = () => this.course(c), mine = courses().some((x) => x.id === c.id), sent = !mine && c.id.startsWith('c-');
+    const best = bestLap(c), own = this.picked.get(c.id) ?? c.drone ?? store.free.drone, drone = RACERS.some((d) => d.id === own) ? own : 'trainer', mode = store.free.mode, again = () => this.course(c), mine = courses().some((x) => x.id === c.id), sent = !mine && c.id.startsWith('c-');
     const pick = <T extends string>(now: T, list: [T, string][], set: (v: T) => void) => h('div', { class: 'seg' }, list.map(([v, t]) => h('button', { 'aria-pressed': String(v === now), onclick: () => { set(v); save(); again(); } }, t)));
     this.host.shell(h('p', { class: 'muted' }, `${isDaily(c.id) ? `Today's course, ${dateWords(c)}` : sent ? 'A course from a link' : mine ? 'My course' : 'Course'}, ${getMap(c.map).name}, ${c.gates.length} gates`), h('h2', {}, c.name),
       coursePicture(c, 560, 260, 'plan big'),
@@ -109,7 +110,7 @@ export class RacePages {
         h('button', { class: 'btn', onclick: () => this.home() }, 'Back')),
       medalTimes(c, best),
       h('div', { class: 'mt' },
-        this.host.field('Drone', c.drone && drone === c.drone ? `Best for this course. ${DRONES[drone].note}` : DRONES[drone].note, pick(drone, Object.values(DRONES).map((d) => [d.id, d.name]), (v) => this.picked.set(c.id, v))),
+        this.host.field('Drone', c.drone && drone === c.drone ? `Best for this course. ${DRONES[drone].note}` : DRONES[drone].note, pick(drone, RACERS.map((d) => [d.id, d.name]), (v) => this.picked.set(c.id, v))),
         this.host.field('Mode', { angle: 'Levels itself. Easiest for your first laps.', horizon: 'Levels itself, but full stick flips.', acro: 'No levelling at all. The fastest, once you know it.' }[mode], pick<FlightMode>(mode, [['angle', 'Self-level'], ['horizon', 'Horizon'], ['acro', 'Acro']], (v) => { store.free.mode = v; })),
         this.host.field('Ghost', 'Your best lap flies with you as a see-through pink drone. You cannot hit it.', pick(store.settings.ghost ? 'on' : 'off', [['on', 'On'], ['off', 'Off']], (v) => { store.settings.ghost = v === 'on'; }))),
       !store.stars.forward && h('p', { class: 'small muted mt' }, 'New to gates? This lesson helps: ', h('button', { class: 'link', onclick: () => this.host.lesson('forward') }, 'Fly out and stop')));

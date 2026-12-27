@@ -78,7 +78,7 @@ export class CupView {
   readonly count = h('div', { class: 'count cup-count', role: 'status' }, this.big, this.tip);
   constructor(readonly flight: CupFlight, scene: Scene, private readonly beep: (n: number[]) => void) {
     this.drones = flight.rivals.map(({ id }) => {
-      const ghost = new GhostDrone({ ...pilots[id], small: flight.drone.spec.id === 'whoop' }); scene.add(ghost.root); return ghost;
+      const ghost = new GhostDrone({ ...pilots[id], drone: flight.drone.spec.id }); scene.add(ghost.root); return ghost;
     });
   }
   draw(camera: Camera, arm: string) {

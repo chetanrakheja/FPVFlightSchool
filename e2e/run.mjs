@@ -217,7 +217,7 @@ const tests = {
     for (const v of [-1, 1]) { await p.evaluate((x) => { for (const a of [0, 2, 3, 5]) window.pad.axes[a] = x; }, v); await p.waitForTimeout(80); }
     await p.evaluate(() => { for (const a of [0, 2, 3]) window.pad.axes[a] = 0; }); await p.getByRole('button', { name: 'Next' }).click();
     await p.locator('.wiz h3', { hasText: 'ARM' }).waitFor(); await p.evaluate(() => { window.pad.axes[7] = 1; });
-    await p.locator('.wiz h3', { hasText: 'flight mode' }).waitFor(); for (let i = 0; i < 3; i++) await p.getByRole('button', { name: 'Skip' }).click();
+    await p.locator('.wiz h3', { hasText: 'flight mode' }).waitFor(); for (let i = 0; i < 4; i++) await p.getByRole('button', { name: 'Skip' }).click();
     await p.locator('.wiz h3', { hasText: 'Ready' }).waitFor();
     await p.evaluate(() => { window.pad.axes[5] = -1; window.pad.axes[3] = -1; }); await p.waitForTimeout(100);
     const s = await p.evaluate(() => ({ ...window.__fpv.input.sticks })); assert.ok(s.throttle > 0.98 && s.pitch > 0.98, JSON.stringify(s));

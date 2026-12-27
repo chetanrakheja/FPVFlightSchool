@@ -1,5 +1,6 @@
 import type { FlightMode, Sticks } from '../sim/drone';
 import { save, store } from '../store';
+import { TiltReader, withTilt } from './tilt';
 import { guess, isRadio, prettyName, read, sprungThrottle, switchOn, toSticks, type DeviceMap, type PadLike } from './mapping';
 
 export type Source = 'controller' | 'keyboard' | 'touch';
@@ -7,6 +8,7 @@ export type Action = 'arm' | 'disarm' | 'toggleArm' | 'reset' | 'camera' | 'mode
 export interface FlightContext { hover: number; onGround: boolean; armed: boolean; playing: boolean; /** Throttle for a sprung stick at y, when the drone helps with height. */ lift?: (y: number) => number }
 
 const FLY = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+const TILT = new Set(['KeyQ', 'KeyZ']);
 const KEYS: Record<string, Action> = { Space: 'toggleArm', KeyR: 'reset', KeyC: 'camera', KeyM: 'mode', KeyE: 'release', Escape: 'pause', KeyP: 'pause' };
 
 /** Turns any controller, the keyboard or touch into the same four sticks. */
@@ -20,6 +22,9 @@ export class Input {
   chosen: number | null = null;
   /** Position of the flight-mode switch, once it has been moved. */
   modeSwitch: FlightMode | null = null;
+  /** The camera buttons on the screen: 1 up, -1 down. */
+  touchTilt = 0;
+  private readonly tilting = new TiltReader();
   readonly touch = { active: false, l: [0, 0] as [number, number], r: [0, 0] as [number, number] };
   onAction: (a: Action) => void = () => {};
   onLost: () => void = () => {};
@@ -39,6 +44,7 @@ export class Input {
       if (e.repeat || (e.target as HTMLElement)?.closest?.('input,select,textarea')) return;
       if (this.playing && (FLY.has(e.code) || e.code === 'Space')) e.preventDefault();
       if (FLY.has(e.code)) { this.keys.add(e.code); if (this.playing) this.source = 'keyboard'; }
+      if (TILT.has(e.code)) this.keys.add(e.code);
       if (e.shiftKey || e.code.startsWith('Shift')) this.keys.add('Shift');
       const a = KEYS[e.code]; if (a) this.onAction(a);
     });
@@ -53,7 +59,7 @@ export class Input {
 
   useMap(m: DeviceMap) {
     if (!this.pad) return;
-    this.map = m; this.sure = true; this.armSeen = this.resetSeen = this.releaseSeen = null; this.modeStart = null; this.modeSwitch = null;
+    m = withTilt(this.pad, m); this.map = m; this.sure = true; this.tilting.reset(); this.armSeen = this.resetSeen = this.releaseSeen = null; this.modeStart = null; this.modeSwitch = null;
     store.devices[this.pad.id] = m; save();
   }
   forget() { if (this.pad) { delete store.devices[this.pad.id]; save(); this.adopt(this.pad); } }
@@ -62,7 +68,7 @@ export class Input {
     this.padId = p.id; this.pad = p;
     const saved = store.devices[p.id], g = guess(p, store.settings.stickMode);
     // A game controller saved before the release button existed gets the usual one.
-    this.map = saved && p.mapping === 'standard' && saved.sprung && !saved.release ? { ...saved, release: g.map.release } : saved ?? g.map; this.sure = !!saved || g.sure;
+    this.map = saved && p.mapping === 'standard' && saved.sprung && !saved.release ? { ...saved, release: g.map.release } : saved ?? g.map; this.map = withTilt(p, this.map); this.sure = !!saved || g.sure; this.tilting.reset();
     this.armSeen = this.resetSeen = this.releaseSeen = null; this.modeStart = null; this.modeSwitch = null; this.lastAxes = [...p.axes];
   }
 
@@ -90,6 +96,9 @@ export class Input {
     else if (this.source === 'touch') this.fromTouch(c);
     else this.fromKeys(dt, c);
     this.stickArm(dt, c);
+    // The camera listens to every device at once, so a radio without a spare knob can still use the keyboard.
+    const t = this.pad && this.map ? this.tilting.read(this.pad, this.map.tilt) : { tilt: 0, tiltTo: null }, keys = Number(this.keys.has('KeyQ')) - Number(this.keys.has('KeyZ'));
+    this.sticks.tilt = Math.max(-1, Math.min(1, t.tilt + keys + this.touchTilt)); this.sticks.tiltTo = t.tiltTo;
   }
 
   private switches(p: PadLike, m: DeviceMap) {

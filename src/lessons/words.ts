@@ -1,5 +1,5 @@
 /** What the pilot is holding. Lesson text uses tokens like {y+} so it can name the real stick, key or button. */
-export interface Hands { source: 'controller' | 'keyboard' | 'touch'; radio: boolean; mode: 1 | 2; armSwitch: boolean; releaseSwitch?: boolean }
+export interface Hands { source: 'controller' | 'keyboard' | 'touch'; radio: boolean; mode: 1 | 2; armSwitch: boolean; releaseSwitch?: boolean; /** What tilts the camera of a camera drone. */ tilt?: 'dial' | 'pair' | 'step' }
 
 const KEYS: Record<string, string> = { 't+': 'hold W', 't-': 'hold S', 'y+': 'hold D', 'y-': 'hold A', 'p+': 'hold the Up arrow', 'p-': 'hold the Down arrow', 'r+': 'hold the Right arrow', 'r-': 'hold the Left arrow' };
 
@@ -23,6 +23,12 @@ function phrase(token: string, h: Hands): string {
     if (h.source === 'touch') return 'tap Let go';
     if (!h.releaseSwitch) return 'hold steady, and it lets go by itself';
     return h.radio ? 'use your release switch' : 'press B or Circle to let go';
+  }
+  if (axis === 'c') {
+    const way = sign === '+' ? 'up' : 'down';
+    if (h.source === 'touch') return `hold the Camera ${way} button`;
+    if (h.source === 'keyboard' || !h.tilt) return `hold ${sign === '+' ? 'Q' : 'Z'} on the keyboard`;
+    return h.tilt === 'pair' ? `hold ${way} on the direction pad` : h.tilt === 'dial' ? `turn the camera ${way} with your knob or switch` : 'press your camera button';
   }
   if (h.source === 'keyboard') return KEYS[token];
   const left = axis === 'y' || (axis === 't') === (h.mode === 2) && axis !== 'r';

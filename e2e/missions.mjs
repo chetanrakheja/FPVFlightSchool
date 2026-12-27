@@ -7,7 +7,8 @@ const args = process.argv.slice(2), only = args.filter((a) => !a.startsWith('--'
 /** Seconds into the flight at which each one is most telling. */
 const AT = { spot: [4, 17], orbit: [12], pickup: [4.5, 9, 13], medicine: [3, 20, 40], roof: [11, 32], mapfield: [30], spray: [28], spraywind: [30], mapvillage: [40, 95], turbine: [6, 19], insulators: [8, 38], solar: [22], stock: [7, 30], search: [9, 60], relief: [22, 60], jeep: [15, 33], balloons: [1.9, 4.3, 12], coins: [8], bullseye: [4.5, 20], firefly: [10], river: [9, 5.5], slalom: [5.7], limbo: [18.5], trolley: [4, 7.7], football: [4.8, 9], relay: [14, 23], tracks: [4, 17.6, 39, 59.6], goats: [4], stepwell: [13.8, 20],
   crane: [9, 24], hull: [8, 40], containers: [6, 66], tower: [9, 60, 88],
-  longhaul: [20, 58, 125], powercut: [14, 38, 60], firewatch: [4, 70], wildlife: [2.5, 20], lostsignal: [12, 16, 30], bridge: [4, 30], patrol: [4.5, 33] };
+  longhaul: [20, 58, 125], powercut: [14, 38, 60], firewatch: [4, 70], wildlife: [2.5, 20], lostsignal: [12, 16, 30], bridge: [4, 30], patrol: [4.5, 33],
+  watertank: [6, 28, 38], turbinepart: [6, 24, 40], shipcrate: [6, 18, 26] };
 const titles = {
   crane: 'Inspect the harbour crane',
   hull: 'Check the hull of a ship',
@@ -21,6 +22,9 @@ const titles = {
   lostsignal: 'Lost signal',
   bridge: 'Bridge check',
   patrol: 'Night patrol',
+  watertank: 'Water tank to the roof',
+  turbinepart: 'Spare part for the turbine',
+  shipcrate: 'Last box for the ship',
   trolley: 'Land on a moving trolley',
   relay: 'Parcel relay',
   tracks: 'Railway inspection',

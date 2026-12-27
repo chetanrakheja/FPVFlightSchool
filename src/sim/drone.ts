@@ -1,40 +1,28 @@
 import { Euler, MathUtils, Quaternion, Vector3 } from 'three';
 import { actualRate, RATE_PRESETS, type Rates } from './rates';
 import type { Load } from './load';
+import { Hold } from './hold';
+import { DRONES, throttleForThrust, thrustCurve, type DroneSpec } from './fleet';
 import { headingVec, rad, type V3, type World } from './world';
 
 export const G = 9.81;
 export const STEP = 1 / 500;
 
 /** roll right, pitch forward and yaw right are positive; throttle is 0..1. */
-export interface Sticks { roll: number; pitch: number; yaw: number; throttle: number }
+export interface Sticks {
+  roll: number; pitch: number; yaw: number; throttle: number;
+  /** Turns the camera of a drone that has one on a gimbal: up is positive, -1..1. */
+  tilt?: number;
+  /** Where a knob or switch wants that camera: 0 is fully down, 1 fully up. */
+  tiltTo?: number | null;
+}
 /** angle = self-levelling with a tilt limit, horizon = self-levelling that can flip, acro = no levelling. */
 export type FlightMode = 'angle' | 'horizon' | 'acro';
 
-export interface DroneSpec {
-  id: string; name: string; note: string;
-  grams: number;
-  /** Full-throttle thrust divided by weight. */
-  twr: number;
-  radius: number;
-  drag: number;
-  motorLag: number;
-  cells: number; mah: number;
-  /** Rough minutes of hover on a full pack. */
-  hoverMinutes: number;
-}
-
-export const DRONES: Record<string, DroneSpec> = {
-  trainer: { id: 'trainer', name: '5-inch trainer', note: 'Calm and forgiving. Used in the lessons.', grams: 620, twr: 4.5, radius: 0.16, drag: 0.022, motorLag: 0.045, cells: 4, mah: 1500, hoverMinutes: 8 },
-  whoop: { id: 'whoop', name: 'Tiny whoop', note: 'Small, light and pushed about by wind.', grams: 32, twr: 3, radius: 0.06, drag: 0.06, motorLag: 0.035, cells: 1, mah: 300, hoverMinutes: 4 },
-  racer: { id: 'racer', name: '5-inch racer', note: 'Very powerful. For when acro feels easy.', grams: 560, twr: 9, radius: 0.15, drag: 0.016, motorLag: 0.03, cells: 6, mah: 1100, hoverMinutes: 6 },
-};
+export { DRONES, throttleForThrust, thrustCurve, type DroneSpec };
 
 export const MAX_ANGLE = 45;
 
-export const thrustCurve = (t: number) => 0.35 * t + 0.65 * t * t;
-export const throttleForThrust = (f: number) =>
-  MathUtils.clamp((-0.35 + Math.sqrt(0.1225 + 2.6 * MathUtils.clamp(f, 0, 1))) / 1.3, 0, 1);
 export const hoverThrottle = (s: DroneSpec) => throttleForThrust(1 / s.twr);
 
 /**
@@ -42,13 +30,14 @@ export const hoverThrottle = (s: DroneSpec) => throttleForThrust(1 / s.twr);
  * Used in self-level mode only. An RC radio never gets this help: its throttle is what the pilot must learn.
  */
 export const holdThrottle = (d: Drone) =>
-  d.mode === 'angle' ? throttleForThrust(MathUtils.clamp((1 + (d.load?.share ?? 0)) / Math.max(0.6, d.up.y) - (d.vel.y * 1.6) / G, 0.3, 1.8) / d.spec.twr) : hoverThrottle(d.spec);
+  d.holds ? 0.5 : d.mode === 'angle' ? throttleForThrust(MathUtils.clamp((1 + (d.load?.share ?? 0)) / Math.max(0.6, d.up.y) - (d.vel.y * 1.6) / G, 0.3, 1.8) / d.spec.twr) : hoverThrottle(d.spec);
 
 /**
  * The same help for a sprung stick that is not in the middle: the stick asks for a climb speed, not for power.
  * A short push then means a small climb. y is -1..1, giving about 3 m/s down to 8 m/s up.
  */
 export const liftThrottle = (d: Drone, y: number) => {
+  if (d.holds) return 0.5 + y / 2;
   const want = y > 0 ? y * 3 + y ** 3 * 5 : y * 3;
   return throttleForThrust(MathUtils.clamp((1 + (d.load?.share ?? 0)) / Math.max(0.6, d.up.y) + ((want - d.vel.y) * 3) / G, 0.2, 2.6) / d.spec.twr);
 };
@@ -87,6 +76,10 @@ export class Drone {
   load: Load | null = null;
   lastImpact = 0;
   time = 0;
+  /** Angle of a camera on a gimbal, in degrees. Below zero looks down. */
+  camera = 0;
+  private cameraSpeed = 0;
+  private readonly hold = new Hold();
 
   readonly up = new Vector3(0, 1, 0);
   readonly forward = new Vector3(0, 0, -1);
@@ -110,7 +103,21 @@ export class Drone {
     this.power = s.air ? hoverThrottle(this.spec) : 0;
     this.freeze = s.air ? 2 : 0;
     this.shake = 0;
+    this.camera = this.spec.gimbal?.start ?? 0; this.cameraSpeed = 0; this.hold.reset();
     this.axes();
+  }
+
+  /** True when the sticks ask for a speed and the drone keeps its place without them, as camera drones do. */
+  get holds() { return !!this.spec.hold && this.mode === 'angle'; }
+  /** The steepest lean in self-level mode, in degrees. */
+  get lean() { return this.spec.lean ?? MAX_ANGLE; }
+  /** The camera starts and stops softly, so that the picture never jumps. */
+  private turnCamera(dt: number, s: Sticks) {
+    const g = this.spec.gimbal; if (!g) return;
+    const to = s.tiltTo === undefined || s.tiltTo === null ? null : g.min + (g.max - g.min) * s.tiltTo;
+    const want = s.tilt || to === null ? (s.tilt ?? 0) * g.speed : MathUtils.clamp((to - this.camera) * 4, -g.speed, g.speed);
+    this.cameraSpeed += (want - this.cameraSpeed) * Math.min(1, dt / 0.12);
+    this.camera = MathUtils.clamp(this.camera + this.cameraSpeed * dt, g.min, g.max);
   }
 
   /** Hold the drone still in the air at a given attitude (radians). Used to show what the sticks do. */
@@ -164,7 +171,7 @@ export class Drone {
     );
     if (this.mode === 'acro') return acro;
     this.e.setFromQuaternion(this.q, 'YXZ');
-    const max = rad(MAX_ANGLE), k = 7;
+    const max = rad(this.lean), k = 7 * (this.spec.quick ?? 1);
     const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
     // Yaw turns about the vertical, so a banked drone in angle mode still turns flat.
     const level = this.tmp.set(0, acro.y, 0).applyQuaternion(this.dq.copy(this.q).invert());
@@ -179,9 +186,10 @@ export class Drone {
   }
 
   step(dt: number, sticks: Sticks, world: World) {
-    this.time += dt;
+    this.time += dt; this.turnCamera(dt, sticks);
     if (this.freeze > 0) { this.freeze = Math.max(0, this.freeze - dt); return; }
     const live = this.armed && !this.crashed;
+    if (live && this.holds) sticks = this.hold.steer(this, sticks, dt);
 
     // Motors: idle speed when armed, a first-order lag, and less punch as the battery empties.
     const want = live ? Math.max(0.03, sticks.throttle) : 0;
@@ -194,12 +202,12 @@ export class Drone {
     const thrust = G * this.spec.twr * thrustCurve(this.power) * sag;
 
     const target = this.targetRates(sticks, this.tmp2);
-    const grounded = this.onGround && thrust < G * 1.02;
+    const grounded = this.onGround && thrust < G * 1.02, quick = this.spec.quick ?? 1;
     if (live && !grounded) {
       const lim = (v: number, m: number) => MathUtils.clamp(v, -m, m);
-      this.omega.x += lim((target.x - this.omega.x) / 0.035, 160) * dt;
-      this.omega.z += lim((target.z - this.omega.z) / 0.035, 160) * dt;
-      this.omega.y += lim((target.y - this.omega.y) / 0.06, 60) * dt;
+      this.omega.x += lim(((target.x - this.omega.x) / 0.035) * quick, 160) * dt;
+      this.omega.z += lim(((target.z - this.omega.z) / 0.035) * quick, 160) * dt;
+      this.omega.y += lim(((target.y - this.omega.y) / 0.06) * quick, 60) * dt;
     } else if (!this.crashed) this.omega.multiplyScalar(Math.exp(-(grounded ? 20 : 0.6) * dt));
     else this.omega.multiplyScalar(Math.exp(-1.5 * dt));
 

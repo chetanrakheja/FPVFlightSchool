@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { DRONES } from '../sim/drone';
+import { RACERS } from '../sim/fleet';
 import { getMap, MAP_IDS, type MapId } from '../sim/maps';
 import { headingVec, World, type Gate, type MapDef, type V3 } from '../sim/world';
 
@@ -137,6 +138,6 @@ export function cleanCourse(v: unknown): Course | null {
   const c = v as Record<string, unknown>;
   if (typeof c.map !== 'string' || !(MAP_IDS as string[]).includes(c.map)) return null;
   const map = c.map as MapId, gates = cleanGates(map, c.gates); if (!gates || gates.length < LIMITS.least) return null;
-  const drone = typeof c.drone === 'string' && Object.hasOwn(DRONES, c.drone) ? c.drone : undefined;
+  const drone = RACERS.find((d) => d.id === c.drone)?.id;
   return { id: courseId(map, gates), name: cleanName(c.name), map, gates, ...(drone ? { drone } : {}) };
 }

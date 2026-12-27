@@ -1,6 +1,6 @@
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { stickForRate } from './rates';
-import { Drone, G, MAX_ANGLE, throttleForThrust, type Sticks } from './drone';
+import { Drone, G, throttleForThrust, type Sticks } from './drone';
 import { headingVec, rad, type Gate } from './world';
 import type { Trolley } from '../lessons/jobs';
 import type { LessonRunner } from '../lessons/runner';
@@ -206,18 +206,26 @@ export class DemoPilot {
 
   /** Position and velocity controller: decide which way to push, then point the drone that way. */
   private track(d: Drone, p: Vector3 | null, v: Vector3, acc: Vector3, heading: number, nose?: Vector3) {
-    const a = acc.clone().addScaledVector(v.clone().sub(d.vel), nose ? 5 : 2.6);
+    if (d.holds) return this.glide(d, v, heading);
+    const a = acc.clone().addScaledVector(v.clone().sub(d.vel), nose ? 5 : 2.6 * (d.spec.quick ?? 1));
     if (p) a.addScaledVector(p.clone().sub(d.pos), nose ? 12 : 1.5);
     const air = d.vel.clone().sub(d.wind);
     a.addScaledVector(air, 0.12 + d.spec.drag * air.length());
     if (!nose) {
-      const flat = Math.hypot(a.x, a.z), max = d.load?.held ? 2.6 : 7; // A swinging load needs a gentle hand.
+      const flat = Math.hypot(a.x, a.z), max = (d.load?.held ? 2.6 : 7) * (d.spec.quick ?? 1) ** 0.5; // A swinging load needs a gentle hand.
       if (flat > max) { a.x *= max / flat; a.z *= max / flat; }
       a.y = MathUtils.clamp(a.y, -6, 14);
     }
     a.y += G * (1 + (d.load?.share ?? 0));
     this.attitude(d, a.clone().normalize(), heading, nose);
     this.sticks.throttle = throttleForThrust(Math.max(0, a.dot(d.up)) / (G * d.spec.twr));
+  }
+
+  /** The sticks of a drone that holds its place ask for a speed. */
+  private glide(d: Drone, v: Vector3, heading: number) {
+    const h = d.spec.hold!, f = headingVec(d.heading), r = headingVec(d.heading + 90), turn = ((heading - d.heading + 540) % 360) - 180, lim = (x: number) => MathUtils.clamp(x, -1, 1);
+    const past = (x: number, dead: number) => (Math.abs(x) < 0.005 ? 0 : lim(x * (1 - dead) + Math.sign(x) * dead));
+    this.set(past(v.dot(r) / h.speed, 0.04), past(v.dot(f) / h.speed, 0.04), past((turn * 1.6) / h.turn, 0.04), 0.5 + past(v.y / (v.y > 0 ? h.up : h.down), 0.08) / 2);
   }
 
   private attitude(d: Drone, up: Vector3, heading: number, nose?: Vector3) {
@@ -228,7 +236,7 @@ export class DemoPilot {
     const k = this.sticks, deg = MathUtils.radToDeg;
     if (d.mode === 'angle') {
       this.e.setFromQuaternion(want, 'YXZ');
-      const m = rad(MAX_ANGLE);
+      const m = rad(d.lean);
       k.pitch = MathUtils.clamp(-this.e.x / m, -1, 1);
       k.roll = MathUtils.clamp(-this.e.z / m, -1, 1);
       const turn = ((heading - d.heading + 540) % 360) - 180;

@@ -33,7 +33,7 @@ export function nextRound(c: Cup, result: Place[]): Cup | null {
 function pace(c: Cup, id: number) {
   let seed = 13 * c.rivals.length + id;
   for (const ch of c.course.id) seed = Math.imul(seed, 31) + ch.charCodeAt(0);
-  const indoor = droneFor(c).id === 'whoop', base = (indoor ? [1.05, 1.8, 2.55] : [1.6, 4, 7])[LEVELS.indexOf(c.level)];
+  const indoor = !!droneFor(c).small, base = (indoor ? [1.05, 1.8, 2.55] : [1.6, 4, 7])[LEVELS.indexOf(c.level)];
   return base * (1 + (id - 1) * (indoor ? 0.075 : 0.15) + seeded(seed)() * 0.05);
 }
 

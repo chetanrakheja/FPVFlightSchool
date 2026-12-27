@@ -4,7 +4,7 @@ import { candidates, cleanNick, encode, fromSdp, inviteLink, pathOf, read, reply
 import { FriendFlight, lineUp } from '../src/friends/flight';
 import { COUNT, FINISH, GONE, GuestRoom, HostRoom, places, total, WEAK, type Link, type RoomEvent } from '../src/friends/room';
 import { DELAY, Smooth } from '../src/friends/smooth';
-import { Allowance, BYTES, newer, planText, readDown, readSpot, readUp, spotBytes, stateText, type Person, type Plan } from '../src/friends/wire';
+import { Allowance, BYTES, newer, planText, readDown, readSpot, readUp, spotBytes, stateText, VERSION, type Person, type Plan } from '../src/friends/wire';
 import { LapPilot } from '../src/race/autopilot';
 import { builtIn, cleanCourse } from '../src/race/course';
 import type { FreeEvent } from '../src/race/free';
@@ -86,7 +86,7 @@ describe('the room', () => {
   it('when the host closes the room, friends are told why', () => { const t = table(['A']); t.host.leave(); expect(t.log.A.at(-1)).toEqual({ t: 'end', why: 'end' }); expect(t.guests[0].room.over).toBe(true); });
   it('free flight: leave and come back, and the host can call everybody', () => { const t = table(['A']); readyAll(t); t.host.start(); const g = t.guests[0].room; g.mine({ flying: false }); expect(t.host.others[0].flying).toBe(false); g.mine({ flying: true }); expect(t.host.others[0].flying).toBe(true); t.host.gather(); expect(g.phase).toBe('room'); expect(t.kinds('A').at(-1)).toBe('back'); });
   it('a person who sends far too much is put out', () => { const t = table(['A', 'B']); for (let i = 0; i < 400; i++) t.guests[0].say('{"t":"pong","k":1}'); expect(t.host.people.map((p) => p.name)).toEqual(['Asha', 'B']); expect(t.log.A.at(-1)).toEqual({ t: 'end', why: 'noise' }); });
-  it('nobody can speak before saying hello, or with another version', () => { const t = table([]), l = (s: string[]) => ({ text: (x: string) => void s.push(x), fast: () => {}, close: () => void s.push('closed') }), a: string[] = [], b: string[] = [], x = l(a), y = l(b); t.host.add(x); t.host.text(x, '{"t":"me","round":0,"ready":true,"flying":true,"drone":"trainer"}'); expect(t.host.people.length).toBe(1); t.pass(11000); expect(a).toContain('closed'); t.host.add(y); t.host.text(y, '{"t":"hi","v":2,"name":"x","drone":"trainer"}'); expect(b.join()).toContain('version'); expect(t.host.people.length).toBe(1); });
+  it('nobody can speak before saying hello, or with another version', () => { const t = table([]), l = (s: string[]) => ({ text: (x: string) => void s.push(x), fast: () => {}, close: () => void s.push('closed') }), a: string[] = [], b: string[] = [], x = l(a), y = l(b); t.host.add(x); t.host.text(x, '{"t":"me","round":0,"ready":true,"flying":true,"drone":"trainer"}'); expect(t.host.people.length).toBe(1); t.pass(11000); expect(a).toContain('closed'); t.host.add(y); t.host.text(y, `{"t":"hi","v":${VERSION + 1},"name":"x","drone":"trainer"}`); expect(b.join()).toContain('version'); expect(t.host.people.length).toBe(1); });
 });
 
 describe('racing', () => {

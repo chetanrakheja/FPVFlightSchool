@@ -13,7 +13,7 @@ export class Explore extends ModeFlight {
   private hint = 0; private wait = 0; private readonly v = new Vector3();
   constructor(map: MapDef, readonly places: Place[], drone: Drone, emit?: (e: FreeEvent) => void, found: readonly string[] = [], private readonly onFound: (id: string) => void = () => {}) {
     super(map, drone, emit);
-    this.reach = drone.spec.id === 'whoop' ? 0.45 : 1.3;
+    this.reach = drone.spec.small ? 0.45 : 1.3;
     this.got = places.map((p) => found.includes(p.id));
   }
   /** Metres to one of them. */
