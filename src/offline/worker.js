@@ -1,5 +1,8 @@
 // The service worker: keeps one complete version of the game on the device, so that it flies without internet.
-// The build writes VERSION and FILES (name: checksum) in front of this text and saves it as sw.js. See build.ts.
+// The build writes VERSION, FILES (name: checksum) and PAGE in front of this text and saves it as sw.js. See build.ts.
+//
+// PAGE is index.html itself. It is not loaded like the other files, because our website stands behind Cloudflare, and
+// its Rocket Loader changes the script line of the page at every request: no checksum would ever match.
 //
 // The rule for updates:
 // 1. A page is always served from ONE version. Nothing is replaced while a page of the game is open.
@@ -20,6 +23,7 @@ const right = async (body, sum) => {
 };
 /** One file with the right contents: from a version that is already here, or else from the website. */
 async function find(name) {
+  if (!name) return new Response(PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
   const url = HERE + name;
   for (const cacheName of await mine()) {
     const old = await caches.match(url, { cacheName }); if (!old) continue;

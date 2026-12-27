@@ -40,9 +40,7 @@ describe('each line', () => {
   it('keeps every control word of the English line', () => { expect(all.filter(([en, to]) => tokens(en).join() !== tokens(to).join())).toEqual([]); });
   it('keeps the bold marks', () => { expect(all.filter(([en, to]) => en.split('**').length !== to.split('**').length)).toEqual([]); });
   it('keeps every hole, and invents none', () => {
-    // "has" and "have" are one word in Hindi.
-    const known = ['{1} {2} an older version, without tag. Reload the page there, or choose something else.'];
-    expect(all.filter(([en, to]) => [...holes(en)].sort().join() !== [...holes(to)].sort().join()).map(([en]) => en)).toEqual(known);
+    expect(all.filter(([en, to]) => [...holes(en)].sort().join() !== [...holes(to)].sort().join()).map(([en]) => en)).toEqual([]);
   });
   it('is Hindi, and not empty', () => { expect(all.filter(([, to]) => !to.trim())).toEqual([]); expect(all.filter(([en, to]) => en.replace(/\{[^}]*\}\W*/g, '').split(' ').length > 3 && !/\p{Script=Devanagari}/u.test(to)).map(([en]) => en)).toEqual([]); });
 });

@@ -56,7 +56,14 @@ const own = (...kinds) => own2('School ground', ...kinds);
 const career = (data, ...then) => async (p) => { await p.evaluate((c) => { const k = 'fpv-school-v1', s = JSON.parse(localStorage.getItem(k) ?? '{}'); localStorage.setItem(k, JSON.stringify({ ...s, settings: { ...s.settings, view: 'fpv', quality: 'low' }, modes: { career: { v: 1, seed: 5, ...c } } })); }, data); await p.reload(); await card('Career')(p); for (const t of then) typeof t === 'string' ? await p.locator('.offer-card, .btn').getByText(t, { exact: true }).first().click() : await t(p); };
 const skip = (s) => async (p) => { await p.evaluate((n) => window.__fpv.skip(n), s); await p.waitForTimeout(150); }, down = (y) => (p) => p.evaluate((n) => document.querySelector('.scroll').scrollTo(0, n), y);
 const YOUNG = { money: 500, rep: 0, offers: ['crate-shop', 'party-balloons', 'spot-show'] }, BUSY = { money: 5230, rep: 52, flights: 21, owned: ['whoop', 'battery', 'camera'], damage: { camera: 1 }, done: { medicine: 2 }, offers: ['medicine-fast', 'jeep-film', 'tank-roof'] };
+/** Fly a mission for some seconds, crash with the load on the line, and stop the replay half way. */
+const cargoCrash = (name, seconds, play) => async (p) => {
+  await mission(name)(p); await tab(p, 'Start'); await p.evaluate((s) => window.__fpv.skip(s), seconds);
+  await p.evaluate(() => { const f = window.__fpv, d = f.drone; f.input.poll = () => {}; Object.assign(f.input.sticks, { roll: 0.1, pitch: 0.3, yaw: 0, throttle: 0 }); for (let i = 0; i < 9000 && !d.crashed; i++) f.fly(); });
+  await p.getByRole('button', { name: 'Watch the replay' }).click(); await p.waitForTimeout(play);
+};
 const S = {
+  'replay-cargo': [cargoCrash('Medicine to the health post', 22, 100)],
   offline: [kept()], 'offline-small': [kept(), small], 'offline-update': [kept(newer)], 'offline-update-small': [kept(newer), small],
   'offline-friends': [async (p) => { await tab(p, 'Race'); await p.getByRole('button', { name: 'Fly with friends', exact: true }).click(); await p.context().setOffline(true); await p.getByText('You are offline').waitFor(); }, small],
   career: [career(YOUNG), { keep: true }], 'career-small': [career(YOUNG), { ...small, keep: true }], 'career-busy': [career(BUSY), { ...small, keep: true }], 'career-shop': [career(BUSY, down(900)), { ...small, keep: true }], 'career-side': [career(BUSY), { ...wide, keep: true }],

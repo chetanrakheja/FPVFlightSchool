@@ -5,10 +5,10 @@ import { pack, unpack } from './ghost';
 
 /** Seconds of flight kept in memory, and how often they are written down. */
 export const KEEP = 10;
-const EVERY = 10, RATE = EVERY * STEP, POINTS = KEEP / RATE, BYTES = 22;
+const EVERY = 10, RATE = EVERY * STEP, POINTS = KEEP / RATE, BYTES = 29;
 /** Place and attitude, then speed in three directions, the sticks, motor power, and whether the motors were on. */
-export interface Moment { pos: Vector3; q: Quaternion; vel: Vector3; sticks: Sticks; power: number; armed: boolean }
-export const moment = (): Moment => ({ pos: new Vector3(), q: new Quaternion(), vel: new Vector3(), sticks: { roll: 0, pitch: 0, yaw: 0, throttle: 0 }, power: 0, armed: false });
+export interface Moment { pos: Vector3; q: Quaternion; vel: Vector3; sticks: Sticks; power: number; armed: boolean; /** The load, and whether it hangs on the line. */ load: Vector3; held: boolean }
+export const moment = (): Moment => ({ pos: new Vector3(), q: new Quaternion(), vel: new Vector3(), sticks: { roll: 0, pitch: 0, yaw: 0, throttle: 0 }, power: 0, armed: false, load: new Vector3(), held: false });
 
 /** The last seconds before a crash and a little after it. `hit` is the time of the crash, in seconds from the start. */
 export interface Clip { data: Uint8Array; hit: number; length: number; reason: Reason }
@@ -17,17 +17,18 @@ function read(v: DataView, o: number, m: Moment) {
   unpack(v, o, m.pos, m.q); m.vel.set(v.getInt16(o + 10) / 100, v.getInt16(o + 12) / 100, v.getInt16(o + 14) / 100);
   const s = m.sticks; s.roll = v.getInt8(o + 16) / 100; s.pitch = v.getInt8(o + 17) / 100; s.yaw = v.getInt8(o + 18) / 100; s.throttle = v.getInt8(o + 19) / 100;
   m.power = v.getUint8(o + 20) / 200; m.armed = v.getUint8(o + 21) === 1;
+  m.load.set(v.getInt16(o + 22) / 50, v.getInt16(o + 24) / 50, v.getInt16(o + 26) / 50); m.held = v.getUint8(o + 28) === 1;
 }
 const a = moment(), b = moment();
 /** Where the drone was `t` seconds into the clip. */
 export function clipAt(c: Clip, t: number, out: Moment) {
   const n = c.data.length / BYTES, v = new DataView(c.data.buffer, c.data.byteOffset, c.data.byteLength), k = Math.max(0, Math.min(n - 1, t / RATE)), i = Math.min(Math.max(0, n - 2), Math.floor(k)), f = k - i;
   read(v, i * BYTES, a); read(v, Math.min(n - 1, i + 1) * BYTES, b);
-  out.pos.lerpVectors(a.pos, b.pos, f); out.q.slerpQuaternions(a.q, b.q, f); out.vel.lerpVectors(a.vel, b.vel, f); out.power = a.power; out.armed = a.armed;
+  out.pos.lerpVectors(a.pos, b.pos, f); out.q.slerpQuaternions(a.q, b.q, f); out.vel.lerpVectors(a.vel, b.vel, f); out.power = a.power; out.armed = a.armed; out.load.lerpVectors(a.load, b.load, f); out.held = a.held;
   for (const x of ['roll', 'pitch', 'yaw', 'throttle'] as const) out.sticks[x] = a.sticks[x] + (b.sticks[x] - a.sticks[x]) * f;
 }
 
-/** Remembers the last ten seconds, in a ring of 11 kB that is made once. */
+/** Remembers the last ten seconds, in a ring of 15 kB that is made once. */
 export class FlightMemory {
   private readonly ring = new Uint8Array(POINTS * BYTES); private readonly view = new DataView(this.ring.buffer);
   /** Points written since the flight began, and the point of the crash. */
@@ -49,6 +50,7 @@ export class FlightMemory {
     this.last.copy(d.pos); pack(v, o, d.pos, d.q); v.setInt16(o + 10, small(d.vel.x)); v.setInt16(o + 12, small(d.vel.y)); v.setInt16(o + 14, small(d.vel.z));
     [s.roll, s.pitch, s.yaw, s.throttle].forEach((x, i) => v.setInt8(o + 16 + i, Math.round(x * 100)));
     v.setUint8(o + 20, Math.round(d.power * 200)); v.setUint8(o + 21, d.armed ? 1 : 0);
+    const l = d.load, at = l?.pos ?? d.pos, half = (x: number) => small(x / 2); v.setInt16(o + 22, half(at.x)); v.setInt16(o + 24, half(at.y)); v.setInt16(o + 26, half(at.z)); v.setUint8(o + 28, l?.held ? 1 : 0);
   }
   /** The newest moments first. */
   private *back() { const m = moment(); for (let i = this.n - 1; i >= Math.max(0, this.n - POINTS); i--) { read(this.view, (i % POINTS) * BYTES, m); yield m; } }

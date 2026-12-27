@@ -23,14 +23,15 @@ process.env.OFFLINE = 'off'; await make(OFF); delete process.env.OFFLINE;
 cpSync(A, BAD, { recursive: true }); writeFileSync(join(BAD, 'sw.js'), "oninstall = () => skipWaiting(); onactivate = (e) => e.waitUntil(caches.open(`fpv-offline ${registration.scope} bad`)); onfetch = (e) => e.respondWith(new Response('broken by the worker'));");
 
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', jpg: 'image/jpeg', png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2', woff: 'font/woff', webmanifest: 'application/manifest+json' };
-/** Like GitHub Pages: files may be kept for ten minutes. */
+/** Like GitHub Pages: files may be kept for ten minutes. With `s.cloud` the start page is different every time, as behind Cloudflare with Rocket Loader. */
 async function site(dir, folder = '/', host = '127.0.0.1') {
   const s = { dir, asked: [], /** name: folder to take it from, or null to break off in the middle */ odd: {} };
   const server = createServer((q, r) => {
     const path = new URL(q.url, 'http://x').pathname; if (!path.startsWith(folder)) return void r.writeHead(404).end();
     const name = decodeURIComponent(path.slice(folder.length)) || 'index.html', from = name in s.odd ? s.odd[name] : s.dir, file = join(from ?? s.dir, name); s.asked.push(name);
     if (!existsSync(file) || !statSync(file).isFile()) return void r.writeHead(404).end();
-    const body = readFileSync(file), etag = `"${createHash('sha1').update(body).digest('hex')}"`, head = { 'Content-Type': TYPES[name.split('.').pop()] ?? 'text/plain', 'Cache-Control': 'max-age=600', ETag: etag };
+    let body = readFileSync(file); if (s.cloud && name === 'index.html') body = Buffer.concat([body, Buffer.from(`<!-- ${Math.random()} -->`)]);
+    const etag = `"${createHash('sha1').update(body).digest('hex')}"`, head = { 'Content-Type': TYPES[name.split('.').pop()] ?? 'text/plain', 'Cache-Control': 'max-age=600', ETag: etag };
     if (from === null) { r.writeHead(200, { ...head, 'Content-Length': body.length }); r.write(body.subarray(0, 500)); return void setTimeout(() => r.destroy(), 50); }
     if (q.headers['if-none-match'] === etag) return void r.writeHead(304, head).end(); r.writeHead(200, head).end(body);
   });
@@ -110,9 +111,13 @@ const tests = {
   },
   async 'Update: a half published website is never used, and the old version stays whole'({ visit }) {
     const s = await site(A), p = await visit(s.url); await ready(p); await p.reload(); await p.waitForSelector('.panel');
-    s.dir = B; s.odd = { 'maps/field.jpg': A, 'index.html': A }; s.asked.length = 0; await back(p); for (const end = Date.now() + 15000; !s.asked.includes('maps/field.jpg') || !s.asked.includes('index.html'); await p.waitForTimeout(100)) assert.ok(Date.now() < end, 'tried'); await wait(p, async () => { const r = await navigator.serviceWorker.getRegistration(); return !r.installing; }); assert.ok(await p.evaluate(async () => !(await navigator.serviceWorker.getRegistration()).waiting));
+    s.dir = B; s.odd = { 'maps/field.jpg': A, 'maps/fort.jpg': null }; s.asked.length = 0; await back(p); for (const end = Date.now() + 15000; !s.asked.includes('maps/field.jpg'); await p.waitForTimeout(100)) assert.ok(Date.now() < end, 'tried'); await wait(p, async () => { const r = await navigator.serviceWorker.getRegistration(); return !r.installing; }); assert.ok(await p.evaluate(async () => !(await navigator.serviceWorker.getRegistration()).waiting));
     await p.reload(); await p.waitForSelector('.panel'); assert.equal(await version(p), 'AAA');
     s.odd = {}; await back(p); await says(p, WAITS); await p.reload(); await p.waitForSelector('.panel'); assert.equal(await version(p), 'BBB'); await s.stop();
+  },
+  async 'Behind Cloudflare: the page is different at every request, and it still flies without internet and updates'({ visit, ctx }) {
+    const s = await site(A); s.cloud = true; const p = await visit(s.url); await ready(p); await ctx.setOffline(true); await p.reload(); await p.waitForSelector('.panel'); await fly(p); await leave(p).catch(() => {});
+    await ctx.setOffline(false); s.dir = B; await p.reload(); await p.waitForSelector('.panel'); await back(p); await says(p, WAITS); await p.reload(); await p.waitForSelector('.panel'); assert.equal(await version(p), 'BBB'); await s.stop();
   },
   async 'A broken first download: the game works, and the next visit gets only the rest'({ visit }) {
     const s = await site(A); s.odd = { 'maps/fort.jpg': null }; let p = await visit(s.url); await says(p, FAILED); await fly(p); await p.close();

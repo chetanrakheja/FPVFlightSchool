@@ -110,6 +110,8 @@ export class LessonRunner {
   private touched = false;
   /** Battery when this step began: a crash never takes away more than was used since. */
   private full = 1;
+  /** How often the battery got empty in this step. */
+  private empties = 0;
   /** Crashes and restarts before this try began. */
   private before = 0;
   private lastStart: Spawn;
@@ -141,7 +143,7 @@ export class LessonRunner {
 
   private enter() {
     const s = this.step;
-    this.full = this.drone.charge; this.gateIndex = 0; this.hold = 0; this.stepTime = 0; this.coach = ''; this.picked = null; this.touched = false;
+    this.full = this.drone.charge; this.empties = 0; this.gateIndex = 0; this.hold = 0; this.stepTime = 0; this.coach = ''; this.picked = null; this.touched = false;
     if (s.start) { this.lastStart = s.start; this.drone.spawn(s.start, this.world); }
     this.drone.shake = s.kind === 'disarm' ? s.shake ?? 0 : 0;
     this.gateWatch.reset(); this.tricks.reset(this.drone);
@@ -280,7 +282,11 @@ export class LessonRunner {
     }
     recharge(this.pads, d, dt);
     this.signal?.update(dt, d.pos);
-    if (d.batteryOn && d.charge <= 0) { this.retries++; this.again(); this.say('The battery was empty. Charge earlier, or fly more gently.'); this.emit('retry'); return; }
+    if (d.batteryOn && d.charge <= 0) {
+      // From the last safe place it goes on with the battery of the start, and the second time with a full one. What was left then may be too little to ever finish.
+      this.retries++; if (!this.lesson.whole) this.full = this.empties++ ? 1 : Math.max(this.full, this.lesson.battery ?? 1);
+      this.again(); this.say(this.lesson.whole ? 'The battery was empty. Charge earlier, or fly more gently.' : 'The battery was empty. Here is another one, but it counts as a restart.'); this.emit('retry'); return;
+    }
     if (s.limit && this.stepTime > s.limit) return this.retry('Out of time. Try again.');
     if (this.breach()) return;
     if (this.signal && !SHOWN.includes(s.kind) && this.signal.gone > PATIENCE) return this.retry('No picture for too long. Turn back or climb as soon as it gets noisy.');

@@ -14,9 +14,9 @@ export function listFiles(dir: string): Record<string, string> {
   return Object.fromEntries(all.filter((f) => !skip(f)).map((f) => [f === 'index.html' ? '' : f.split('/').map(encodeURIComponent).join('/'), createHash('sha256').update(readFileSync(join(dir, f))).digest('base64')]));
 }
 /** The text of sw.js. It changes when any file changes, and only then: that is how browsers notice a new version. */
-export function workerText(files: Record<string, string>, code: string) {
-  const list = JSON.stringify(files, null, 1), version = createHash('sha256').update(list + code).digest('hex').slice(0, 12);
-  return `const VERSION = '${version}', FILES = ${list};\n${code}`;
+export function workerText(files: Record<string, string>, code: string, page = '') {
+  const list = JSON.stringify(files, null, 1), version = createHash('sha256').update(list + page + code).digest('hex').slice(0, 12);
+  return `const VERSION = '${version}', PAGE = ${JSON.stringify(page)}, FILES = ${list};\n${code}`;
 }
 
 /** Writes sw.js after a build. With `on` false it writes the worker that removes itself, and the game asks for none. */
@@ -28,6 +28,6 @@ export function offline(on: boolean): Plugin {
     config: () => ({ define: { 'import.meta.env.OFFLINE': JSON.stringify(on) } }),
     configResolved(c) { dir = resolve(c.root, c.build.outDir); },
     // Read from the folder itself, after everything else is written, so that public files are in the list too.
-    closeBundle: { order: 'post', sequential: true, handler() { writeFileSync(join(dir, 'sw.js'), on ? workerText(listFiles(dir), code('./worker.js')) : code('./remove.js')); } },
+    closeBundle: { order: 'post', sequential: true, handler() { writeFileSync(join(dir, 'sw.js'), on ? workerText(listFiles(dir), code('./worker.js'), readFileSync(join(dir, 'index.html'), 'utf8')) : code('./remove.js')); } },
   };
 }

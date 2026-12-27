@@ -164,6 +164,7 @@ export default {
   'Stop the slide. {1} gently.': 'सरकना रोकें। {1~}।',
   '{P+} gently through the gap.': 'बीच में से निकलने के लिए {p+~}।',
   'Good. Keep going.': 'बढ़िया। चलते रहें।',
+  'The battery was empty. Here is another one, but it counts as a restart.': 'बैटरी खत्म हो गई थी। यह लीजिए दूसरी बैटरी, पर इसे दोबारा शुरू करना गिना जाएगा।',
   'The battery was empty. Charge earlier, or fly more gently.': 'बैटरी खत्म हो गई थी। पहले चार्ज करें, या और आराम से उड़ें।',
   'Out of time. Try again.': 'समय खत्म। फिर कोशिश करें।',
   'No picture for too long. Turn back or climb as soon as it gets noisy.': 'बहुत देर तक तस्वीर नहीं थी। तस्वीर बिगड़ते ही लौटें या ऊपर जाएँ।',

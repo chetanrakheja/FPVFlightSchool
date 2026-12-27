@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { clipAt, FlightMemory, KEEP, lookout, moment, speedAt, startOf } from '../src/race/replay';
 import { Drone, holdThrottle, liftThrottle, STEP, type FlightMode, type Sticks } from '../src/sim/drone';
 import { getMap } from '../src/sim/maps';
+import { Load } from '../src/sim/load';
 import { World, type MapDef, type Prop } from '../src/sim/world';
 
 const flat = (props: Prop[] = [], heightAt = (_x: number, _z: number) => 0): MapDef => ({ id: 't', name: '', blurb: '', size: 400, ground: 'grass', props, start: { at: [0, 0, 0], heading: 0 }, pilot: [0, 0, 0], heightAt });
@@ -70,4 +71,10 @@ describe('the flight memory', () => {
       let clear = true; const p = new Vector3(), n = Math.ceil(eye.distanceTo(m.pos) / 0.1); for (let i = 1; i < n; i++) { p.lerpVectors(eye, m.pos, i / n); if (p.distanceTo(m.pos) > 0.6) r.w.collide(p, 0.02, () => { clear = false; }); } expect(clear, id).toBe(true);
     }
   });
+});
+
+it('remembers where the load was, so the replay does not tear it off its line', () => {
+  const w = new World(flat()), d = new Drone(), m = new FlightMemory(), l = new Load({ what: 'crate', name: 'crate', grams: 200 }), out = moment(); d.spawn({ at: [0, 12, 0], heading: 0, air: true }, w); d.freeze = 0; d.load = l; l.hang(d);
+  const step = (throttle: number) => { const s = { roll: 0, pitch: 0.4, yaw: 0, throttle }; d.step(STEP, s, w); m.add(d, s); }; for (let t = 0; t < 2; t += STEP) step(holdThrottle(d)); while (!d.crashed) step(0); for (let i = 0; i < 400; i++) step(0);
+  const c = m.clip()!; clipAt(c, 1, out); expect(out.held).toBe(true); expect(out.pos.distanceTo(out.load)).toBeGreaterThan(0.8); expect(out.pos.distanceTo(out.load)).toBeLessThan(Load.LINE + 0.4); expect(out.load.y).toBeGreaterThan(5);
 });

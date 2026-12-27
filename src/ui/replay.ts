@@ -72,6 +72,8 @@ export class Replay {
       cv, h('div', { class: 'say' }, h('b', {}, this.clip.reason.text), h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => this.stop() }, after ? 'Back' : 'Fly on'), h('button', { class: 'btn', onclick: () => this.rewind() }, 'Watch again'))), h('div', { class: 'progress' }, this.bar));
     this.host.ui.append(this.card); document.body.classList.add('replaying'); this.rewind();
   }
+  /** What is on the screen now: the moment, and its seconds after the crash. Null when nothing is played. */
+  get past() { return this.playing ? { m: this.m, after: this.t - this.clip!.hit } : null; }
   /** How far to move the picture up, so that the card does not cover the drone. */
   get lift() { return this.playing && this.card ? this.card.offsetHeight / 2 : 0; }
   private rewind() { this.t = startOf(this.clip!); this.stay = 0; (document.activeElement as HTMLElement | null)?.blur(); }

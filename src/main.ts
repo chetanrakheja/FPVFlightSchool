@@ -150,7 +150,8 @@ const replay: Replay = new Replay({
   go: () => { if (session.kind === 'menu') return; paused = false; if (drone.freeze > 0) { if (session.kind === 'lesson') session.runner.time -= 2 - drone.freeze; drone.freeze = 2; } },
 });
 /** Offer the replay, and count the reason for the coach. */
-function crashed() { const why = replay.crashed(input.sticks); if (why) { habits.crash(why.id, drone.mode); save(); } }
+let crashClock = 0;
+function crashed() { crashClock = trafficNow()?.time ?? 0; const why = replay.crashed(input.sticks); if (why) { habits.crash(why.id, drone.mode); save(); } }
 function endPlay() { if (session?.kind === 'free' && session.play) { view.scene.remove(session.play.view.root); session.play.view.dispose(); delete session.play; } }
 
 function startLesson(lesson: Lesson, demo = false, order?: Order, flown = false) {
@@ -679,7 +680,8 @@ function frame(now: number) {
   if (flying()) replay.watch(dt, input.sticks, input.source === 'controller');
   if (replay.playing) replay.draw(dt); else view.update(drone, mode, (session.kind === 'lesson' && session.lesson.eye) || map.pilot, tilt, store.settings.fov, dt, world.heightAt(drone.pos.x, drone.pos.z));
   showGhost();
-  const moving = trafficNow(); lively.update(moving, (session.kind === 'lesson' ? session.lesson.time ?? 'day' : session.kind === 'free' ? store.free.time : 'day') !== 'day', drone.pos); sky.update(dt, world, drone.wind, !menu && mode === 'fpv');
+  const moving = trafficNow(), past = replay.past; if (past) moving?.show(crashClock + past.after); else if (paused) moving?.show(moving.time);
+  mission.past = past?.m ?? null; lively.update(moving, (session.kind === 'lesson' ? session.lesson.time ?? 'day' : session.kind === 'free' ? store.free.time : 'day') !== 'day', drone.pos); sky.update(dt, world, drone.wind, !menu && mode === 'fpv');
   if (!paused && (moving?.alert ?? '') !== horn) { horn = moving?.alert ?? ''; if (horn) sound.beep([392, 494], 0.16); }
   const arm = session.kind === 'free' && (session.cup || session.mates) ? speak('{Arm} now.', hands()) : '';
   if (session.kind === 'free') session.cup?.draw(view.camera, arm);

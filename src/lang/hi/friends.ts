@@ -107,7 +107,6 @@ export default {
   '{1} is on. Wait for the results.': '{1} चल रहा है। नतीजों का इंतज़ार करें।',
   'A game': 'एक गेम',
   'A race': 'एक रेस',
-  '{1} {2} an older version, without tag. Reload the page there, or choose something else.': '{1} के पास पुराना वर्ज़न है, जिसमें टैग नहीं है। वहाँ पेज दोबारा लोड करें, या कुछ और चुनें।',
   'Your friends are flying now.': 'आपके दोस्त अभी उड़ रहे हैं।',
   'Invite a friend to start.': 'शुरू करने के लिए किसी दोस्त को बुलाएँ।',
   'Waiting for {1} to press Ready.': '{1} के तैयार दबाने का इंतज़ार है।',

@@ -176,15 +176,17 @@ export class MissionView {
   private glassy(g: Group, on: boolean) {
     for (const o of g.children) { const m = (o as Mesh<BufferGeometry, MeshStandardMaterial>).material; if (m.transparent !== on) { m.transparent = on; m.opacity = on ? 0.3 : 1; m.depthWrite = !on; m.needsUpdate = true; } }
   }
+  /** While a crash is shown again: where the drone and its load were then. */
+  past: { pos: Vector3; load: Vector3; held: boolean } | null = null;
   private cargoes(r: LessonRunner) {
     // A later pick-up is already waiting on the ground, so the pilot can see where to go.
     const now = new Set([...r.placed, ...(r.load ? [r.load] : [])]);
     for (const [l, g] of this.loads) if (!now.has(l)) { this.empty(g); this.cargo.remove(g); this.loads.delete(l); }
-    for (const l of now) { let g = this.loads.get(l); if (!g) this.loads.set(l, (g = this.box(l.cargo))); g.position.copy(l.pos); if (!l.held) g.quaternion.slerp(this.level, 0.25); if (l.cargo.what === 'block') this.glassy(g, l.held); }
-    const l = r.load, d = r.drone; this.line.visible = !!l?.held;
-    if (l?.held) {
-      const g = this.loads.get(l)!, dir = this.v.copy(l.pos).sub(d.pos), n = Math.max(0.05, dir.length() - l.r);
-      this.line.position.copy(d.pos); this.line.scale.y = n; dir.normalize(); this.line.quaternion.setFromUnitVectors(this.down, dir); g.quaternion.copy(this.line.quaternion);
+    for (const l of now) { let g = this.loads.get(l); if (!g) this.loads.set(l, (g = this.box(l.cargo))); const held = this.past && l === r.load ? this.past.held : l.held; g.position.copy(this.past && l === r.load ? this.past.load : l.pos); if (!held) g.quaternion.slerp(this.level, 0.25); if (l.cargo.what === 'block') this.glassy(g, held); }
+    const l = r.load, from = this.past?.pos ?? r.drone.pos, to = this.past?.load ?? l?.pos; this.line.visible = !!l && (this.past ? this.past.held : l.held);
+    if (l && to && this.line.visible) {
+      const g = this.loads.get(l)!, dir = this.v.copy(to).sub(from), n = Math.max(0.05, dir.length() - l.r);
+      this.line.position.copy(from); this.line.scale.y = n; dir.normalize(); this.line.quaternion.setFromUnitVectors(this.down, dir); g.quaternion.copy(this.line.quaternion);
     }
   }
 

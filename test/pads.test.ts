@@ -34,6 +34,11 @@ describe('charging', () => {
     for (let t = 0; t < 30 && !r.retries; t += STEP) { const s = { ...idle, throttle: d.pos.y < 1 ? 0.6 : holdThrottle(d) }; d.step(STEP, s, r.world); r.update(STEP, s); }
     expect(r.retries).toBe(1); expect(d.charge).toBe(0.02); expect(r.notice).toMatch(/battery was empty/); expect(d.onGround).toBe(true);
   });
+  it('a step that began with a nearly empty battery can still be finished', () => {
+    const d = new Drone(), r = new LessonRunner({ ...trip, whole: false, battery: 0.3, steps: [trip.steps[1]] }, d), left: number[] = []; d.spawn({ at: [0, 3, 0], heading: 0, air: true }, r.world); d.freeze = 0; d.drain = 40; d.charge = 0.01; (r as unknown as { full: number }).full = 0.01;
+    for (let t = 0; t < 60 && r.retries < 2; t += STEP) { const n = r.retries, s = { ...idle, throttle: holdThrottle(d) }; d.freeze = 0; d.armed = true; d.pos.set(9, 6, 0); d.step(STEP, s, r.world); r.update(STEP, s); if (r.retries > n) left.push(d.charge); }
+    expect(left).toEqual([0.3, 1]); expect(r.notice).toMatch(/another one/);
+  });
   it('ordinary missions still have no battery limit', () => { const d = new Drone(); new LessonRunner({ ...trip }, d); new LessonRunner(ACTIVITIES[0], d); expect(d.batteryOn).toBe(false); expect(d.charge).toBe(1); });
 });
 

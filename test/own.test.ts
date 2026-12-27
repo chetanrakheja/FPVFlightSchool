@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { reachable, troubles, wet } from '../src/lessons/own/check';
 import { MissionEditor, type MissionDraft } from '../src/lessons/own/edit';
-import { cleanMission, cleanTasks, isOwn, KINDS, missionWorld, MOST_TASKS, pads, SPEC, toLesson, type Kind, type Mission } from '../src/lessons/own/mission';
+import { cleanMission, cleanTasks, isOwn, KINDS, missionWorld, MOST_TASKS, pads, SPEC, toLesson, type Kind, type Mission, type Task } from '../src/lessons/own/mission';
 import { MISSION, missionFrom, missionLink, missionText } from '../src/lessons/own/share';
 import { reach } from '../src/race/course';
 import { Drone } from '../src/sim/drone';
@@ -51,6 +51,10 @@ describe('telling the builder what is wrong', () => {
     expect(at('photo', 0, 68)).toEqual([]); expect(at('photo', 0, 61)).toEqual(['stand']); expect(at('photo', -48, 30.5, 'field', { size: 12 })).toEqual(['view']); expect(at('photo', 0, -20, 'field', { at: [0, 0.1, -20] })).toEqual(['ground']);
   });
   it('looks for a way in the closed hall without a long wait', () => { const t = performance.now(); for (let i = 0; i < 6; i++) reachable('warehouse', [i * 2 - 5, 2, -8 - i * 5]); expect(performance.now() - t).toBeLessThan(3000); });
+  it('never works on one mission for long, whatever a link holds', () => {
+    const tasks = Array.from({ length: MOST_TASKS }, (_, i): Task => ({ kind: 'coins', at: [40 + i * 2.3, 9, 20 - i], to: [40 + i * 2.3, 9, 20 - i], turn: i * 7, size: 12, n: 12 })), t = performance.now();
+    troubles('harbour', tasks); expect(performance.now() - t).toBeLessThan(2500);
+  });
   it('sees a place that no way leads to', () => {
     const w = missionWorld('field'); expect(reachable('field', [0, 3, -20])).toBe(true); expect(reachable('warehouse', [0, 2, -10])).toBe(true); expect(reachable('bando', [0, 6, -40])).toBe(true);
     w.setLoose([[0, 5], [0, -5]].flatMap(([, d]) => [{ t: 'box', p: [100 + d, 3, -100], s: [0.4, 6, 10.4], m: 'brick' }, { t: 'box', p: [100, 3, -100 + d], s: [10.4, 6, 0.4], m: 'brick' }] as never[]).concat([{ t: 'box', p: [100, 6, -100], s: [10.4, 0.4, 10.4], m: 'brick' }] as never[]));

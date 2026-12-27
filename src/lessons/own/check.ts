@@ -58,21 +58,22 @@ const skies = new Map<MapId, boolean>();
  * Can a drone get from here to the start? Walks through the free air in small steps, up to the open sky or to the start itself.
  * Above every roof everything is joined, so reaching the sky is enough when the start can reach it too.
  */
-export function reachable(map: MapId, p: V3): boolean {
+export function reachable(map: MapId, p: V3, until = Infinity): boolean {
   const key = `${map}|${p.map((v) => v.toFixed(1))}`, old = known.get(key); if (old !== undefined) return old;
   if (known.size > 2000) known.clear();
   const s = getMap(map).start.at, home: V3 = [s[0], s[1] + 1.2, s[2]]; let sky = skies.get(map); if (sky === undefined) skies.set(map, (sky = walk(map, home, null) === true));
-  const ok = walk(map, p, sky ? null : home) !== false; known.set(key, ok); return ok;
+  const found = walk(map, p, sky ? null : home, until); if (found !== null || until === Infinity || performance.now() < until) known.set(key, found !== false); return found !== false;
 }
 /** Null when the search was given up. */
-function walk(map: MapId, p: V3, goal: V3 | null): boolean | null {
+function walk(map: MapId, p: V3, goal: V3 | null, until = Infinity): boolean | null {
   const w = missionWorld(map), body = DRONES[tiny(map) ? 'whoop' : 'trainer'].radius + 0.06, k = body * 1.9, top = topOf(map);
   if (blocked(w, ...p, body)) return false;
   const seen = new Set<number>([0]), todo: [number, number, number][] = [[0, 0, 0]], N = 4096, ways = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0], [0, 1, 0]];
   const far = (i: number, j: number, l: number) => (goal ? Math.hypot(p[0] + i * k - goal[0], p[1] + j * k - goal[1], p[2] + l * k - goal[2]) : -j);
+  let steps = 0;
   for (let c; (c = todo.pop()); ) {
     const [i, j, l] = c; if (goal ? far(i, j, l) < k * 1.5 : p[1] + j * k > top) return true;
-    if (seen.size > CELLS) return null;
+    if (seen.size > CELLS || (++steps % 128 === 0 && performance.now() > until)) return null;
     const next: [number, [number, number, number]][] = [];
     for (const [a, b, d] of ways) {
       const u = i + a, v = j + b, x = l + d, id = u + v * N + x * N * N; if (seen.has(id)) continue; seen.add(id);
@@ -86,10 +87,11 @@ function walk(map: MapId, p: V3, goal: V3 | null): boolean | null {
 /** Where the drone itself has to be for a task. */
 const places = (t: Task): [V3, 0 | 1][] => t.kind === 'photo' ? [[stand(t), 0]] : t.kind === 'coins' ? coinsOf(t).map((c) => [c, 0]) : t.kind === 'fly' ? [[t.at, 0]] : [[[t.at[0], t.at[1] + 0.8, t.at[2]], 0], ...(t.kind === 'parcel' ? [[[t.to[0], t.to[1] + 1.5, t.to[2]], 1] as [V3, 1]] : [])];
 
-/** Everything wrong with these tasks. `deep` also looks for a way to each of them, which takes longer. */
-export function troubles(map: MapId, tasks: Task[], deep = true): Trouble[] {
+/** Everything wrong with these tasks. `deep` also looks for a way to each of them, which takes longer: never more than `most` ms for all of them, so that no link can freeze the page. */
+export function troubles(map: MapId, tasks: Task[], deep = true, most = 350): Trouble[] {
+  const until = performance.now() + most;
   return tasks.flatMap((t, task) => {
     const quick = faults(map, t); if (quick.length || !deep) return quick.map((f) => ({ ...f, task }));
-    const p = places(t).find(([q]) => !reachable(map, q)); return p ? [{ task, part: p[1], kind: 'reach' as const }] : [];
+    const p = places(t).find(([q]) => performance.now() < until && !reachable(map, q, until)); return p ? [{ task, part: p[1], kind: 'reach' as const }] : [];
   });
 }

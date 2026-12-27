@@ -124,6 +124,8 @@ export class Traffic {
   constructor(map: { id: string; heightAt(x: number, z: number): number }, public time = 0) {
     this.movers = (MOVERS[map.id] ?? []).map((m) => new Mover(m)); this.flock = FLOCKS[map.id] ? new Flock(FLOCKS[map.id], map.heightAt) : null; for (const m of this.movers) m.place(time);
   }
+  /** Put everything where it is at this second, only to be looked at. Used by the replay. */
+  show(time: number) { for (const m of this.movers) m.place(time); }
   step(dt: number, d: Drone) {
     this.time += dt; this.alert = '';
     for (const m of this.movers) { m.place(this.time); m.meet(d); if (!d.crashed && m.reaches(d.pos) < 3.5) this.alert = m.def.name; }

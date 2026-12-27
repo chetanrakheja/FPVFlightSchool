@@ -23,9 +23,9 @@ export interface Person {
 }
 /** The game of tag as the host sees it: who is it, milliseconds until that pilot can tag, how long each pilot was it, and who left the game early. */
 export interface Tag { it: number; safe: number; times: [number, number][]; out: number[] }
-export interface State { /** Only in a game of tag. Older versions do not know it and skip it. */ tag?: Tag; phase: Phase; round: number; /** Milliseconds until the race is closed, once somebody has finished. */ closes: number | null; people: Person[] }
+export interface State { /** Only in a game of tag. */ tag?: Tag; phase: Phase; round: number; /** Milliseconds until the race is closed, once somebody has finished. */ closes: number | null; people: Person[] }
 
-export type Up = { t: 'hi'; v: number; name: string; drone: string; /** This version can play tag. Older ones do not say so. */ tag?: true } | { t: 'me'; round: number; ready: boolean; flying: boolean; drone: string } | { t: 'pass'; round: number; n: number; at: number } | { t: 'pong'; k: number } | { t: 'bye' };
+export type Up = { t: 'hi'; v: number; name: string; drone: string } | { t: 'me'; round: number; ready: boolean; flying: boolean; drone: string } | { t: 'pass'; round: number; n: number; at: number } | { t: 'pong'; k: number } | { t: 'bye' };
 export type Down = { t: 'welcome'; v: number; id: number } | { t: 'plan'; plan: Plan } | { t: 'state'; state: State } | { t: 'go'; round: number; wait: number } | { t: 'note'; what: 'joined' | 'left' | 'lost'; name: string } | { t: 'ping'; k: number } | { t: 'bye'; why: 'full' | 'version' | 'end' | 'noise' };
 
 const int = (v: unknown, a: number, b: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= a && v <= b;
@@ -39,7 +39,7 @@ function open(text: unknown): Raw | null { if (typeof text !== 'string' || text.
 export function readUp(text: unknown): Up | null {
   const m = open(text); if (!m) return null;
   switch (m.t) {
-    case 'hi': return int(m.v, 0, 999) && drone(m.drone) ? { t: 'hi', v: m.v, name: cleanNick(m.name), drone: m.drone, ...(m.tag === 1 ? { tag: true as const } : {}) } : null;
+    case 'hi': return int(m.v, 0, 999) && drone(m.drone) ? { t: 'hi', v: m.v, name: cleanNick(m.name), drone: m.drone } : null;
     case 'me': return int(m.round, 0, 1e6) && bool(m.ready) && bool(m.flying) && drone(m.drone) ? { t: 'me', round: m.round, ready: m.ready, flying: m.flying, drone: m.drone } : null;
     case 'pass': return int(m.round, 1, 1e6) && int(m.n, 1, 1000) && int(m.at, 0, HOUR) ? { t: 'pass', round: m.round, n: m.n, at: m.at } : null;
     case 'pong': return int(m.k, 0, 1e9) ? { t: 'pong', k: m.k } : null;

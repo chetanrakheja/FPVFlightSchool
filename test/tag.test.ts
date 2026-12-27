@@ -2,7 +2,7 @@ import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { COUNT, GuestRoom, HostRoom, type Link, type Room, type RoomEvent } from '../src/friends/room';
 import { TAG, TagGame, tagPlaces } from '../src/friends/tag';
-import { MOST, planText, readDown, readUp, stateText, type Person, type Plan } from '../src/friends/wire';
+import { MOST, planText, readDown, stateText, VERSION, type Person, type Plan } from '../src/friends/wire';
 
 const plan: Plan = { mode: 'tag', map: 'field', course: null, laps: 1 }, free: Plan = { mode: 'free', map: 'field', course: null, laps: 1 }, q = new Quaternion();
 const person = (id: number, o: Partial<Person> = {}): Person => ({ id, name: `P${id}`, drone: 'trainer', ready: false, flying: true, weak: false, passes: 0, at: 0, ...o });
@@ -22,19 +22,19 @@ describe('the rules of tag', () => {
 
 describe('messages about tag', () => {
   const state = { phase: 'fly' as const, round: 1, closes: 5000, people: [person(0), person(1)], tag: { it: 1, safe: 200, times: [[0, 10], [1, 20]] as [number, number][], out: [0] } };
-  it('are read as they were sent', () => { expect(readDown(stateText(state))).toEqual({ t: 'state', state }); expect(readDown(planText(plan))).toEqual({ t: 'plan', plan }); expect(readUp('{"t":"hi","v":1,"name":"a","drone":"whoop","tag":1}')).toHaveProperty('tag', true); expect(readUp('{"t":"hi","v":1,"name":"a","drone":"whoop","tag":"x"}')).not.toHaveProperty('tag'); });
+  it('are read as they were sent', () => { expect(readDown(stateText(state))).toEqual({ t: 'state', state }); expect(readDown(planText(plan))).toEqual({ t: 'plan', plan }); });
   it.each([5, null, {}, [], [1, 0, [[0, 1]], []], [4, 0, [[4, 1]], []], [0, -1, [[0, 1]], []], [0, 1e9, [[0, 1]], []], [0, 0, [[0, 1], [0, 2]], []], [0, 0, [[0, 1.5]], []], [0, 0, [[0]], []], [0, 0, 'x', []], [0, 0, [[0, 1]], [9]], [0, 0, [[0, 1]], Array(9).fill(0)], ['0', 0, [[0, 1]], []]])('refuses %j', (tag) => expect(readDown(JSON.stringify({ ...JSON.parse(stateText(state)), tag }))).toBeNull());
 });
 
-/** Rooms on pretend lines. `old` pilots speak and read like version 1 before tag. */
-function table(names: string[], o: { old?: string[]; r?: number; late?: number } = {}) {
+/** Rooms on pretend lines. */
+function table(names: string[], o: { r?: number; late?: number } = {}) {
   let now = 1000; const clock = () => now, log: Record<string, RoomEvent[]> = {}, raw: Record<string, string[]> = {}, on = (n: string) => (e: RoomEvent) => void (log[n] ??= []).push(e), queue: { at: number; go: () => void }[] = [];
   const host = new HostRoom('Asha', 'trainer', free, on('Asha'), clock, () => o.r ?? 0), guests: { name: string; room: GuestRoom; up: Link; cut: boolean }[] = [];
   const later = (g: { cut: boolean }, go: () => void) => { if (!o.late) { if (!g.cut) go(); } else queue.push({ at: now + o.late, go: () => { if (!g.cut) go(); } }); };
   const join = (name: string) => {
-    const g = { name, cut: false } as (typeof guests)[number], first: (() => void)[] = []; let room: GuestRoom | null = null; const down = (f: () => void) => (room ? f() : void first.push(f)), old = o.old?.includes(name);
+    const g = { name, cut: false } as (typeof guests)[number], first: (() => void)[] = []; let room: GuestRoom | null = null; const down = (f: () => void) => (room ? f() : void first.push(f));
     g.up = { text: (t) => { (raw[name] ??= []).push(t); later(g, () => down(() => room!.text(t))); }, fast: (b) => later(g, () => down(() => room!.fast(b.buffer))), close: () => {} }; host.add(g.up);
-    room = new GuestRoom({ text: (t) => later(g, () => host.text(g.up, old ? t.replace(',"tag":1', '') : t)), fast: (b) => later(g, () => host.fast(g.up, b.buffer)), close: () => {} }, name, 'trainer', free, on(name), clock); for (const f of first) f(); g.room = room; guests.push(g); return g;
+    room = new GuestRoom({ text: (t) => later(g, () => host.text(g.up, t)), fast: (b) => later(g, () => host.fast(g.up, b.buffer)), close: () => {} }, name, 'trainer', free, on(name), clock); for (const f of first) f(); g.room = room; guests.push(g); return g;
   };
   names.forEach(join); const spots = new Map<Room, [number, number, number]>();
   const pass = (ms: number) => { for (let t = 0; t < ms; t += 50) { now += 50; for (const e of queue.filter((x) => x.at <= now)) { queue.splice(queue.indexOf(e), 1); e.go(); } if (t % 400 === 0) { host.tick(); for (const g of guests) g.room.tick(); } for (const [r, p] of spots) r.here(new Vector3(...p), q, false); } };
@@ -60,10 +60,10 @@ describe('playing tag in a room', () => {
   it('ends when only one pilot is left, also when the host gives up', () => { const t = begin(['A']); t.pass(COUNT + 1000); t.guests[0].room.leave(); expect(t.host.phase).toBe('results'); const u = begin(['A', 'B'], { r: 0 }); u.pass(COUNT + 9000); u.host.mine({ flying: false }); expect(u.host.phase).toBe('fly'); expect(u.host.tag!.it).toBe(1); u.guests[0].room.mine({ flying: false }); u.pass(400); expect(u.guests[1].room.phase).toBe('results'); });
   it('a friend who joins in the middle waits, and gets no time of somebody who left', () => { const t = begin(['A', 'B'], { r: 0.4 }); t.pass(COUNT + TAG.start + 5000); t.guests[0].room.leave(); const g = t.join('N'); t.pass(400); expect(g.room.me).toBe(1); expect(g.room.self!.flying).toBe(false); expect(t.host.tag!.times.map(([i]) => i)).toEqual([0, 2]); t.spots.set(g.room, [0, 5, 0]); t.pass(8000); expect(t.host.tag!.it).toBe(0); });
   it('can be played again, with a clean slate', () => { const t = begin(['A']); t.pass(COUNT + 61000); expect(t.host.phase).toBe('results'); t.guests[0].room.mine({ ready: true }); expect(t.host.start()).toBe(true); t.pass(400); expect(t.host.tag!.times).toEqual([[0, 0], [1, 0]]); expect(t.guests[0].room.tag!.times).toEqual([[0, 0], [1, 0]]); });
-  it('a friend with an older version stays in the room: no tag for the room, but races and free flight', () => {
-    const t = table(['A', 'Old'], { old: ['Old'] }); t.host.setPlan(plan); t.pass(400); for (const g of t.guests) g.room.mine({ ready: true }); t.pass(400); expect(t.host.behind).toEqual(['Old']); expect(t.host.canStart).toBe(false); expect(t.host.start()).toBe(false);
-    for (const m of t.raw.Old) { const v = JSON.parse(m); if (v.t === 'plan') expect(['free', 'race']).toContain(v.mode); if (v.t === 'state') { expect(v.people.every((p: unknown[]) => p.length === 6)).toBe(true); expect(v.phase).toMatch(/^(room|fly|results)$/); } }
-    t.host.setPlan(free); t.pass(400); for (const g of t.guests) g.room.mine({ ready: true }); t.pass(400); expect(t.host.behind).toEqual([]); expect(t.host.start()).toBe(true); expect(t.guests[1].room.phase).toBe('fly');
+  it('a friend with an older version is told so, and the others can start', () => {
+    const t = table(['A']), said: string[] = [], old = { text: (x: string) => void said.push(x), fast: () => {}, close: () => void said.push('closed') };
+    t.host.add(old); t.host.text(old, JSON.stringify({ t: 'hi', v: VERSION - 1, name: 'Old', drone: 'trainer' })); expect(said[0]).toContain('version'); expect(said.at(-1)).toBe('closed');
+    t.host.setPlan(plan); t.pass(400); for (const g of t.guests) g.room.mine({ ready: true }); t.pass(400); expect(t.host.start()).toBe(true);
   });
   it('a friend cannot say who is "it"', () => { const t = begin(['A']); t.pass(COUNT + TAG.start + 100); t.host.text(t.guests[0].up, JSON.stringify({ t: 'state', tag: [1, 0, [[1, 0]], []] })); t.host.text(t.guests[0].up, JSON.stringify({ t: 'tag', it: 1 })); expect(t.host.tag!.it).toBe(0); });
 });

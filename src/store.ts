@@ -58,7 +58,10 @@ const defaults: Saved = {
 };
 function load(): Saved {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    // A part that is not what it should be, such as null, is left out, so its default is used and the rest is kept.
+    const fits = ([k, v]: [string, unknown]) => { const d = (defaults as unknown as Record<string, unknown>)[k]; return d === undefined || d === null || (v !== null && typeof v === typeof d && Array.isArray(v) === Array.isArray(d)); };
+    const s = Object.fromEntries(Object.entries(raw ?? {}).filter(fits)) as Partial<Saved>;
     return { ...defaults, ...s, settings: { ...defaults.settings, ...s.settings }, modes: { ...s.modes }, free: { ...defaults.free, ...s.free, weather: weatherOf(s.free?.weather) }, coach: { ...defaults.coach, ...s.coach }, tricks: { ...defaults.tricks, ...s.tricks }, streak: { ...defaults.streak, ...s.streak } };
   } catch { return structuredClone(defaults); }
 }

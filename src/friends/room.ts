@@ -61,7 +61,7 @@ export abstract class Room {
   abstract leave(): void;
 }
 
-interface Peer { link: Link; id: number; person: Person | null; since: number; heard: number; lag: number; asked: { k: number; at: number } | null; talk: Allowance; moves: Allowance; seq: number | null; /** Knows the game of tag. */ tag: boolean }
+interface Peer { link: Link; id: number; person: Person | null; since: number; heard: number; lag: number; asked: { k: number; at: number } | null; talk: Allowance; moves: Allowance; seq: number | null; }
 
 export class HostRoom extends Room {
   private readonly peers = new Map<Link, Peer>();
@@ -72,15 +72,11 @@ export class HostRoom extends Room {
   }
   get full() { return this.peers.size >= MOST - 1; }
   /** Everybody else is ready, and there is somebody. */
-  get canStart() { return this.phase !== 'fly' && this.others.length > 0 && this.others.every((p) => p.ready) && !this.behind.length; }
-  /** Friends whose version of the game cannot fly this plan. */
-  get behind() { return this.plan.mode === 'tag' ? [...this.peers.values()].filter((p) => p.person && !p.tag).map((p) => p.person!.name) : []; }
-  /** An older version does not know tag and would skip the plan. It hears of a free flight on the same map instead. */
-  private planFor(p: Peer) { return planText(this.plan.mode === 'tag' && !p.tag ? { ...this.plan, mode: 'free' } : this.plan); }
+  get canStart() { return this.phase !== 'fly' && this.others.length > 0 && this.others.every((p) => p.ready); }
 
   add(link: Link): boolean {
     const id = [1, 2, 3].find((i) => ![...this.peers.values()].some((p) => p.id === i)); if (!id) { this.tell(link, { t: 'bye', why: 'full' }); link.close(); return false; }
-    const now = this.clock(); this.peers.set(link, { link, id, person: null, since: now, heard: now, lag: 0, asked: null, talk: new Allowance(20, 60), moves: new Allowance(35, 60), seq: null, tag: false }); return true;
+    const now = this.clock(); this.peers.set(link, { link, id, person: null, since: now, heard: now, lag: 0, asked: null, talk: new Allowance(20, 60), moves: new Allowance(35, 60), seq: null }); return true;
   }
   text(link: Link, data: unknown) {
     const p = this.peers.get(link), now = this.clock(); if (!p) return;
@@ -89,8 +85,8 @@ export class HostRoom extends Room {
     if (!p.person) {
       if (m.t !== 'hi') return; if (m.v !== VERSION) return this.drop(p, 'version');
       let name = m.name; for (let i = 2; this.people.some((x) => x.name === name); i++) name = `${[...m.name].slice(0, 10).join('')} ${i}`;
-      p.tag = !!m.tag; p.person = { id: p.id, name, drone: m.drone, ready: false, flying: false, weak: false, passes: 0, at: 0 }; this.people.push(p.person); this.people.sort((a, b) => a.id - b.id);
-      this.tell(link, { t: 'welcome', v: VERSION, id: p.id }); link.text(this.planFor(p)); this.note('joined', name, p.id); this.sync(); return;
+      p.person = { id: p.id, name, drone: m.drone, ready: false, flying: false, weak: false, passes: 0, at: 0 }; this.people.push(p.person); this.people.sort((a, b) => a.id - b.id);
+      this.tell(link, { t: 'welcome', v: VERSION, id: p.id }); link.text(planText(this.plan)); this.note('joined', name, p.id); this.sync(); return;
     }
     const me = p.person;
     // What a friend said about flying before this round began no longer counts.
@@ -120,7 +116,7 @@ export class HostRoom extends Room {
   /** The connection itself broke. */
   closed(link: Link) { const p = this.peers.get(link); if (p) this.drop(p, null, 'lost'); }
 
-  setPlan(plan: Plan) { if (this.phase === 'fly') return; this.plan = plan; for (const p of this.others) p.ready = false; for (const p of this.peers.values()) if (p.person) p.link.text(this.planFor(p)); this.emit({ t: 'plan' }); this.sync(); }
+  setPlan(plan: Plan) { if (this.phase === 'fly') return; this.plan = plan; for (const p of this.others) p.ready = false; for (const p of this.peers.values()) if (p.person) p.link.text(planText(this.plan)); this.emit({ t: 'plan' }); this.sync(); }
   start(): boolean {
     if (!this.canStart) return false;
     this.begin(this.round + 1, this.plan.mode === 'free' ? 0 : COUNT);
@@ -171,7 +167,7 @@ export class GuestRoom extends Room {
   private heard: number; private readonly talk = new Allowance(80, 160); private readonly moves = new Allowance(110, 160);
   private wish: Pick<Person, 'ready' | 'flying' | 'drone'>;
   constructor(private readonly link: Link, name: string, drone: string, plan: Plan, emit: (e: RoomEvent) => void, clock: () => number = () => performance.now()) {
-    super(plan, emit, clock); this.me = -1; this.heard = clock(); this.wish = { ready: false, flying: false, drone }; this.say({ t: 'hi', v: VERSION, name: cleanNick(name), drone, tag: true });
+    super(plan, emit, clock); this.me = -1; this.heard = clock(); this.wish = { ready: false, flying: false, drone }; this.say({ t: 'hi', v: VERSION, name: cleanNick(name), drone });
   }
   text(data: unknown) {
     const now = this.clock(); if (this.over || !this.talk.take(now)) return; const m = readDown(data); if (!m) return; this.heard = now;
@@ -199,5 +195,5 @@ export class GuestRoom extends Room {
   protected spread(b: Uint8Array<ArrayBuffer>) { this.link.fast(b); }
   protected passed(n: number, at: number) { this.say({ t: 'pass', round: this.round, n, at }); }
   private end(why: 'full' | 'version' | 'end' | 'noise' | 'lost' | 'left') { if (this.over) return; this.over = true; this.people = this.people.filter((p) => p.id === this.me); this.seen.clear(); this.link.close(); this.emit({ t: 'end', why }); }
-  private say(m: Up) { this.link.text(JSON.stringify(m.t === 'hi' ? { ...m, tag: 1 } : m)); }
+  private say(m: Up) { this.link.text(JSON.stringify(m)); }
 }

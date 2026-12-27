@@ -15,6 +15,8 @@ describe('the list of files for flying without internet', () => {
   it('gives another worker when a file changes, and the same one when nothing did', () => {
     const before = workerText(listFiles(dir), 'x'); expect(workerText(listFiles(dir), 'x')).toBe(before);
     put('sw.js', 'other'); expect(workerText(listFiles(dir), 'x')).toBe(before);
+    // The start page is inside the worker, because Cloudflare changes it on the way.
+    expect(workerText({}, 'x', '<p>"`${1}</p>')).toContain('PAGE = "<p>\\"`${1}</p>"'); expect(workerText({}, 'x', 'a')).not.toBe(workerText({}, 'x', 'b'));
     put('maps/a.jpg', 'new picture'); expect(workerText(listFiles(dir), 'x')).not.toBe(before);
   });
 });

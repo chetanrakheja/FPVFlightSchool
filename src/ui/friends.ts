@@ -203,10 +203,9 @@ export class FriendsPages {
         this.host.field('Mode', { angle: 'Levels itself.', horizon: 'Levels itself, but full stick flips.', acro: 'No levelling at all.' }[store.free.mode], seg<FlightMode>(store.free.mode, [['angle', 'Self-level'], ['horizon', 'Horizon'], ['acro', 'Acro']], (v) => { store.free.mode = v; save(); }))];
     });
     const name = plan.mode === 'race' ? `Race: ${plan.course!.name}` : plan.mode === 'tag' ? `Tag: ${getMap(plan.map).name}` : `Fly freely: ${getMap(plan.map).name}`, self = r.self, btn = (t: string, go: () => void, off = false, cls = 'go') => h('button', { class: `btn ${cls}`, disabled: off, onclick: go }, t);
-    const old = r instanceof HostRoom ? r.behind : [];
-    this.part('bar', [name, plan.laps, old, r.phase, r.others.map((p) => p.ready), self?.ready, r.over], () => {
+    this.part('bar', [name, plan.laps, r.phase, r.others.map((p) => p.ready), self?.ready, r.over], () => {
       const late = busy && plan.mode === 'free', racing = busy && plan.mode !== 'free', wait = r.others.filter((p) => !p.ready).map((p) => p.name);
-      const text = racing ? `${plan.mode === 'tag' ? 'A game' : 'A race'} is on. Wait for the results.` : old.length ? `${old.join(' and ')} ${old.length > 1 ? 'have' : 'has'} an older version, without tag. Reload the page there, or choose something else.` : late ? 'Your friends are flying now.' : r instanceof HostRoom ? (!r.others.length ? 'Invite a friend to start.' : wait.length ? `Waiting for ${wait.join(', ')} to press Ready.` : 'Everybody is ready.') : self?.ready ? 'Waiting for the host to start.' : 'Press Ready when you want to fly.';
+      const text = racing ? `${plan.mode === 'tag' ? 'A game' : 'A race'} is on. Wait for the results.` : late ? 'Your friends are flying now.' : r instanceof HostRoom ? (!r.others.length ? 'Invite a friend to start.' : wait.length ? `Waiting for ${wait.join(', ')} to press Ready.` : 'Everybody is ready.') : self?.ready ? 'Waiting for the host to start.' : 'Press Ready when you want to fly.';
       return [h('div', {}, h('b', {}, name), h('span', {}, text)), h('div', { class: 'row' },
         r instanceof HostRoom && busy && btn('End', () => r.gather(), false, ''),
         late ? btn('Fly', () => { r.mine({ flying: true }); this.go(); }) : racing ? null : r instanceof HostRoom ? btn('Start', () => r.start(), !r.canStart) : btn(self?.ready ? 'Not ready' : 'Ready', () => r.mine({ ready: !self?.ready }), false, self?.ready ? '' : 'go'))];
