@@ -323,3 +323,8 @@ details summary { cursor: pointer; font-weight: 600; padding: 8px 0; } .launch .
 .place { display: none; width: 100%; aspect-ratio: 16 / 7; object-fit: cover; border-radius: 8px; margin-bottom: 14px; }
 @media (max-width: 720px), (max-height: 480px) { .place { display: block; } }
 .map .best { display: block; margin-top: 4px; font-weight: 600; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 4px 6px; } .chips:not(:empty) { margin-top: 5px; }
+.chips span { display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; padding: 2px 7px 2px 2px; background: rgba(12, 20, 17, .1); font: 400 12px var(--mono); white-space: nowrap; } .chips .on { box-shadow: 0 0 0 2px currentColor; }
+.chips i { min-width: 18px; border-radius: 4px; color: #101512; font: 600 13px/18px var(--body); text-align: center; text-shadow: none; }
+.touch .chips span { background: rgba(12, 20, 17, .45); font-size: 11px; }

@@ -1,5 +1,9 @@
+import { delivery } from './delivery-page';
+import { explore } from './explore-page';
+import { precision } from './precision-page';
 import { roulette } from './roulette-page';
+import { survival } from './survival-page';
 import type { Mode } from './types';
 
 /** Every mode on the Challenges page, in this order. To add one, write it in its own files and put it in this list. */
-export const MODES: Mode[] = [roulette];
+export const MODES: Mode[] = [roulette, delivery, survival, explore, precision];

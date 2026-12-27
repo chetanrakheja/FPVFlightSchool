@@ -6,6 +6,8 @@ import type { MapDef, V3 } from '../sim/world';
 /** Where to go now. Drawn as a marker on the screen and on the small round map. */
 export interface Goal { at: V3; r: number; tall: number; label?: string; color?: string }
 export interface ModeResult { title: string; /** Name and value, one row each. */ rows: [string, string][]; /** A new best score. */ best?: boolean }
+/** A small label under the task text, such as an open order. `on` marks the one that is chosen now. */
+export interface Chip { mark: string; color: string; text: string; on?: boolean }
 export type ModeEvent = 'good' | 'great' | 'bad' | 'tick';
 
 /**
@@ -20,6 +22,10 @@ export abstract class ModeFlight extends FreeFlight {
   status = '';
   /** 0..1 for the bar, or null for no bar. */
   progress: number | null = null;
+  /** Things to choose from, or to tick off. Two or three short ones fit on a phone. */
+  chips: Chip[] = [];
+  /** Show the second picture that looks straight down (FPV view only), as in the delivery missions. */
+  lookDown = false;
   result: ModeResult | null = null;
   /** Seconds since the first take-off. The clock waits on the ground until then. */
   clock = 0; started = false; crashes = 0;
@@ -63,6 +69,8 @@ export interface ModeHost {
   seg<T extends string | number>(value: T, options: [T, string][], pick: (v: T) => void): HTMLElement;
   /** Show this map behind the page. */
   backdrop(map: string, time?: 'day' | 'dusk' | 'night'): void;
+  /** Address of the picture of a map. */
+  picture(map: string): string;
   start(p: Play): void; home(): void;
 }
 export interface Mode { id: string; title: string; about: string; /** Map whose picture stands on the card. */ map: string; /** Shown on the card, such as the best score. */ note?(): string; page(host: ModeHost): void }
