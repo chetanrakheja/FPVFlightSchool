@@ -491,7 +491,7 @@ function jobsPage() {
 }
 
 const modeHost: ModeHost = {
-  shell, field: (...a) => field(...a), start: startPlay, home: () => openMenu('modes'), backdrop: (m, t) => backdrop(m as MapId, t),
+  shell, field: (...a) => field(...a), start: startPlay, picture: (m) => mapPicture(m), home: () => openMenu('modes'), backdrop: (m, t) => backdrop(m as MapId, t),
   seg: (value, options, pick) => h('div', { class: 'seg' }, options.map(([v, t]) => h('button', { 'aria-pressed': String(v === value), onclick: () => pick(v) }, t))),
 };
 function modesPage() {
@@ -586,7 +586,7 @@ function keepUp(now: number, dt: number) {
   if (now - slowSince > 3000) { slowSince = now; average = 1 / 60; view.easeOff(); }
 }
 /** With a load, FPV pilots also need to see what is under the drone. */
-const downBox = () => (session.kind === 'lesson' && camera === 'fpv' && !drone.crashed && ['pickup', 'drop'].includes(session.runner.step.kind) && sideBox(input.source === 'touch').w >= 44 ? sideBox(input.source === 'touch') : null);
+const downBox = () => ((session.kind === 'lesson' ? ['pickup', 'drop'].includes(session.runner.step.kind) : playing()?.lookDown) && camera === 'fpv' && !drone.crashed && sideBox(input.source === 'touch').w >= 44 ? sideBox(input.source === 'touch') : null);
 function draw() { view.render(); const b = downBox(); if (b) mission.lookDown(view.renderer, view.scene, drone, b); }
 function frame(now: number) {
   requestAnimationFrame(frame);
