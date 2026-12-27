@@ -6,11 +6,11 @@ export type Material =
   | 'concrete' | 'plaster' | 'brick' | 'metal' | 'wood' | 'white' | 'orange' | 'dark'
   | 'glass' | 'roof' | 'containerA' | 'containerB' | 'stone' | 'led'
   | 'mint' | 'rose' | 'gold' | 'blue' | 'lake' | 'road' | 'solar' | 'wheat' | 'leaf' | 'carton' | 'ceiling'
-  | 'board' | 'sandstone' | 'score' | 'tile' | 'rug' | 'teak' | 'pinkLight' | 'blueLight' | 'amberLight' | 'sea' | 'containerC' | 'containerD';
+  | 'board' | 'sandstone' | 'score' | 'tile' | 'rug' | 'teak' | 'pinkLight' | 'blueLight' | 'amberLight' | 'sea' | 'containerC' | 'containerD' | 'limewash' | 'ochre' | 'flood';
 
 /** Everything in a map is one of these. Colliders and meshes are both built from this list, so they can never disagree. */
 export type Prop =
-  | { t: 'box'; p: V3; s: V3; yaw?: number; roll?: number; m: Material; ghost?: boolean; round?: boolean }
+  | { t: 'box'; p: V3; s: V3; yaw?: number; roll?: number; m: Material; ghost?: boolean; round?: boolean; /** Draw one side only: 0 east, 1 west, 2 top, 3 bottom, 4 south, 5 north. For flat things on a wall, whose other sides nobody sees. */ face?: number }
   | { t: 'cyl'; p: V3; r: number; h: number; m: Material; ghost?: boolean }
   | { t: 'tree'; p: V3; h: number; kind: 'broad' | 'pine' };
 
@@ -34,6 +34,8 @@ export interface MapDef {
   props: Prop[];
   /** A hole in the flat ground. Solid props form its sides and floor. */
   cutout?: { x0: number; x1: number; z0: number; z1: number };
+  /** The ground is level everywhere, in steps: roofs, streets, water. A landing beside a wall is then a level landing. */
+  steps?: boolean;
   /** Laps are timed in free flight when a map has a circuit. */
   circuit?: Gate[];
   start: { at: V3; heading: number };
@@ -88,7 +90,7 @@ export class World {
   heightAt(x: number, z: number) { return this.map.heightAt(x, z); }
 
   normalAt(x: number, z: number, out = new Vector3()) {
-    if (this.map.cutout) return out.set(0, 1, 0);
+    if (this.map.cutout || this.map.steps) return out.set(0, 1, 0);
     const e = 0.4;
     return out.set(
       this.heightAt(x - e, z) - this.heightAt(x + e, z), 2 * e,
