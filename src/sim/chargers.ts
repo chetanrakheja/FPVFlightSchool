@@ -15,6 +15,7 @@ export const CHARGERS: Record<string, Charger[]> = {
   farm: at([0, -30], [70, -50]), village: at([40, 0], [60, -80]), energy: at([-30, -80], [100, -80]), warehouse: at([0, -30]),
   house: [{ at: [1, 0, -10], r: 0.4 }], quake: at([20, -90], [60, -50]), arena: at([30, 0], [-30, -60]), stadium: at([0, -60], [-40, -30]),
   fort: at([-30, -40], [50, -60]), railway: at([-20, 40], [40, -40]),
+  harbour: at([-14, 14], [-60, -64], [8, 22]),
 };
 
 /** The pad the drone stands on, if any. */

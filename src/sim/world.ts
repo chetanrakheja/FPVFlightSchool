@@ -6,7 +6,7 @@ export type Material =
   | 'concrete' | 'plaster' | 'brick' | 'metal' | 'wood' | 'white' | 'orange' | 'dark'
   | 'glass' | 'roof' | 'containerA' | 'containerB' | 'stone' | 'led'
   | 'mint' | 'rose' | 'gold' | 'blue' | 'lake' | 'road' | 'solar' | 'wheat' | 'leaf' | 'carton' | 'ceiling'
-  | 'board' | 'sandstone' | 'score' | 'tile' | 'rug' | 'teak' | 'pinkLight' | 'blueLight' | 'amberLight';
+  | 'board' | 'sandstone' | 'score' | 'tile' | 'rug' | 'teak' | 'pinkLight' | 'blueLight' | 'amberLight' | 'sea' | 'containerC' | 'containerD';
 
 /** Everything in a map is one of these. Colliders and meshes are both built from this list, so they can never disagree. */
 export type Prop =
@@ -117,8 +117,15 @@ export class World {
     }
   }
 
+  private loose: Collider[] = []; private fresh: Collider[] | null = null;
+  /** Solid things put down during a flight, such as stacked crates. Each call replaces the ones before. */
+  setLoose(props: Prop[]) {
+    if (this.loose.length) for (const list of this.grid.values()) for (const c of this.loose) { const i = list.indexOf(c); if (i >= 0) list.splice(i, 1); }
+    this.fresh = this.loose = []; for (const p of props) this.add(p); this.fresh = null;
+  }
+
   private insert(c: Collider, x: number, z: number, ex: number, ez: number) {
-    const pad = 0.5;
+    const pad = 0.5; this.fresh?.push(c);
     for (let i = Math.floor((x - ex - pad) / CELL); i <= Math.floor((x + ex + pad) / CELL); i++)
       for (let k = Math.floor((z - ez - pad) / CELL); k <= Math.floor((z + ez + pad) / CELL); k++) {
         const key = `${i},${k}`;

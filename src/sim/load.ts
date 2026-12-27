@@ -2,8 +2,8 @@ import { MathUtils, Vector3 } from 'three';
 import { G, type Drone } from './drone';
 import type { World } from './world';
 
-export type CargoKind = 'crate' | 'medicine' | 'parcel' | 'relief' | 'sandbag';
-export interface Cargo { what: CargoKind; name: string; grams: number }
+export type CargoKind = 'crate' | 'medicine' | 'parcel' | 'relief' | 'sandbag' | 'block';
+export interface Cargo { what: CargoKind; name: string; grams: number; /** Half the height, when it is not the usual size. */ size?: number; color?: string }
 
 /** Something carried on a short line under the drone. The line can only pull, so the load swings and goes slack like a real one. */
 export class Load {
@@ -19,9 +19,12 @@ export class Load {
   share = 0;
   private readonly n = new Vector3();
 
-  constructor(readonly cargo: Cargo) {}
+  /** Half the height of this load. */
+  readonly r: number;
 
-  place(x: number, y: number, z: number) { this.pos.set(x, y + Load.R, z); this.vel.set(0, 0, 0); this.held = false; this.resting = true; this.share = this.impact = 0; }
+  constructor(readonly cargo: Cargo) { this.r = cargo.size ?? Load.R; }
+
+  place(x: number, y: number, z: number) { this.pos.set(x, y + this.r, z); this.vel.set(0, 0, 0); this.held = false; this.resting = true; this.share = this.impact = 0; }
   hang(d: Drone) { this.pos.copy(d.pos); this.pos.y -= Load.LINE; this.vel.copy(d.vel); this.held = true; this.resting = false; this.impact = 0; this.share = this.cargo.grams / d.spec.grams; }
   release() { this.held = false; this.impact = 0; }
 
@@ -43,9 +46,9 @@ export class Load {
     this.share += (Math.max(0, up) - this.share) * Math.min(1, dt * 12);
     this.pos.addScaledVector(this.vel, dt);
     this.resting = false;
-    const floor = world.heightAt(this.pos.x, this.pos.z) + Load.R;
+    const floor = world.heightAt(this.pos.x, this.pos.z) + this.r;
     if (this.pos.y <= floor) { this.pos.y = floor; this.land(dt); }
-    world.collide(this.pos, Load.R, ({ normal, depth }) => {
+    world.collide(this.pos, this.r, ({ normal, depth }) => {
       this.pos.addScaledVector(normal, depth);
       if (normal.y > 0.7) return this.land(dt);
       const v = this.vel.dot(normal); if (v < 0) this.vel.addScaledVector(normal, -v * 1.2);

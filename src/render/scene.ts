@@ -26,7 +26,7 @@ const TINT: Record<Material, string> = {
   mint: '#70c6ac', rose: '#e88279', gold: '#ffbf3a', blue: '#3272af', lake: '#388c94', road: '#777372', solar: '#ffffff',
   wheat: '#ffd15c', leaf: '#7cba3e', carton: '#ffffff', ceiling: '#dce4e8', pinkLight: '#ff397d', blueLight: '#36efff', amberLight: '#ffb323',
   concrete: '#c9c6be', plaster: '#efe6d2', brick: '#ffffff', metal: '#a9b2b6', wood: '#8a6238', white: '#f3f1ea', orange: '#e4521b', dark: '#2a2f31',
-  glass: '#4c6a78', roof: '#a5553a', containerA: '#c2502f', containerB: '#2f6f73', stone: '#a29c90', led: '#fff6da',
+  glass: '#4c6a78', roof: '#a5553a', containerA: '#c2502f', containerB: '#2f6f73', containerC: '#2f5fa8', containerD: '#d99a2b', sea: '#ffffff', stone: '#a29c90', led: '#fff6da',
 };
 const ORANGE = 0xff5a1f, WHITE = 0xfffaf0, GREEN = 0x37b36b;
 
@@ -40,8 +40,8 @@ function boxGeometry(p: Extract<Prop, { t: 'box' }>) {
   }
   const [w, h, d] = p.s, g = new BoxGeometry(w, h, d), uv = g.attributes.uv as BufferAttribute;
   // Scale the texture to real size (2 m per tile) so walls give a true sense of distance.
-  const f: [number, number][] = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
-  if (p.m !== 'carton' && p.m !== 'score' && p.m !== 'board') for (let i = 0; i < 24; i++) { const [a, b] = f[(i / 4) | 0]; uv.setXY(i, (uv.getX(i) * a) / 2, (uv.getY(i) * b) / 2); }
+  const tile = p.m === 'sea' ? 24 : 2, f: [number, number][] = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  if (p.m !== 'carton' && p.m !== 'score' && p.m !== 'board') for (let i = 0; i < 24; i++) { const [a, b] = f[(i / 4) | 0]; uv.setXY(i, (uv.getX(i) * a) / tile, (uv.getY(i) * b) / tile); }
   if (p.roll) g.rotateZ(rad(p.roll));
   if (p.yaw) g.rotateY(-rad(p.yaw));
   return g.translate(...p.p);
@@ -198,6 +198,7 @@ export class View {
     if (map.id === 'stadium' && time !== 'day') {
       this.hemi.color.set(0xe1f2ff); this.hemi.groundColor.set(0x849a77); this.hemi.intensity = 2;
     }
+    if (map.id === 'harbour' && time === 'night') { this.hemi.color.set(0x9db4dc); this.hemi.intensity = 1.3; }
     if (map.id === 'arena' && time === 'night') { this.hemi.color.set(0xc5cbff); this.hemi.intensity = 1.2; }
 
     this.well = map.id === 'fort';
@@ -218,7 +219,7 @@ export class View {
       }
     }
     this.ground(map, high);
-    if (map.id === 'arena' && time !== 'day') this.fairLights(map.props);
+    if ((map.id === 'arena' || map.id === 'harbour') && time !== 'day') this.fairLights(map);
     this.solids(map.props, time, map.id === 'house' && !high ? 8 : 20);
     this.trees(map.props.filter((p) => p.t === 'tree'), high);
     this.world.add(buildPads(map.chargers ?? [], (k) => this.texture(k), this.texture('glow'), time !== 'day'));
@@ -287,13 +288,14 @@ export class View {
     tufts.count = used; this.tufts = tufts; tufts.receiveShadow = true; this.world.add(tufts);
   }
 
-  private fairLights(props: Prop[]) {
-    const lamps = props.filter((p) => p.t === 'box' && (p.m.endsWith('Light') || p.m === 'led') && p.p[1] < 6 && p.s[1] > 0.2);
+  private fairLights({ id, props, heightAt }: MapDef) {
+    // On the harbour the lamps hang high, and shine on the quay or on the water below them.
+    const lamps = props.filter((p) => p.t === 'box' && (id === 'harbour' ? p.m === 'led' && p.p[1] > 4 : (p.m.endsWith('Light') || p.m === 'led') && p.p[1] < 6 && p.s[1] > 0.2));
     const mat = new MeshBasicMaterial({ map: this.texture('glow'), transparent: true, opacity: 0.55, depthWrite: false, blending: AdditiveBlending });
     const glow = new InstancedMesh(new PlaneGeometry(15, 15).rotateX(-Math.PI / 2), mat, lamps.length);
     lamps.forEach((p, i) => {
       if (p.t !== 'box') return;
-      glow.setMatrixAt(i, new Matrix4().makeTranslation(p.p[0], 0.03, p.p[2])); glow.setColorAt(i, new Color(TINT[p.m]));
+      glow.setMatrixAt(i, new Matrix4().makeTranslation(p.p[0], heightAt(p.p[0], p.p[2]) + 0.03, p.p[2])); glow.setColorAt(i, new Color(TINT[p.m]));
     });
     this.world.add(glow);
   }
@@ -312,8 +314,8 @@ export class View {
   private material(m: Material, night: boolean): ThreeMaterial {
     if (m === 'score' || m === 'board') return new MeshBasicMaterial({ map: this.texture(m), toneMapped: false });
     if (m === 'led' || m.endsWith('Light')) return new MeshBasicMaterial({ color: TINT[m], toneMapped: false, polygonOffset: m === 'led', polygonOffsetUnits: -2, polygonOffsetFactor: -1 });
-    const map = m === 'sandstone' || m === 'tile' || m === 'rug' ? m : m === 'wheat' || m === 'leaf' ? 'crop' : m === 'carton' || m === 'solar' || m === 'brick' ? m : m === 'concrete' || m === 'plaster' || m === 'stone' || m === 'roof' ? 'concrete' : m === 'metal' || m === 'containerA' || m === 'containerB' ? 'metal' : null;
-    return new MeshStandardMaterial({ color: TINT[m], map: map && this.texture(map), roughness: m === 'glass' ? 0.2 : 0.85, metalness: m === 'metal' ? 0.3 : 0, ...(m === 'glass' && night ? { emissive: new Color('#c98f3f'), emissiveIntensity: 0.5 } : {}) });
+    const map = m === 'sandstone' || m === 'tile' || m === 'rug' || m === 'sea' ? m : m === 'wheat' || m === 'leaf' ? 'crop' : m === 'carton' || m === 'solar' || m === 'brick' ? m : m === 'concrete' || m === 'plaster' || m === 'stone' || m === 'roof' ? 'concrete' : m === 'metal' || m.startsWith('container') ? 'metal' : null;
+    return new MeshStandardMaterial({ color: TINT[m], map: map && this.texture(map), roughness: m === 'glass' ? 0.2 : m === 'sea' ? 0.35 : 0.85, metalness: m === 'metal' ? 0.3 : 0, ...(m === 'glass' && night ? { emissive: new Color('#c98f3f'), emissiveIntensity: 0.5 } : {}) });
   }
 
   private solids(props: Prop[], time: TimeOfDay, sides: number) {

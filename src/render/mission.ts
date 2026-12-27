@@ -1,13 +1,14 @@
 import {
   AdditiveBlending, Color, BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, DataTexture, DoubleSide, Group, LinearFilter,
-  Mesh, MeshBasicMaterial, MeshStandardMaterial, NearestFilter, Object3D, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, RGBAFormat, RingGeometry, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3, type Material, type Scene, type WebGLRenderer,
+  Mesh, MeshBasicMaterial, MeshStandardMaterial, NearestFilter, Object3D, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, Quaternion, RGBAFormat, RingGeometry, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3, type Material, type Scene, type WebGLRenderer,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Collect, Follow, Football, Inspect, Search, Trolley } from '../lessons/jobs';
+import type { Collect, Drop, Follow, Football, Inspect, Search, Trolley } from '../lessons/jobs';
 import { Cover } from '../lessons/jobs';
 import type { LessonRunner } from '../lessons/runner';
 import type { Step } from '../lessons/types';
-import { Load, type CargoKind } from '../sim/load';
+import { HALF } from '../lessons/stack';
+import { Load, type Cargo, type CargoKind } from '../sim/load';
 import type { Drone } from '../sim/drone';
 import { headingVec, rad, type V3 } from '../sim/world';
 
@@ -15,6 +16,7 @@ const ORANGE = '#ff5a1f', GREEN = '#37b36b', PAPER = '#fffaf0', BLUE = '#58c4ff'
 const CARGO: Record<CargoKind, { size: V3; color: string; band: string }> = {
   crate: { size: [0.4, 0.34, 0.4], color: '#a8743c', band: '#6b4520' }, medicine: { size: [0.42, 0.32, 0.34], color: '#fbfaf5', band: '#d8301f' },
   parcel: { size: [0.42, 0.3, 0.34], color: '#c79a63', band: '#2b6fb5' }, relief: { size: [0.46, 0.32, 0.36], color: '#2f79c2', band: '#fffaf0' }, sandbag: { size: [0.4, 0.26, 0.3], color: '#d9b36a', band: '#ff5a1f' },
+  block: { size: [2 * HALF, 0.6, 2 * HALF], color: '#e8a13a', band: '#fffaf0' },
 };
 const solid = (color: string, extra: object = {}) => new MeshStandardMaterial({ color, roughness: 0.75, ...extra });
 const flat = (color: string, opacity = 1) => new MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity >= 1, side: DoubleSide });
@@ -32,7 +34,7 @@ export class MissionView {
   private spot: Mesh | null = null; private drops: Points | null = null; private readonly fall: { p: Vector3; v: Vector3 }[] = [];
   private pops: { o: Object3D; t: number }[] = [];
   private next = 0; private time = 0;
-  private readonly v = new Vector3(); private readonly down = new Vector3(0, -1, 0);
+  private readonly v = new Vector3(); private readonly down = new Vector3(0, -1, 0); private readonly level = new Quaternion();
 
   constructor() { this.root.add(this.scene, this.cargo, this.line); }
 
@@ -81,8 +83,9 @@ export class MissionView {
     if (s.kind === 'pickup') {
       this.add(new RingGeometry(0.9, 1.02, 40).rotateX(-Math.PI / 2), flat(ORANGE, 0.9), s.at[0], s.at[1] + 0.05, s.at[2]); arrow(s.at[0], s.at[1] + 2.9, s.at[2], 0.7);
     } else if (s.kind === 'drop') {
-      for (const [k, c] of [[1, ORANGE], [0.62, PAPER], [0.28, ORANGE]] as const) this.add(new RingGeometry(s.r * k - 0.16 * Math.min(1, s.r / 2.5), s.r * k, 48).rotateX(-Math.PI / 2), flat(c, 0.95), s.at[0], s.at[1] + 0.06, s.at[2]);
-      this.add(new CircleGeometry(s.r, 48).rotateX(-Math.PI / 2), flat('#1b2723', 0.35), s.at[0], s.at[1] + 0.04, s.at[2]); arrow(s.at[0], s.at[1] + 5.5, s.at[2]);
+      const { at } = (r.job as Drop).s;
+      for (const [k, c] of [[1, ORANGE], [0.62, PAPER], [0.28, ORANGE]] as const) this.add(new RingGeometry(s.r * k - 0.16 * Math.min(1, s.r / 2.5), s.r * k, 48).rotateX(-Math.PI / 2), flat(c, 0.95), at[0], at[1] + 0.06, at[2]);
+      this.add(new CircleGeometry(s.r, 48).rotateX(-Math.PI / 2), flat('#1b2723', 0.35), at[0], at[1] + 0.04, at[2]); arrow(at[0], at[1] + 5.5, at[2]);
     } else if (s.kind === 'trolley') this.trolley();
     else if (s.kind === 'football') this.keeper();
     else if (s.kind === 'cover' && r.job instanceof Cover) this.plot(r.job);
@@ -90,7 +93,7 @@ export class MissionView {
       const near = (s.near + s.far) / 2, f = headingVec(p.side), o = this.add(new TorusGeometry(near * 0.1, near * 0.008, 8, 40), new MeshBasicMaterial({ color: PAPER, transparent: true, depthTest: false }), p.at[0] + f.x * 0.06, p.at[1], p.at[2] + f.z * 0.06);
       o.rotation.y = -rad(p.side); o.renderOrder = 4; this.parts.push(o);
       if (r.lesson.drone === 'whoop') { const card = this.add(new PlaneGeometry(0.36, 0.24), flat('#ffffff'), p.at[0] + f.x * 0.02, p.at[1], p.at[2] + f.z * 0.02); card.rotation.y = -rad(p.side) + Math.PI; for (let i = 0; i < 9; i++) { const b = this.add(new PlaneGeometry(0.008 + (i % 3) * 0.006, 0.13), flat('#111111')); card.add(b); b.position.set(-0.13 + i * 0.032, 0, 0.004); } }
-    } else if (s.kind === 'search') s.targets.forEach((t, i) => (s.what === 'goat' ? this.goat(t, i) : s.what === 'person' ? this.person(t, i, ground(t[0], t[2])) : this.panel(t)));
+    } else if (s.kind === 'search') s.targets.forEach((t, i) => (s.what === 'container' ? this.roofMark(t) : s.what === 'goat' ? this.goat(t, i) : s.what === 'person' ? this.person(t, i, ground(t[0], t[2])) : this.panel(t)));
     else if (s.kind === 'collect') s.items.forEach((p, i) => this.parts.push(s.what === 'balloon' ? this.balloon(p, i) : this.coin(p)));
     else if (s.kind === 'follow') this.parts.push(s.what === 'jeep' ? this.jeep() : this.firefly());
     else if (s.kind === 'orbit') {
@@ -130,8 +133,8 @@ export class MissionView {
   }
 
   /* cargo */
-  private box(k: CargoKind) {
-    const g = new Group(), { size: [w, h, d], color, band } = CARGO[k];
+  private box({ what: k, color: own }: Cargo) {
+    const g = new Group(), { size: [w, h, d], color: usual, band } = CARGO[k], color = own ?? usual;
     this.add(new BoxGeometry(w, h, d), solid(color), 0, 0, 0, g); this.add(new BoxGeometry(w * 0.16, h + 0.01, d + 0.01), solid(band), 0, 0, 0, g);
     if (k === 'medicine') this.add(new BoxGeometry(w * 0.5, h + 0.012, d * 0.16), solid(band), 0, 0, 0, g); else this.add(new BoxGeometry(w + 0.01, h + 0.01, d * 0.16), solid(band), 0, 0, 0, g);
     this.add(new TorusGeometry(0.05, 0.012, 6, 16), solid('#33393b'), 0, h / 2 + 0.04, 0, g);
@@ -141,10 +144,10 @@ export class MissionView {
     // A later pick-up is already waiting on the ground, so the pilot can see where to go.
     const now = new Set([...r.placed, ...(r.load ? [r.load] : [])]);
     for (const [l, g] of this.loads) if (!now.has(l)) { this.empty(g); this.cargo.remove(g); this.loads.delete(l); }
-    for (const l of now) { let g = this.loads.get(l); if (!g) this.loads.set(l, (g = this.box(l.cargo.what))); g.position.copy(l.pos); }
+    for (const l of now) { let g = this.loads.get(l); if (!g) this.loads.set(l, (g = this.box(l.cargo))); g.position.copy(l.pos); if (!l.held) g.quaternion.slerp(this.level, 0.25); }
     const l = r.load, d = r.drone; this.line.visible = !!l?.held;
     if (l?.held) {
-      const g = this.loads.get(l)!, dir = this.v.copy(l.pos).sub(d.pos), n = Math.max(0.05, dir.length() - 0.18);
+      const g = this.loads.get(l)!, dir = this.v.copy(l.pos).sub(d.pos), n = Math.max(0.05, dir.length() - l.r);
       this.line.position.copy(d.pos); this.line.scale.y = n; dir.normalize(); this.line.quaternion.setFromUnitVectors(this.down, dir); g.quaternion.copy(this.line.quaternion);
     }
   }
@@ -241,6 +244,13 @@ export class MissionView {
     // Lies on the tilted glass: high edge to the north, as the map builds it.
     const o = this.add(new PlaneGeometry(5.6, 3.5), new MeshBasicMaterial({ color: '#ff7a1a', transparent: true, opacity: 0.92, side: DoubleSide }), t[0], t[1] + 0.14, t[2]); o.rotation.x = -Math.PI / 2 + Math.atan2(1.2, 3.6);
     const hot = this.add(new CircleGeometry(0.8, 24), flat('#fff1a8', 0.9)); o.add(hot); hot.position.set(0.8, -0.3, 0.02); this.parts.push(o);
+  }
+  /** An orange roof with a white cross. The search looks for the shape as well as the colour. */
+  private roofMark(t: V3) {
+    this.mark(t[0], t[1], t[2], 5);
+    const g = new Group(); this.add(new PlaneGeometry(2.3, 11.9).rotateX(-Math.PI / 2), flat('#ff7a1a'), 0, 0, 0, g);
+    for (const s of [-1, 1]) this.add(new PlaneGeometry(0.42, 4.2).rotateX(-Math.PI / 2).rotateY(s * 0.5), flat(PAPER), 0, 0.02, 0, g);
+    g.position.set(t[0], t[1] + 0.05, t[2]); this.scene.add(g); this.parts.push(g);
   }
   private balloon(p: V3, i: number) {
     const g = new Group(), color = BALLOONS[i % BALLOONS.length], b = this.add(new SphereGeometry(0.85, 24, 18), solid(color, { roughness: 0.25, emissive: color, emissiveIntensity: 0.15 }), 0, 0, 0, g); b.scale.y = 1.2;

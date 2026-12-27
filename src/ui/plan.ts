@@ -13,7 +13,7 @@ function shape(p: Prop): Shape {
   if (p.t === 'cyl') return { x: p.p[0], z: p.p[2], r: p.r, y0: p.p[1], y1: p.p[1] + p.h, kind: 'solid' };
   const c = Math.cos(rad(p.roll ?? 0)), s = Math.abs(Math.sin(rad(p.roll ?? 0))), hx = (p.s[0] * Math.abs(c) + p.s[1] * s) / 2, hy = (p.s[1] * Math.abs(c) + p.s[0] * s) / 2, a = rad(p.yaw ?? 0), u = Math.cos(a), v = Math.sin(a), hz = p.s[2] / 2;
   const pts = [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]].map(([i, k]): [number, number] => [p.p[0] + i * u - k * v, p.p[2] + i * v + k * u]);
-  return { x: p.p[0], z: p.p[2], r: Math.hypot(hx, hz), pts, y0: p.p[1] - hy, y1: p.p[1] + hy, kind: p.m === 'lake' ? 'water' : p.ghost ? 'road' : 'solid' };
+  return { x: p.p[0], z: p.p[2], r: Math.hypot(hx, hz), pts, y0: p.p[1] - hy, y1: p.p[1] + hy, kind: p.m === 'lake' || p.m === 'sea' ? 'water' : p.ghost ? 'road' : 'solid' };
 }
 function shapesOf(id: MapId) { let s = shapes.get(id); if (!s) shapes.set(id, (s = bareMap(id).props.map(shape).sort((a, b) => a.y1 - b.y1))); return s; }
 

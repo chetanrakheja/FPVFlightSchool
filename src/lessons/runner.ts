@@ -152,7 +152,7 @@ export class LessonRunner {
     if (!this.lesson.whole) return this.respawn();
     const map = this.world.map.start;
     this.index = 0; this.time = 0; this.crashAt = 0; this.before = this.crashes + this.retries;
-    this.carrying = this.load = this.drone.load = null; this.placed.length = 0; this.drone.charge = this.lesson.battery ?? 1;
+    this.carrying = this.load = this.drone.load = null; this.placed.length = 0; this.world.setLoose([]); this.drone.charge = this.lesson.battery ?? 1;
     this.lastStart = this.lesson.steps[0].start ?? { at: map.at, heading: map.heading };
     this.drone.spawn(this.lastStart, this.world); this.enter(); this.say('From the start again. The clock is back to zero.');
   }
