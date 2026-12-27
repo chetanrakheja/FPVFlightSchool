@@ -1,5 +1,6 @@
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
 import { seeded } from '../sim/world';
+import { bumps } from './noise';
 
 type Draw = (c: CanvasRenderingContext2D, n: number, r: () => number) => void;
 function make(n: number, seed: number, draw: Draw, repeat = true) {
@@ -49,8 +50,33 @@ export const textures = {
     c.fillStyle = '#f2f8ff'; c.font = 'bold 26px monospace'; c.fillText('OVERS  15.2     TARGET  168', 256, 192);
   }, false),
   sea: () => water(28, '#2f7f8c', ['#1f6573', '#5fa9b0', '#266f7d', '#8fcac9']),
+  river: () => water(30, '#2c7d80', ['#1d6468', '#57a5a2', '#256f73', '#9fd0c8']),
+  ripples: () => bumps(41, 1.35), rough: () => bumps(42, 1.15),
   // Flood water carries mud.
   flood: () => water(29, '#6d6046', ['#574c36', '#8b7d5e', '#5f543c', '#a89a78']),
+  rock: () => make(256, 31, (c, n, r) => {
+    c.fillStyle = '#c4beb3'; c.fillRect(0, 0, n, n);
+    for (let i = 0; i < 90; i++) { c.globalAlpha = 0.1 + r() * 0.16; c.fillStyle = r() < 0.5 ? '#8d8578' : '#eae5da'; const x = r() * n, y = r() * n, w = 10 + r() * 46; for (const a of [0, -n, n]) for (const b of [0, -n, n]) { c.beginPath(); c.ellipse(x + a, y + b, w, w * 0.4, 0.3, 0, 7); c.fill(); } }
+    c.strokeStyle = '#5c554b'; c.lineWidth = 1.5;
+    for (let i = 0; i < 26; i++) { c.globalAlpha = 0.25 + r() * 0.35; let x = r() * n, y = r() * n; c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 5; k++) c.lineTo((x += r() * 26 - 6), (y += r() * 16 - 8)); c.stroke(); }
+    c.globalAlpha = 1; speckle(c, n, r, 2600, ['#9a9387', '#ece7dc', '#7d766a'], 1, 3, 0.35);
+  }),
+  pantile: () => make(256, 32, (c, _n, r) => {
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      const v = 200 + r() * 55, g = c.createLinearGradient(x * 32, 0, x * 32 + 32, 0); g.addColorStop(0, `rgb(${v * 0.55},${v * 0.52},${v * 0.5})`); g.addColorStop(0.5, `rgb(${v},${v * 0.97},${v * 0.94})`); g.addColorStop(1, `rgb(${v * 0.6},${v * 0.57},${v * 0.55})`);
+      c.fillStyle = g; c.fillRect(x * 32, y * 32, 32, 32); c.fillStyle = 'rgba(30,14,8,.5)'; c.fillRect(x * 32, y * 32, 32, 4);
+    }
+  }),
+  plank: () => make(256, 33, (c, n, r) => {
+    for (let i = 0; i < 8; i++) {
+      const v = 185 + r() * 60; c.fillStyle = `rgb(${v},${v * 0.97},${v * 0.92})`; c.fillRect(i * 32, 0, 32, n);
+      for (let k = 0; k < 9; k++) { c.fillStyle = `rgba(60,38,20,${0.08 + r() * 0.18})`; c.fillRect(i * 32 + r() * 30, 0, 1 + r() * 2, n); }
+      c.fillStyle = 'rgba(25,14,8,.7)'; c.fillRect(i * 32, 0, 2, n); c.fillRect(i * 32, r() * n, 32, 2);
+    }
+  }),
+  puff: () => make(128, 34, (c, n, r) => {
+    for (let i = 0; i < 46; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * 34, x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d, s = 8 + r() * (54 - d) * 0.75, g = c.createRadialGradient(x, y, 0, x, y, s); g.addColorStop(0, 'rgba(255,255,255,.2)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, n, n); }
+  }, false),
   tile: () => make(256, 12, (c, n, r) => {
     c.fillStyle = '#eee4ce'; c.fillRect(0, 0, n, n);
     speckle(c, n, r, 2400, ['#c9b7a3', '#fffaf1'], 1, 3);

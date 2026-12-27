@@ -1,19 +1,24 @@
 import {
-  ACESFilmicToneMapping, AdditiveBlending, BackSide, Box3, BoxGeometry, BufferAttribute, BufferGeometry, CircleGeometry, Color, ConeGeometry,
+  ACESFilmicToneMapping, AdditiveBlending, Box3, BoxGeometry, BufferAttribute, BufferGeometry, CircleGeometry, Color, ConeGeometry,
   CylinderGeometry, DirectionalLight, DodecahedronGeometry, DoubleSide, EdgesGeometry, FogExp2, GridHelper, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh,
   LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PCFShadowMap, PerspectiveCamera,
-  PlaneGeometry, PointLight, Quaternion, Ray, RingGeometry, Scene, ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer, type Material as ThreeMaterial, type Texture,
+  PlaneGeometry, PMREMGenerator, PointLight, Quaternion, Ray, RingGeometry, Scene, SphereGeometry, Vector3, WebGLRenderer, type Material as ThreeMaterial, type Texture, type WebGLRenderTarget,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Drone } from '../sim/drone';
-import { FORT } from '../sim/sites';
-import { RIVER_Y, TERRAIN } from '../sim/maps';
+import { FLOOD, FORT, HARBOUR } from '../sim/sites';
+import { RIVER_GLSL, RIVER_Y, TERRAIN } from '../sim/maps';
 import { gateProps, headingVec, rad, seeded, type Gate, type MapDef, type Material, type Prop } from '../sim/world';
 import type { Lesson, Look, Step, Zone } from '../lessons/types';
 import { lensOf, lookFrom } from '../sim/gimbal';
 import { buildDrone, type DroneModel } from './drones';
 import { buildPads, powerPads } from './pads';
 import { textures } from './textures';
+import { Clouds } from './clouds';
+import { effectsFor } from './effects';
+import { AIR, lightDome, put, skyDome, skyUniforms } from './haze';
+import { hollow, mountainMaterial, peaks } from './mountains';
+import { Water } from './water';
 
 export type TimeOfDay = 'day' | 'dusk' | 'night';
 export type ViewMode = 'fpv' | 'los' | 'chase';
@@ -23,6 +28,15 @@ const SKY = {
   dusk: { top: '#34466f', low: '#eea876', sun: '#ffb877', light: 3, sky: '#c9bcd0', ground: '#8a6f60', amb: 2.6, dir: [-0.7, 0.42, -0.5], fog: 0.0026, stars: 0.25, expo: 1 },
   night: { top: '#060b18', low: '#17233a', sun: '#9db8e6', light: 0.55, sky: '#4a628e', ground: '#1c2622', amb: 0.75, dir: [0.4, 0.7, -0.5], fog: 0.0035, stars: 1, expo: 1.1 },
 } as const;
+/** The same sky with the haze effect: a warm glow round a low sun, and cooler air behind the pilot. `env` is the strength of the light from the sky, `hemi` what is left of the plain lamp. */
+const HAZE = {
+  day: { top: '#2f70b8', mid: '#8dbbdd', low: '#cbdde6', glow: '#efe6d4', dir: [0.45, 0.75, 0.35], env: 0.62, hemi: 0.3, dark: [0, 0.004, 0.014], bright: [0.014, 0.008, -0.006], more: 0.2 },
+  dusk: { top: '#33548a', mid: '#b98a86', low: '#d9a88f', glow: '#ffb765', dir: [-0.7, 0.32, -0.5], env: 1.05, hemi: 0.35, dark: [0.002, 0.004, 0.018], bright: [0.022, 0.012, -0.018], more: 0.2 },
+  night: { top: '#060b18', mid: '#101b33', low: '#17233a', glow: '#22324f', dir: [0.4, 0.7, -0.5], env: 1.1, hemi: 0.6, dark: [0, 0.003, 0.012], bright: [0.012, 0.008, 0], more: 0 },
+} as const;
+const PUFF = { day: ['#ffffff', '#a9bccb', 0.62], dusk: ['#ffd0a4', '#8c6f8a', 0.6], night: ['#33415f', '#141d30', 0.5] } as const;
+/** Water that gets a true mirror picture, by map. */
+const MIRROR: Record<string, number> = { valley: RIVER_Y, harbour: HARBOUR.sea, flood: FLOOD.water };
 const TINT: Record<Material, string> = {
   board: '#ffffff', sandstone: '#ffffff', score: '#ffffff', tile: '#ffffff', rug: '#ffffff', teak: '#683d2b',
   mint: '#70c6ac', rose: '#e88279', gold: '#ffbf3a', blue: '#3272af', lake: '#388c94', road: '#777372', solar: '#ffffff',
@@ -56,7 +70,11 @@ export class View {
   readonly camera = new PerspectiveCamera(90, 1, 0.03, 1400);
   private readonly sun = new DirectionalLight();
   private readonly hemi = new HemisphereLight();
-  private readonly sky: Mesh<SphereGeometry, ShaderMaterial>;
+  private readonly air = skyUniforms(); private readonly sky = skyDome(this.air);
+  /** Which extra effects are on. Low graphics keep only the cheap ones. */
+  fx = effectsFor(true); /** For tests: names of effects from the address, or null for all. */ only: string | null = null;
+  private readonly soil = { value: new Color() }; private readonly dome = new Scene().add(lightDome(this.air, this.soil)); private pmrem: PMREMGenerator | null = null; private envMap: WebGLRenderTarget | null = null; private stale = false;
+  private readonly water = new Water(this.air, () => this.texture('ripples')); private clouds: Clouds | null = null; private thick = 0;
   private world = new Group();
   private lesson = new Group();
   private gates: { group: Group; mats: (MeshBasicMaterial | MeshStandardMaterial)[]; sides: Group }[] = [];
@@ -76,7 +94,7 @@ export class View {
   private person: Group | null = null;
   private shown: Step | null = null;
   private readonly v = new Vector3(); private readonly q = new Quaternion(); private readonly chase = new Vector3(); /** Where the camera behind the drone is: its compass direction and distance. */ private swing = 0; private back = 1.5;
-  private tufts: InstancedMesh | null = null;
+  private tufts: InstancedMesh | null = null; private grade = 0; private outside = true; private dark = false;
   private well = false;
   /** Charging pads, and the lit windows by night. A lesson may switch some of them off. */
   private pads = new Group(); private panes: MeshStandardMaterial | null = null;
@@ -95,28 +113,6 @@ export class View {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this.sky = new Mesh(new SphereGeometry(1000, 32, 20), new ShaderMaterial({
-      side: BackSide, depthWrite: false, fog: false,
-      uniforms: { top: { value: new Color() }, low: { value: new Color() }, sun: { value: new Color() }, dir: { value: new Vector3() }, stars: { value: 0 }, veil: { value: 0 } },
-      vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `
-        varying vec3 p; uniform vec3 top, low, sun, dir; uniform float stars, veil;
-        float h(vec2 c){ return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
-        float n(vec2 c){ vec2 i = floor(c), f = fract(c); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
-        void main(){
-          vec3 d = normalize(p); float y = max(d.y, 0.);
-          vec3 c = mix(low, top, pow(smoothstep(0., .75, y), .6));
-          float s = max(dot(d, dir), 0.);
-          c += sun * (pow(s, 700.) * 3. * (1. - stars) + pow(s, 9.) * .22);
-          vec2 u = d.xz / (y + .16) * 1.5; float f = n(u)*.5 + n(u*2.1)*.27 + n(u*4.3)*.15 + n(u*8.7)*.08;
-          c = mix(c, mix(low, sun, .55), smoothstep(.52, .8, f) * smoothstep(.02, .3, y) * (.75 - stars * .6));
-          vec2 g = d.xz / (y + .3) * 90.; float t = h(floor(g));
-          c += stars * step(.9965, t) * smoothstep(.45, 0., length(fract(g) - .5)) * smoothstep(.02, .3, y);
-          gl_FragColor = vec4(mix(c, low, veil), 1.);
-          #include <colorspace_fragment>
-        }`,
-    }));
-    this.sky.frustumCulled = false; this.sky.renderOrder = -1;
     this.sun.castShadow = true;
     const cam = this.sun.shadow.camera; cam.left = cam.bottom = -45; cam.right = cam.top = 45; cam.near = 1; cam.far = 260;
     this.sun.shadow.normalBias = 0.05;
@@ -179,16 +175,19 @@ export class View {
   }
 
   setWorld(map: MapDef, time: TimeOfDay, quality: 'high' | 'low') {
-    this.clear(this.world); this.tufts = this.panes = null;
-    const env = SKY[time], high = (this.high = quality === 'high');
+    this.clear(this.world); this.tufts = this.panes = null; this.clouds = null; this.water.forget(); this.water.mirrored = true;
+    const env = SKY[time], high = (this.high = quality === 'high'), fx = (this.fx = effectsFor(high, this.only)), air = HAZE[time], haze = fx.has('haze'), inside = map.id === 'house' || map.id === 'warehouse';
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, high ? 2 : 1) * this.scale);
     this.renderer.shadowMap.enabled = high; this.sun.castShadow = high;
     this.renderer.toneMappingExposure = env.expo;
     this.sun.shadow.mapSize.setScalar(2048);
-    const u = this.sky.material.uniforms;
-    u.top.value.set(env.top); u.low.value.set(env.low); u.sun.value.set(env.sun); u.dir.value.set(...env.dir).normalize(); u.stars.value = env.stars; u.veil.value = 0;
-    this.scene.fog = new FogExp2(env.low, env.fog * (map.id === 'valley' ? 0.75 : 1));
-    this.sun.color.set(env.sun); this.sun.intensity = env.light;
+    const u = this.air, look = haze ? air : { ...env, mid: env.low, glow: env.low }, dir = this.v.set(look.dir[0], look.dir[1], look.dir[2]).normalize();
+    u.top.value.set(look.top); u.mid.value.set(look.mid); u.low.value.set(look.low); u.sun.value.set(env.sun); Object.assign(u.dir.value, { x: dir.x, y: dir.y, z: dir.z }); u.stars.value = env.stars; u.veil.value = 0;
+    const level = Math.hypot(dir.x, dir.z); Object.assign(AIR.hazeDir.value, { x: dir.x / level, y: 0, z: dir.z / level }); put(AIR.hazeLow, look.low); put(AIR.hazeGlow, look.glow); AIR.hazeOn.value = haze ? 1 : 0; AIR.hazeFair.value = 1;
+    const v = (to: { value: { x: number; y: number; z: number } }, [x, y, z]: readonly number[]) => Object.assign(to.value, { x, y, z });
+    this.grade = fx.has('grade') ? 1 : 0; AIR.gradeMore.value = air.more; v(AIR.gradeDark, air.dark); v(AIR.gradeLight, air.bright);
+    this.thick = env.fog * (map.id === 'valley' ? 0.75 : 1); this.scene.fog = new FogExp2(look.low, this.thick);
+    this.sun.color.set(env.sun); this.sun.intensity = env.light * (haze && time === 'dusk' ? 1.25 : 1);
     this.hemi.color.set(env.sky); this.hemi.groundColor.set(env.ground); this.hemi.intensity = env.amb;
     if (map.id === 'warehouse') { this.hemi.color.set(0xffffff); this.hemi.groundColor.set(0xddddee); this.hemi.intensity = 2.2; }
     if (map.id === 'stadium' && time !== 'day') {
@@ -215,7 +214,12 @@ export class View {
         light.position.set(...p.p); light.position.y -= 0.15; this.world.add(light);
       }
     }
-    this.ground(map, high);
+    // The sky lights everything, and the plain lamp steps back by as much, so that scenes do not turn pale. Rooms keep their lamp.
+    this.scene.environment = null; this.stale = fx.has('light');
+    if (this.stale) { this.soil.value.set(env.ground).multiplyScalar(time === 'night' ? 0.2 : 0.55); this.scene.environmentIntensity = inside ? 0.25 : air.env; this.hemi.intensity *= inside ? 0.85 : time === 'night' && (map.steps || map.id === 'harbour' || map.id === 'arena') ? 1 : map.id === 'stadium' && time !== 'day' ? 0.8 : air.hemi; }
+    if (fx.has('water')) this.water.level = MIRROR[map.id] ?? null;
+    if (fx.has('clouds') && !inside) { const [light, shade, strong] = PUFF[time]; this.clouds = new Clouds(map, this.texture('puff'), light, shade, strong); this.world.add(this.clouds.mesh); }
+    this.outside = !inside; this.dark = time === 'night'; this.ground(map, high);
     if ((map.id === 'arena' || map.id === 'harbour' || map.steps) && time !== 'day') this.fairLights(map);
     this.solids(map.props, time, map.id === 'house' && !high ? 8 : 20, map.steps);
     this.trees(map.props.filter((p) => p.t === 'tree'), high);
@@ -227,29 +231,35 @@ export class View {
 
   /** Grey weather: one colour for the sky and the fog, and less light. `veil` hides the clouds, 0..1. */
   mist(color: string, thick: number, light: number, veil: number) {
-    const u = this.sky.material.uniforms; u.low.value.set(color); u.top.value.set(color).multiplyScalar(0.9); u.sun.value.set(0); u.stars.value = 0; u.veil.value = veil;
-    this.scene.fog = new FogExp2(color, thick); this.sun.intensity *= light;
+    const u = this.air; u.low.value.set(color); u.mid.value.set(color); u.top.value.set(color).multiplyScalar(0.9); u.sun.value.set(0); u.stars.value = 0; u.veil.value = veil;
+    // Nothing glows in grey weather, and no cloud hangs in front of it.
+    put(AIR.hazeLow, color); put(AIR.hazeGlow, color); AIR.hazeFair.value = 0; this.stale = this.fx.has('light'); if (this.clouds) this.clouds.mesh.visible = false;
+    this.thick = thick; this.scene.fog = new FogExp2(color, thick); this.sun.intensity *= light;
   }
 
   private ground(map: MapDef, high: boolean) {
     const r = seeded(9);
     if (map.ground === 'mountain') {
       const { cell, n, x0, z0 } = TERRAIN, w = n + 1, pos = new Float32Array(w * w * 3), col = new Float32Array(w * w * 3), idx: number[] = [];
-      const grass = new Color('#6d8a48'), dry = new Color('#9b9560'), rock = new Color('#8b8175'), snow = new Color('#f1f4f7'), bank = new Color('#b5a88c'), c = new Color();
+      const carved = this.fx.has('mountain'), grass = new Color('#6d8a48'), dry = new Color('#9b9560'), rock = new Color('#8b8175'), snow = new Color('#f1f4f7'), bank = new Color('#b5a88c'), c = new Color();
       for (let k = 0; k < w; k++) for (let i = 0; i < w; i++) {
         const o = (k * w + i) * 3, x = x0 + i * cell, z = z0 + k * cell, y = map.heightAt(x, z);
         const slope = Math.hypot(map.heightAt(x + 2, z) - y, map.heightAt(x, z + 2) - y) / 2, v = r();
         pos.set([x, y <= RIVER_Y + 0.02 ? y - 0.7 : y, z], o);
-        c.copy(grass).lerp(dry, v * 0.6 + Math.min(0.4, Math.max(0, y) / 120)).lerp(rock, Math.min(1, Math.max(0, slope - 0.55) * 2.6));
+        c.copy(grass).lerp(dry, (carved ? 0.3 : v * 0.6) + Math.min(0.4, Math.max(0, y) / 120)); if (!carved) c.lerp(rock, Math.min(1, Math.max(0, slope - 0.55) * 2.6));
         if (y < RIVER_Y + 1.2) c.lerp(bank, 0.8);
-        if (y > 78) c.lerp(snow, Math.min(1, (y - 78 + v * 8) / 16));
+        if (carved) c.multiplyScalar(hollow(map.heightAt, x, z, y)); else if (y > 78) c.lerp(snow, Math.min(1, (y - 78 + v * 8) / 16));
         col.set([c.r, c.g, c.b], o);
         if (i < n && k < n) { const a = k * w + i, b = a + w, d = a + 1; idx.push(a, b, d, b, b + 1, d); }
       }
       const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('color', new BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-      const m = new Mesh(g, new MeshStandardMaterial({ vertexColors: true, roughness: 1 })); m.receiveShadow = true; this.world.add(m);
-      const water = new Mesh(new PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new MeshStandardMaterial({ color: '#3f8f95', roughness: 0.15, metalness: 0.1 }));
-      water.position.set(0, RIVER_Y, -100); water.receiveShadow = true; this.world.add(water);
+      const m = new Mesh(g, carved ? mountainMaterial(this.texture('rough')) : new MeshStandardMaterial({ vertexColors: true, roughness: 1 })); m.receiveShadow = true; this.world.add(m);
+      if (carved) {
+        const far = peaks(map.heightAt), count = far.attributes.position.count, tint = new Float32Array(count * 3); for (let i = 0; i < count; i++) tint.set([0.12, 0.2, 0.09], i * 3);
+        far.setAttribute('color', new BufferAttribute(tint, 3)); this.world.add(new Mesh(far, m.material));
+      }
+      const wet = this.fx.has('water'), water = new Mesh(new PlaneGeometry(900, 900).rotateX(-Math.PI / 2), wet ? this.waterOf('river') : new MeshStandardMaterial({ color: '#3f8f95', roughness: 0.15, metalness: 0.1 }));
+      water.position.set(0, RIVER_Y, -100); water.receiveShadow = true; this.world.add(water); if (wet) this.water.hidden.push(water);
     } else {
       // Large soft patches of lighter and darker ground hide the repeating texture.
       const n = map.steps ? 60 : high ? 200 : 80;
@@ -288,7 +298,7 @@ export class View {
       o.position.set(x, y <= RIVER_Y ? -99 : y, z); o.rotation.y = r() * 6.3; o.scale.setScalar(0.5 + r() * 1.1); o.updateMatrix(); tufts.setMatrixAt(used, o.matrix);
       tufts.setColorAt(used++, c.set(map.ground === 'dust' ? '#98905a' : r() < 0.12 ? '#c5b873' : '#86a855').multiplyScalar(0.8 + r() * 0.4));
     }
-    tufts.count = used; this.tufts = tufts; tufts.receiveShadow = true; this.world.add(tufts);
+    tufts.count = used; this.tufts = tufts; tufts.receiveShadow = true; this.world.add(tufts); this.water.hidden.push(tufts);
   }
 
   private fairLights({ id, props, heightAt, steps }: MapDef) {
@@ -321,12 +331,26 @@ export class View {
     return m;
   }
 
+  private waterOf(kind: 'river' | 'sea' | 'flood' | 'lake') {
+    const w = this.water, map = this.texture(kind === 'lake' ? 'sea' : kind), night = this.dark ? 1.9 : 1; // By night the strokes and the colour carry more of the picture, so that height stays easy to see.
+    if (kind === 'river') return w.material({ map, roughness: 0.22, calm: 0.2, deep: 0.62 * night, strokes: 0.5, tile: 24, river: RIVER_GLSL });
+    if (kind === 'sea') return w.material({ map, roughness: 0.2, calm: 0.3, deep: 0.62 * night, strokes: 0.55, tile: 24 });
+    if (kind === 'flood') return w.material({ map, roughness: 0.3, calm: 0.14, deep: 0.9 * night, strokes: 0.7, tile: 24 });
+    return w.material({ map, roughness: 0.2, calm: 0.09, deep: 0.5 * night, strokes: 0.4, tile: 14 });
+  }
+
   private material(m: Material, night: boolean): ThreeMaterial {
     if (m === 'score' || m === 'board') return new MeshBasicMaterial({ map: this.texture(m), toneMapped: false });
+    if (this.fx.has('water') && (m === 'sea' || m === 'flood' || (m === 'lake' && this.outside))) return this.waterOf(m);
     if (m === 'flood') return this.floodWater();
     if (m === 'led' || m.endsWith('Light')) return new MeshBasicMaterial({ color: TINT[m], toneMapped: false, polygonOffset: m === 'led', polygonOffsetUnits: -2, polygonOffsetFactor: -1 });
-    const map = m === 'sandstone' || m === 'tile' || m === 'rug' || m === 'sea' ? m : m === 'wheat' || m === 'leaf' ? 'crop' : m === 'carton' || m === 'solar' || m === 'brick' ? m : m === 'concrete' || m === 'plaster' || m === 'stone' || m === 'roof' || m === 'limewash' || m === 'ochre' ? 'concrete' : m === 'metal' || m.startsWith('container') ? 'metal' : null;
+    const fine = this.fx.has('surface'), shiny = fine && this.fx.has('light'), box = m.startsWith('container');
+    const map = m === 'sandstone' || m === 'tile' || m === 'rug' || m === 'sea' ? m : m === 'wheat' || m === 'leaf' ? 'crop' : m === 'carton' || m === 'solar' || m === 'brick' ? m
+      : fine && (m === 'roof' ? 'pantile' : m === 'stone' ? 'rock' : m === 'wood' || m === 'teak' ? 'plank' : null) || (m === 'concrete' || m === 'plaster' || m === 'stone' || m === 'roof' || m === 'limewash' || m === 'ochre' ? 'concrete' : m === 'metal' || box ? 'metal' : null);
     const out = new MeshStandardMaterial({ color: TINT[m], map: map && this.texture(map), roughness: m === 'glass' ? 0.2 : m === 'sea' ? 0.35 : 0.85, metalness: m === 'metal' ? 0.3 : 0, ...(m === 'glass' && night ? { emissive: new Color('#c98f3f'), emissiveIntensity: 0.5 } : {}) });
+    // The colour picture also serves as a height picture: joints and cracks catch the light at no extra download.
+    const deep = fine && map ? ({ sandstone: 5, brick: 4, rock: 7, pantile: 6, plank: 3, concrete: 0.4, metal: 2.5, tile: 1.2 } as Record<string, number>)[map] : 0; if (deep) { out.bumpMap = out.map; out.bumpScale = deep; }
+    if (shiny) { const [rough, metal] = ({ glass: [0.06, 0.35], metal: [0.42, 0.75], solar: [0.16, 0.2], tile: [0.35, 0], gold: [0.4, 0.35], dark: [0.55, 0.1] } as Record<string, [number, number]>)[m] ?? (box ? [0.48, 0.15] : [out.roughness, 0]); out.roughness = rough; out.metalness = metal; }
     if (m === 'glass' && night) this.panes = out;
     return out;
   }
@@ -344,7 +368,7 @@ export class View {
       const list = by.get(p.m); if (list) list.push(g); else by.set(p.m, [g]);
     }
     for (const [m, list] of by) {
-      const mesh = new Mesh(mergeGeometries(list)!, this.material(m, time !== 'day')); mesh.castShadow = deep.has(m) && m !== 'led' && !m.endsWith('Light') && m !== 'ceiling'; mesh.receiveShadow = true; this.world.add(mesh);
+      const mesh = new Mesh(mergeGeometries(list)!, this.material(m, time !== 'day')); mesh.castShadow = deep.has(m) && m !== 'led' && !m.endsWith('Light') && m !== 'ceiling'; mesh.receiveShadow = true; this.world.add(mesh); if (this.fx.has('water') && (m === 'sea' || m === 'flood')) this.water.hidden.push(mesh);
       for (const g of list) g.dispose();
     }
   }
@@ -474,7 +498,9 @@ export class View {
 
   /** Draw less when the computer cannot keep up. Returns false when there is nothing left to give up. */
   easeOff() {
-    if (this.high) { this.high = false; this.renderer.shadowMap.enabled = false; this.sun.castShadow = false; this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1)); }
+    // First the extras that need more drawing, then sharpness and shadows as ever.
+    if (this.high && (this.water.level !== null || this.clouds) && this.water.mirrored) { this.water.mirrored = false; if (this.clouds) this.clouds.mesh.visible = false; this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * this.scale); }
+    else if (this.high) { this.high = false; this.water.mirrored = false; this.renderer.shadowMap.enabled = false; this.sun.castShadow = false; this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1)); }
     else if (this.scale > 0.5) { this.scale -= 0.25; this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1) * this.scale); }
     else return false;
     this.resize(); return true;
@@ -548,7 +574,10 @@ export class View {
     if (Math.abs(cam.fov - f) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); }
     this.blow(d, dt);
     this.sky.position.copy(cam.position);
-    this.sun.target.position.copy(d.pos); this.sun.position.copy(d.pos).addScaledVector(this.sky.material.uniforms.dir.value, 120);
+    const to = this.air.dir.value as unknown as Vector3; this.sun.target.position.copy(d.pos); this.sun.position.copy(d.pos).addScaledVector(to, 120);
+    // The clock starts again after an hour, before the numbers get too coarse for the graphics card.
+    this.water.u.clock.value = (this.water.u.clock.value + dt) % 3600;
+    if (this.clouds?.mesh.visible) { const inside = this.clouds.update(dt, cam.position); (this.scene.fog as FogExp2).density = this.thick + inside * inside * 0.05; }
   }
 
   /** World point to screen pixels. `front` is false when it is behind the camera. */
@@ -557,6 +586,16 @@ export class View {
     const front = p.z < -0.05, t = Math.tan(rad(this.camera.fov) / 2), k = Math.max(0.05, Math.abs(p.z));
     return { x: innerWidth * (0.5 + p.x / k / t / this.camera.aspect / 2), y: innerHeight * (0.5 - p.y / k / t / 2), front, dx: p.x, dy: p.y };
   }
-  render() { this.camera.updateMatrixWorld(); this.renderer.render(this.scene, this.camera); }
+  /** Light from the sky, made from the sky itself. Once for each map or change of weather. */
+  private lightFromSky() {
+    this.stale = false; this.pmrem ??= new PMREMGenerator(this.renderer); const old = this.envMap;
+    this.envMap = this.pmrem.fromScene(this.dome, 0, 0.1, 100, { size: 128 }); this.scene.environment = this.envMap.texture; old?.dispose();
+  }
+  render() {
+    this.camera.updateMatrixWorld(); AIR.gradeOn.value = 0; if (this.stale) this.lightFromSky();
+    // The mirror picture is not a finished one: colours are graded once, when the water is drawn.
+    const sky = this.sky.position; if (this.water.level !== null) { const y = sky.y; this.water.reflect(this.renderer, this.scene, this.camera, () => { sky.y = 2 * this.water.level! - this.camera.position.y; this.sky.updateMatrixWorld(); }, () => { sky.y = y; this.sky.updateMatrixWorld(); }); }
+    AIR.gradeOn.value = this.grade; this.renderer.render(this.scene, this.camera); this.water.u.mirrorOn.value = 0;
+  }
   resize() { this.renderer.setSize(innerWidth, innerHeight, false); this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); }
 }

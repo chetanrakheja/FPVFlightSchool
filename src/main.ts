@@ -634,7 +634,7 @@ function settingsPage() {
 /** What is about to drive into the drone. One short horn for each. */
 let horn = '';
 const trafficNow = () => (session.kind === 'lesson' ? session.runner.traffic : session.kind === 'free' ? session.fly.traffic : null);
-const params = new URLSearchParams(location.search), noRender = params.has('norender');
+const params = new URLSearchParams(location.search), noRender = params.has('norender'); if (params.has('test')) view.only = params.get('fx');
 let last = performance.now(), acc = 0;
 /** Watch the frame rate. Below about 28 frames a second for three seconds, make the picture simpler. */
 let slowSince = 0, average = 1 / 60;

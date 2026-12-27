@@ -145,6 +145,8 @@ const noise = (x: number, z: number) => {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 };
 export const riverX = (z: number) => 26 + 34 * Math.sin(z / 95) + 12 * Math.sin(z / 41);
+/** The same line for the graphics card. */
+export const RIVER_GLSL = '26. + 34. * sin(seaAt.y / 95.) + 12. * sin(seaAt.y / 41.)';
 export const RIVER_Y = -7;
 function valleyHeight(x: number, z: number) {
   const d = Math.abs(x - riverX(z));
