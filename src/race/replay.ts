@@ -62,7 +62,7 @@ export class FlightMemory {
 }
 
 /* ------------------------------------------------------------------ why it crashed */
-export type Cause = 'off' | 'cut' | 'flipped' | 'upside' | 'lean' | 'sink' | 'fast' | 'tilt' | 'hill' | 'front' | 'back' | 'side' | 'clip' | 'above' | 'hit';
+export type Cause = 'off' | 'cut' | 'flipped' | 'upside' | 'lean' | 'sink' | 'fast' | 'tilt' | 'hill' | 'front' | 'back' | 'side' | 'clip' | 'above' | 'traffic' | 'hit';
 export interface Reason { id: Cause; text: string }
 const kmh = (v: number) => `${Math.round(v * 3.6)} km/h`;
 
@@ -72,6 +72,7 @@ const kmh = (v: number) => `${Math.round(v * 3.6)} km/h`;
  */
 export function why(c: Crash | null, before: Iterable<Moment>, twr: number): Reason {
   if (!c) return { id: 'hit', text: 'The drone hit something.' };
+  if (c.by) return { id: 'traffic', text: c.by.ran ? `The ${c.by.name} ran into it. Listen for the horn, and keep off its path.` : `It flew into the ${c.by.name}.` };
   const n = c.normal, into = -c.vel.dot(n), flat = Math.hypot(c.vel.x, c.vel.z), down = -c.vel.y;
   if (!c.ground && n.y < -0.7) return { id: 'above', text: 'It flew up into something above it.' };
   if (!c.ground && n.y <= 0.7) {

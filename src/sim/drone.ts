@@ -45,7 +45,7 @@ export const liftThrottle = (d: Drone, y: number) => {
 export interface Spawn { at: V3; heading: number; air?: boolean; roll?: number; pitch?: number; speed?: number }
 
 /** What the drone was doing at the moment it crashed, just before the bounce. */
-export interface Crash { ground: boolean; /** Points away from the thing it hit. */ normal: Vector3; vel: Vector3; up: Vector3; heading: number }
+export interface Crash { ground: boolean; /** Points away from the thing it hit. */ normal: Vector3; vel: Vector3; up: Vector3; heading: number; /** A moving vehicle, and whether it did the hitting. */ by?: { name: string; ran: boolean } }
 
 export class Drone {
   spec: DroneSpec;
@@ -263,11 +263,12 @@ export class Drone {
     });
   }
 
-  private impact(v: number, limit: number, normal: Vector3, ground: boolean) {
+  /** A knock at `v` m/s. At `limit` or more it is a crash. */
+  impact(v: number, limit: number, normal: Vector3, ground: boolean, by?: Crash['by']) {
     if (v < limit) return;
     this.lastImpact = v;
     if (this.crashed) return;
-    this.crash = { ground, normal: normal.clone(), vel: this.vel.clone(), up: this.up.clone(), heading: this.heading };
+    this.crash = { ground, normal: normal.clone(), vel: this.vel.clone(), up: this.up.clone(), heading: this.heading, by };
     this.crashed = true;
     this.armed = false;
     this.omega.set(Math.sin(this.time * 50) * 9, 3, Math.cos(this.time * 40) * 9);

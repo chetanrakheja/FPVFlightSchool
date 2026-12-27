@@ -530,11 +530,19 @@ const tests = {
     await p.evaluate(() => { const { fly, drone: d, mode, input } = window.__fpv, f = mode(); f.started = true; f.reset(); d.freeze = 0; input.sticks.throttle = 0.5; for (let i = 0; i < 3000 && f.stage !== 'film'; i++) { d.camera = -7; fly(); } const r = f.reel; if (!r) throw new Error(f.text); for (let i = 0; i < 2500; i++) fly(); f.reels.push(r, r, r); f.reel = null; f.finish(); fly(); });
     await p.getByText('What cost points').waitFor(); await p.getByText('Too slow').waitFor(); await button(p, 'All challenges'); await p.locator('.map', { hasText: 'Cinematic' }).getByText('Finished: 1 of 3 films').waitFor();
   },
+  async 'Weather and traffic: free flight has them, races do not'() {
+    const p = await page(); await button(p, 'Free flight'); await p.locator('.map').getByText('Railway station', { exact: true }).click(); await button(p, 'Rain'); await button(p, 'Fly');
+    const seen = () => p.evaluate(() => { const v = window.__fpv.view; return { fog: v.scene.fog.density, wet: document.querySelector('.wet').style.display !== 'none', wind: window.__fpv.drone.wind.length() }; });
+    await p.waitForTimeout(400); const rain = await seen(); assert.ok(rain.wet && rain.wind > 1 && rain.fog > 0.005);
+    await p.evaluate(() => { const { drone: d, fly } = window.__fpv; d.pos.set(15, 2.6, 8); d.vel.set(0, 0, 0); for (let i = 0; i < 6750; i++) { d.freeze = 9; fly(); } }); await p.getByText('Look out: train!').waitFor();
+    await openMenuFrom(p); await p.reload(); await button(p, 'Free flight'); assert.equal(await p.getByRole('button', { name: 'Rain', exact: true }).getAttribute('aria-pressed'), 'true');
+    await button(p, 'Race'); await p.waitForTimeout(100); await button(p, 'Lessons'); await openLesson(p, 'Take off and land'); await p.waitForTimeout(300); const lesson = await seen(); assert.ok(!lesson.wet && lesson.wind === 0 && lesson.fog < 0.003);
+  },
   async 'Every map opens in free flight'() {
     const p = await page();
     await p.getByRole('button', { name: 'Free flight', exact: true }).click();
     const maps = await p.locator('.map b').allTextContents(); assert.ok(maps.length);
-    for (const quality of process.env.MEASURE ? ['High', 'Low'] : ['High']) {
+    for (const quality of process.env.MEASURE ? ['High', 'Low'].filter((q) => !['High', 'Low'].includes(process.env.MEASURE) || q === process.env.MEASURE) : ['High']) {
       if (quality === 'Low') { await button(p, 'Settings'); await button(p, quality); await button(p, 'Free flight'); }
       for (const m of maps) {
         await p.locator('.map').getByText(m, { exact: true }).click(); await button(p, 'Fly'); await p.waitForTimeout(60);

@@ -4,6 +4,7 @@ import { headingVec, World, type Gate } from '../sim/world';
 import { getMap } from '../sim/maps';
 import { chargerAt, recharge, type Charger } from '../sim/chargers';
 import type { Cargo, Load } from '../sim/load';
+import { Traffic } from '../sim/traffic';
 import { lessonGates } from './curriculum';
 import { inAcro } from './acro';
 import { makeJob, type Job, type JobEvent } from './jobs';
@@ -102,6 +103,8 @@ export class LessonRunner {
   /** The picture from the camera is gone for a moment. */
   blind = false;
   private readonly rough: boolean;
+  /** Moving things of the map, only when the lesson asks for them. */
+  readonly traffic: Traffic | null;
   private readonly benchPose = { x: 0, y: 0, z: 0 };
   private crashAt = 0;
   private touched = false;
@@ -117,6 +120,7 @@ export class LessonRunner {
     this.world = new World(map, lesson.map === 'race' ? [] : lessonGates(lesson));
     drone.spec = DRONES[lesson.drone ?? 'trainer']; drone.load = null;
     drone.mode = lesson.mode;
+    this.traffic = lesson.traffic === undefined ? null : new Traffic(map, lesson.traffic);
     this.pads = (map.chargers ?? []).filter((_, i) => lesson.pads?.includes(i) ?? true);
     this.signal = lesson.signal ? new Signal(this.world, lesson.eye ?? map.pilot) : null; drone.drain = lesson.drain ?? 1;
     drone.batteryOn = lesson.battery !== undefined; drone.charge = this.full = lesson.battery ?? 1;
@@ -157,7 +161,7 @@ export class LessonRunner {
     if (s.kind === 'pickup') this.carrying = s.cargo;
     if (s.kind === 'signal') this.lastStart = { at: this.drone.pos.toArray(), heading: this.drone.heading, air: true };
     if (s.kind === 'charge') this.lastStart = { at: [s.at[0], 0, s.at[1]], heading: this.drone.heading };
-    if (this.job?.guide && ['cover', 'inspect', 'search', 'collect', 'follow', 'orbit', 'football', 'trolley', 'lead'].includes(s.kind)) this.lastStart = { at: this.drone.pos.toArray(), heading: this.drone.heading, air: true };
+    if (this.job?.guide && ['cover', 'inspect', 'search', 'collect', 'follow', 'orbit', 'football', 'trolley', 'lead', 'film'].includes(s.kind)) this.lastStart = { at: this.drone.pos.toArray(), heading: this.drone.heading, air: true };
     this.index++;
     if (this.index >= this.lesson.steps.length) { this.done = true; this.emit('done'); return; }
     this.enter();
@@ -265,6 +269,7 @@ export class LessonRunner {
     const d = this.drone, s = this.step;
     this.time += dt;
     if (this.lesson.bench) this.bench(dt, sticks);
+    this.traffic?.step(dt, d);
     if (d.freeze > 0) return;
     this.stepTime += dt;
 

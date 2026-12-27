@@ -93,7 +93,7 @@ export class DemoPilot {
         const turn = Math.abs(((ahead - d.heading + 540) % 360) - 180);
         return this.track(d, null, v.normalize().multiplyScalar(Math.min(turn > 60 ? pace * 0.5 : pace, 2 + far)), new Vector3(), ahead);
       }
-      case 'follow': {
+      case 'follow': case 'film': {
         const { vel, pos } = j as unknown as { vel: Vector3; pos: Vector3 }, v = to.sub(d.pos).multiplyScalar(1.2);
         if (v.length() > pace) v.setLength(pace);
         return this.track(d, null, v.add(vel), new Vector3(), Math.hypot(pos.x - d.pos.x, pos.z - d.pos.z) > 3 ? this.bearing(d, pos) : d.heading);
