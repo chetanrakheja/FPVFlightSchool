@@ -1,5 +1,6 @@
 import { STEP, type Drone, type Sticks } from '../sim/drone';
 import { World, type MapDef } from '../sim/world';
+import { recharge } from '../sim/chargers';
 import type { Course } from './course';
 import { Recorder, type Ghost } from './ghost';
 import { LapTimer } from './lap';
@@ -33,7 +34,7 @@ export class FreeFlight {
   private against(i: number, time: number) { const s = this.ghost?.splits[i]; return s === undefined ? null : s - time; }
   tick(sticks: Sticks) {
     const d = this.drone;
-    d.step(STEP, sticks, this.world);
+    d.step(STEP, sticks, this.world); recharge(this.map.chargers ?? [], d, STEP);
     for (const e of this.tricks?.update(STEP, d) ?? []) this.emit(e);
     if (d.crashed) {
       if (!this.crashAt) { this.crashAt = d.time; this.emit({ t: 'crash' }); } else if (d.time - this.crashAt > 1.8) this.reset();

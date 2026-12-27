@@ -20,6 +20,8 @@ export interface Host {
   shell(...kids: Kid[]): void;
   /** `back` opens the page to return to after the flight. */
   fly(c: Course, o: { drone: string; mode: FlightMode }, back: () => void): void;
+  /** Show the map of this course behind the page. */
+  place(c: Course): void;
   field(name: string, help: string, control: Node): HTMLElement;
   lesson(id: string): void;
   /** Fill the whole screen with one element. */
@@ -92,6 +94,7 @@ export class RacePages {
   }
 
   course(c: Course) {
+    this.host.place(c);
     const best = bestLap(c), own = this.picked.get(c.id) ?? c.drone ?? store.free.drone, drone = DRONES[own] ? own : 'trainer', mode = store.free.mode, again = () => this.course(c), mine = courses().some((x) => x.id === c.id), sent = !mine && c.id.startsWith('c-');
     const pick = <T extends string>(now: T, list: [T, string][], set: (v: T) => void) => h('div', { class: 'seg' }, list.map(([v, t]) => h('button', { 'aria-pressed': String(v === now), onclick: () => { set(v); save(); again(); } }, t)));
     this.host.shell(h('p', { class: 'muted' }, `${isDaily(c.id) ? `Today's course, ${dateWords(c)}` : sent ? 'A course from a link' : mine ? 'My course' : 'Course'}, ${getMap(c.map).name}, ${c.gates.length} gates`), h('h2', {}, c.name),

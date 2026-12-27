@@ -113,4 +113,9 @@ export const textures = {
     c.strokeStyle = '#e4521b'; c.lineWidth = 16; c.beginPath(); c.arc(n / 2, n / 2, n / 2 - 14, 0, 7); c.stroke();
     c.fillStyle = '#1d2a26'; c.fillRect(84, 70, 20, 116); c.fillRect(152, 70, 20, 116); c.fillRect(84, 118, 88, 20);
   }, false),
+  charge: () => make(256, 7, (c, n) => {
+    c.fillStyle = '#1c2c3a'; c.beginPath(); c.arc(n / 2, n / 2, n / 2, 0, 7); c.fill();
+    c.strokeStyle = '#4fc3ff'; c.lineWidth = 14; c.beginPath(); c.arc(n / 2, n / 2, n / 2 - 14, 0, 7); c.stroke();
+    c.fillStyle = '#ffe14a'; c.beginPath(); for (const [x, y] of [[146, 44], [78, 142], [120, 142], [104, 212], [180, 106], [134, 106]]) c.lineTo(x, y); c.closePath(); c.fill();
+  }, false),
 };

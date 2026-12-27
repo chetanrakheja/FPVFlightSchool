@@ -40,6 +40,8 @@ export type Step = StepBase & (
   | { kind: 'recover'; hold: number }
   | { kind: 'trick'; trick: Trick }
   | { kind: 'land'; at: [number, number]; r: number }
+  /** Land on one of the charging pads of the map, stop the motors and wait until the battery is this full, 0..1. */
+  | { kind: 'charge'; at: [number, number]; r: number; to: number }
   /** Come down over a load until it hooks on, then lift it. */
   | { kind: 'pickup'; at: V3; cargo: Cargo }
   /** Put the load on a target. `soft` is the greatest drop it survives, in metres. `high` is a safe height on the way there. `cargo` hangs a new load at the start of the step. */
@@ -89,6 +91,8 @@ export interface Lesson {
   par: number;
   time?: 'day' | 'dusk' | 'night';
   wind?: { x: number; z: number; gust: number };
+  /** Battery at the start, 0..1. With this the battery runs down, and empty means starting again. */
+  battery?: number;
   zones?: Zone[];
   ceiling?: number;
   /** One flight from start to end: after a crash it begins again, with a new clock. Other lessons go on from the last safe place. */

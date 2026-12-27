@@ -37,13 +37,19 @@ const sweep = async (from, to) => {
   const p = await page(); assert.equal(await p.locator('.lesson').count(), 30);
   for (let i = from; i < to; i++) { await p.locator('.lesson').nth(i).click(); await p.getByRole('button', { name: 'Start', exact: true }).click(); await p.waitForTimeout(40); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave' }).click(); }
 };
-const jobs = async () => {
-  const p = await page(); await p.getByRole('button', { name: 'Jobs and games', exact: true }).click(); const names = await p.locator('.lesson b').allTextContents();
+/** One part of the jobs out of `of`, so that the parts can run side by side. */
+const jobs = async (part, of) => {
+  // Every job is drawn many times. A small window keeps software rendering from starving the other tests.
+  const p = await page({ viewport: { width: 480, height: 300 } });
+  // Low graphics draw every object of a job three times as fast. The picture scripts cover High.
+  await p.getByRole('button', { name: 'Settings', exact: true }).click(); await p.getByRole('button', { name: 'Low', exact: true }).click();
+  await p.getByRole('button', { name: 'Jobs and games', exact: true }).click(); const names = await p.locator('.lesson b').allTextContents();
   assert.deepEqual(names, await p.evaluate(() => window.__fpv.jobs));
-  for (let i = 0; i < names.length; i++) {
+  for (let i = part; i < names.length; i += of) {
     const name = await p.locator('.lesson b').nth(i).textContent();
     await p.locator('.lesson').nth(i).click(); await p.getByRole('button', { name: 'Start', exact: true }).click(); await p.waitForTimeout(60);
-    await p.evaluate(() => { for (let k = 0; k < 40 && !window.__fpv.state().runner.done; k++) { window.__fpv.skip(5); window.__fpv.draw(); } });
+    // Each step builds its own things, so each step is drawn once, soon after it begins.
+    await p.evaluate(() => { const f = window.__fpv, g = f.view.renderer.getContext(); let seen = -1; for (let k = 0; k < 400 && !f.state().runner.done; k++) { f.skip(0.5); const i = f.state().runner.index; if (i !== seen) { seen = i; f.draw(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); } } });
     await p.locator('.card h2', { hasText: name }).waitFor(); const { stars, time, par } = (await state(p)).runner; assert.equal(stars, 3, name);
     if (process.env.MEASURE) console.log(name, time.toFixed(2), '/', par);
     await p.getByRole('button', { name: 'All jobs and games' }).click(); assert.equal(await p.locator('.lesson').nth(i).locator('i.on').count(), 3, name);
@@ -98,7 +104,10 @@ const tests = {
   'Phone 844x390: every page fits and nothing overlaps': () => fits({ width: 844, height: 390 }),
   'Lessons 1 to 15 open without an error': () => sweep(0, 15),
   'Lessons 16 to 30 open without an error': () => sweep(15, 30),
-  'Jobs all finish and save their stars': jobs,
+  // Reading one pixel makes the page wait for its own drawing, so no frames pile up.
+  'Jobs all finish and save their stars, part 1': () => jobs(0, 3),
+  'Jobs all finish and save their stars, part 2': () => jobs(1, 3),
+  'Jobs all finish and save their stars, part 3': () => jobs(2, 3),
   'Phone 320x568: every page fits and nothing overlaps': () => fits({ width: 320, height: 568 }),
   'Phone 568x320: every page fits and nothing overlaps': () => fits({ width: 568, height: 320 }),
   async 'Keyboard stick labels follow the vertical axes and the tricks list keeps the flight paused'() {

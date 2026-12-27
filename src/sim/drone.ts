@@ -74,6 +74,8 @@ export class Drone {
   /** Battery left, 0..1. */
   charge = 1;
   batteryOn = false;
+  /** Standing on a charging pad and filling up. Set by `recharge`. */
+  charging = false;
   /** Mean wind in m/s. */
   readonly wind = new Vector3();
   gust = 0;
@@ -100,7 +102,7 @@ export class Drone {
     this.q.setFromEuler(this.e);
     headingVec(s.heading, this.vel).multiplyScalar(s.speed ?? 0);
     this.omega.set(0, 0, 0);
-    this.crashed = false;
+    this.crashed = this.charging = false;
     this.onGround = !s.air;
     this.armed = !!s.air;
     this.power = s.air ? hoverThrottle(this.spec) : 0;

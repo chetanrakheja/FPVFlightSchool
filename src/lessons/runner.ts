@@ -2,6 +2,7 @@ import { MathUtils } from 'three';
 import { DRONES, type Drone, type Spawn, type Sticks } from '../sim/drone';
 import { headingVec, World, type Gate } from '../sim/world';
 import { getMap } from '../sim/maps';
+import { recharge } from '../sim/chargers';
 import type { Cargo, Load } from '../sim/load';
 import { lessonGates } from './curriculum';
 import { makeJob, type Job, type JobEvent } from './jobs';
@@ -92,6 +93,8 @@ export class LessonRunner {
   private readonly benchPose = { x: 0, y: 0, z: 0 };
   private crashAt = 0;
   private touched = false;
+  /** Battery when this step began: a crash never takes away more than was used since. */
+  private full = 1;
   /** Crashes and restarts before this try began. */
   private before = 0;
   private lastStart: Spawn;
@@ -102,7 +105,7 @@ export class LessonRunner {
     this.world = new World(map, lesson.map === 'race' ? [] : lessonGates(lesson));
     drone.spec = DRONES[lesson.drone ?? 'trainer']; drone.load = null;
     drone.mode = lesson.mode;
-    drone.batteryOn = false; drone.charge = 1;
+    drone.batteryOn = lesson.battery !== undefined; drone.charge = this.full = lesson.battery ?? 1;
     drone.wind.set(lesson.wind?.x ?? 0, 0, lesson.wind?.z ?? 0);
     drone.gust = lesson.wind?.gust ?? 0;
     this.lastStart = lesson.steps[0].start ?? { at: map.start.at, heading: map.start.heading };
@@ -118,7 +121,7 @@ export class LessonRunner {
 
   private enter() {
     const s = this.step;
-    this.gateIndex = 0; this.hold = 0; this.stepTime = 0; this.coach = ''; this.picked = null; this.touched = false;
+    this.full = this.drone.charge; this.gateIndex = 0; this.hold = 0; this.stepTime = 0; this.coach = ''; this.picked = null; this.touched = false;
     if (s.start) { this.lastStart = s.start; this.drone.spawn(s.start, this.world); }
     this.drone.shake = s.kind === 'disarm' ? s.shake ?? 0 : 0;
     this.gateWatch.reset(); this.tricks.reset(this.drone);
@@ -136,6 +139,7 @@ export class LessonRunner {
     if (s.kind === 'gates') { const g = s.gates[s.gates.length - 1]; this.lastStart = { at: g.at, heading: g.heading, air: true }; }
     if (s.kind === 'pickup' || s.kind === 'drop') this.lastStart = { at: [s.at[0], s.at[1] + 4, s.at[2]], heading: this.drone.heading, air: true };
     if (s.kind === 'pickup') this.carrying = s.cargo;
+    if (s.kind === 'charge') this.lastStart = { at: [s.at[0], 0, s.at[1]], heading: this.drone.heading };
     if (this.job?.guide && ['cover', 'inspect', 'search', 'collect', 'follow', 'orbit', 'football', 'trolley'].includes(s.kind)) this.lastStart = { at: this.drone.pos.toArray(), heading: this.drone.heading, air: true };
     this.index++;
     if (this.index >= this.lesson.steps.length) { this.done = true; this.emit('done'); return; }
@@ -148,7 +152,7 @@ export class LessonRunner {
     if (!this.lesson.whole) return this.respawn();
     const map = this.world.map.start;
     this.index = 0; this.time = 0; this.crashAt = 0; this.before = this.crashes + this.retries;
-    this.carrying = this.load = this.drone.load = null; this.placed.length = 0;
+    this.carrying = this.load = this.drone.load = null; this.placed.length = 0; this.drone.charge = this.lesson.battery ?? 1;
     this.lastStart = this.lesson.steps[0].start ?? { at: map.at, heading: map.heading };
     this.drone.spawn(this.lastStart, this.world); this.enter(); this.say('From the start again. The clock is back to zero.');
   }
@@ -163,7 +167,7 @@ export class LessonRunner {
     } else { this.hold = 0; }
     this.drone.spawn(at, this.world);
     this.drone.shake = s.kind === 'disarm' ? s.shake ?? 0 : 0;
-    this.stepTime = 0; this.crashAt = 0; this.touched = false;
+    this.stepTime = 0; this.crashAt = 0; this.touched = false; this.drone.charge = Math.max(this.drone.charge, this.full);
     this.gateWatch.reset(); this.tricks.reset(this.drone);
     if (this.carrying && this.load) { this.drone.load = this.load; this.load.hang(this.drone); }
     // Against the clock, a restart means starting the task again. Otherwise finished work is kept.
@@ -250,11 +254,13 @@ export class LessonRunner {
       if (this.time - this.crashAt > 1.6) this.again();
       return;
     }
+    recharge(this.world.map.chargers ?? [], d, dt);
+    if (d.batteryOn && d.charge <= 0) { this.retries++; this.again(); this.say('The battery was empty. Charge earlier, or fly more gently.'); this.emit('retry'); return; }
     if (s.limit && this.stepTime > s.limit) return this.retry('Out of time. Try again.');
     if (this.breach()) return;
 
     // In the air, unarmed, with nowhere to go: treat it as a restart, not a puzzle.
-    if (!d.armed && d.onGround && this.stepTime > 4 && this.lastStart.air && s.kind !== 'land' && s.kind !== 'disarm') return this.retry('You landed. Starting again from the last point.');
+    if (!d.armed && d.onGround && this.stepTime > 4 && this.lastStart.air && s.kind !== 'land' && s.kind !== 'charge' && s.kind !== 'disarm') return this.retry('You landed. Starting again from the last point.');
 
     switch (s.kind) {
       case 'stick': {
@@ -317,6 +323,15 @@ export class LessonRunner {
         else if (off > s.r) this.coach = d.armed ? 'Not on the pad. {T+} and try again.' : 'Not on the pad. {Arm} and lift off again.';
         else { this.touched = true; this.coach = 'You are down. Now {disarm}.'; }
         if (this.touched && !d.armed) this.next();
+        break;
+      }
+      case 'charge': {
+        const off = Math.hypot(d.pos.x - s.at[0], d.pos.z - s.at[1]);
+        this.hold = MathUtils.clamp(d.charge / s.to, 0, 1); this.ok = d.charging;
+        if (!d.onGround) this.coach = this.steer(s.at[0], s.at[1], s.r * 0.7, 'charging pad', 2) || (d.vel.y < -1.6 && d.pos.y < 4 ? 'Too fast. {T+} a little.' : 'Over the pad. {T-} slowly.');
+        else if (off > s.r) this.coach = d.armed ? 'Not on the pad. {T+} and try again.' : 'Not on the pad. {Arm} and lift off again.';
+        else this.coach = d.armed ? 'You are down. Now {disarm} to charge.' : `Charging: ${Math.round(d.charge * 100)}%.`;
+        if (d.charge >= s.to && !d.armed && d.onGround && off <= s.r) this.next();
         break;
       }
       case 'quiz': break;

@@ -55,7 +55,7 @@ export class DemoPilot {
       case 'recover':
         if (this.t < 0.1) this.anchor.copy(d.pos).setY(Math.max(6, d.pos.y - 8));
         this.track(d, this.anchor.clone().setY(d.pos.y), new Vector3(), new Vector3(), this.heading); break;
-      case 'land': this.land(run, d, s.at, pace); break;
+      case 'land': case 'charge': this.land(run, d, s.at, pace); break;
       case 'trick': this.trick(run, d); break;
       default: this.work(run, d, pace);
     }

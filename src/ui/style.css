@@ -21,8 +21,8 @@ a { color: var(--orange); }
 .panel { position: fixed; inset: 0 auto 0 0; width: min(720px, 100%); background: var(--paper); display: flex; flex-direction: column; box-shadow: 0 0 40px rgba(20, 30, 26, .35); }
 .bar { display: flex; align-items: baseline; gap: 4px 22px; flex-wrap: wrap; padding: 18px 32px 0; border-bottom: 2px solid var(--ink); }
 .bar h1 { font-size: 26px; margin-right: auto; padding-bottom: 12px; }
-.tabs { display: flex; gap: 20px; overflow-x: auto; scrollbar-width: none; }
-.tabs button { background: none; border: 0; border-bottom: 5px solid transparent; padding: 6px 0 9px; font: 500 17px var(--body); color: var(--muted); white-space: nowrap; }
+.tabs { display: flex; gap: 14px; overflow-x: auto; scrollbar-width: none; }
+.tabs button { background: none; border: 0; border-bottom: 5px solid transparent; padding: 6px 0 9px; font: 500 16px var(--body); color: var(--muted); white-space: nowrap; }
 .tabs button:hover { color: var(--ink); }
 .tabs button[aria-current] { color: var(--ink); border-color: var(--orange-hot); }
 .scroll { flex: 1; overflow-y: auto; padding: 26px 32px 48px; overscroll-behavior: contain; }
@@ -318,3 +318,8 @@ details summary { cursor: pointer; font-weight: 600; padding: 8px 0; } .launch .
 .job-day button { border-color: var(--paper); }
 .job-day button:hover { color: var(--ink); }
 .row + .medals { margin-top: 18px; }
+
+/* ---- challenges, and the place of a mission ---- */
+.place { display: none; width: 100%; aspect-ratio: 16 / 7; object-fit: cover; border-radius: 8px; margin-bottom: 14px; }
+@media (max-width: 720px), (max-height: 480px) { .place { display: block; } }
+.map .best { display: block; margin-top: 4px; font-weight: 600; }

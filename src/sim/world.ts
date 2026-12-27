@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import type { Charger } from './chargers';
 
 export type V3 = [number, number, number];
 export type Material =
@@ -36,6 +37,8 @@ export interface MapDef {
   /** Laps are timed in free flight when a map has a circuit. */
   circuit?: Gate[];
   start: { at: V3; heading: number };
+  /** Pads that fill the battery. The first one is the helipad at the start. */
+  chargers?: Charger[];
   pilot: V3;
   heightAt(x: number, z: number): number;
 }

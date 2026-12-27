@@ -10,6 +10,7 @@ import { FORT } from '../sim/sites';
 import { RIVER_Y, TERRAIN } from '../sim/maps';
 import { gateProps, headingVec, rad, seeded, type Gate, type MapDef, type Material, type Prop } from '../sim/world';
 import type { Lesson, Look, Step, Zone } from '../lessons/types';
+import { buildPads } from './pads';
 import { textures } from './textures';
 
 export type TimeOfDay = 'day' | 'dusk' | 'night';
@@ -220,6 +221,7 @@ export class View {
     if (map.id === 'arena' && time !== 'day') this.fairLights(map.props);
     this.solids(map.props, time, map.id === 'house' && !high ? 8 : 20);
     this.trees(map.props.filter((p) => p.t === 'tree'), high);
+    this.world.add(buildPads(map.chargers ?? [], (k) => this.texture(k), this.texture('glow'), time !== 'day'));
     this.person = this.buildPerson(map.pilot, map.heightAt(map.pilot[0], map.pilot[2]));
     this.setLesson(null, map.circuit ?? []);
     this.resize();
@@ -276,6 +278,7 @@ export class View {
     for (let i = 0; i < count; i++) {
       const x = r() * 170 - 85, z = r() * 170 - 115, y = map.heightAt(x, z);
       const cut = map.cutout;
+      if (map.chargers?.some((c) => Math.hypot(x - c.at[0], z - c.at[2]) < c.r + 0.15)) continue;
       if (cut && (y !== 0 || (x > cut.x0 - 0.1 && x < cut.x1 + 0.1 && z > cut.z0 - 0.1 && z < cut.z1 + 0.1))) continue;
       if ((map.id === 'village' && y > 0) || paths.some((p) => p.t === 'box' && Math.abs(x - p.p[0]) <= p.s[0] / 2 && Math.abs(z - p.p[2]) <= p.s[2] / 2)) continue;
       o.position.set(x, y <= RIVER_Y ? -99 : y, z); o.rotation.y = r() * 6.3; o.scale.setScalar(0.5 + r() * 1.1); o.updateMatrix(); tufts.setMatrixAt(used, o.matrix);
@@ -439,7 +442,7 @@ export class View {
     if (step === this.shown) return;
     this.shown = step;
     this.look = step?.kind === 'hover' ? step.look ?? null : null;
-    this.clear(this.hoverBox); this.hoverBox.visible = step?.kind === 'hover'; this.pad.visible = step?.kind === 'land'; this.arrow.visible = step?.kind === 'land';
+    this.clear(this.hoverBox); this.hoverBox.visible = step?.kind === 'hover'; this.pad.visible = step?.kind === 'land'; this.arrow.visible = step?.kind === 'land' || step?.kind === 'charge';
     if (step?.kind === 'hover') {
       const g = new CylinderGeometry(step.r, step.r, step.tall * 2, 8, 1);
       this.hoverBox.add(new LineSegments(new EdgesGeometry(g, 20), new LineBasicMaterial({ color: ORANGE })), new Mesh(g, new MeshBasicMaterial({ color: ORANGE, transparent: true, opacity: 0.05, side: DoubleSide, depthWrite: false })));
@@ -448,7 +451,7 @@ export class View {
       const y = groundAt(step.at[0], step.at[2]) - step.at[1] + 0.04;
       const floor = new Mesh(new RingGeometry(step.r - 0.18, step.r, 40).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: ORANGE, transparent: true, opacity: 0.8 })); floor.position.y = y; this.hoverBox.add(floor);
     }
-    if (step?.kind === 'land') { const y = groundAt(...step.at); this.pad.scale.setScalar(step.r); this.pad.position.set(step.at[0], y + 0.03, step.at[1]); this.arrow.position.set(step.at[0], y + 2.6, step.at[1]); }
+    if (step?.kind === 'land' || step?.kind === 'charge') { const y = groundAt(...step.at); this.pad.scale.setScalar(step.r); this.pad.position.set(step.at[0], y + 0.03, step.at[1]); this.arrow.position.set(step.at[0], y + 2.6, step.at[1]); }
   }
   setHoverOk(ok: boolean) { const line = this.hoverBox.children[0] as LineSegments | undefined; if (line) (line.material as LineBasicMaterial).color.set(ok ? GREEN : ORANGE); (this.nose.children[0] as Mesh<BoxGeometry, MeshBasicMaterial>).material.color.set(ok ? GREEN : WHITE); }
 
@@ -463,7 +466,7 @@ export class View {
   update(d: Drone, mode: ViewMode, pilot: [number, number, number], tilt: number, fov: number, dt: number, floor: number) {
     const cam = this.camera;
     const above = d.pos.y - floor;
-    if (this.pad.visible) this.arrow.visible = Math.hypot(d.pos.x - this.pad.position.x, d.pos.z - this.pad.position.z) > 4;
+    if (this.shown?.kind === 'land' || this.shown?.kind === 'charge') this.arrow.visible = Math.hypot(d.pos.x - this.arrow.position.x, d.pos.z - this.arrow.position.z) > 4;
     this.blob.visible = !this.high && above < 30 && !(mode === 'fpv' && above < 0.5); this.blob.position.set(d.pos.x, floor + 0.03, d.pos.z);
     this.blob.scale.setScalar(1 + above * 0.05); this.blob.material.opacity = 0.45 / (1 + above * 0.12);
     this.drone.position.copy(d.pos); this.drone.quaternion.copy(d.q);

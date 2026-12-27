@@ -3,6 +3,7 @@ import { fort } from './fort';
 import { stadium } from './stadium';
 import { house } from './house';
 import { block, box } from './build';
+import { CHARGERS, HOME_R } from './chargers';
 import { headingVec, seeded, type Gate, type MapDef, type Prop } from './world';
 import { arena, energy, farm, quake, village, warehouse } from './worksites';
 
@@ -202,6 +203,10 @@ export const MAP_IDS = Object.keys(makers) as MapId[];
 const cache = new Map<MapId, MapDef>();
 export function getMap(id: MapId): MapDef {
   let m = cache.get(id);
-  if (!m) cache.set(id, (m = makers[id]()));
+  if (!m) {
+    cache.set(id, (m = makers[id]()));
+    const ground = m.heightAt;
+    m.chargers = [{ at: m.start.at, r: HOME_R }, ...(CHARGERS[id] ?? []).map((c) => ({ ...c, at: [c.at[0], ground(c.at[0], c.at[2]), c.at[2]] as [number, number, number] }))];
+  }
   return m;
 }
