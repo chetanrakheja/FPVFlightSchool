@@ -3,6 +3,7 @@ import type { FlightMode, Spawn } from '../sim/drone';
 import type { Cargo } from '../sim/load';
 import type { Rect } from '../sim/sites';
 import type { Gate, V3 } from '../sim/world';
+import type { Trouble } from './trouble';
 
 export type Axis = 'throttle' | 'yaw' | 'pitch' | 'roll';
 export type Trick = 'roll' | 'flip' | 'splits' | 'powerloop';
@@ -22,6 +23,8 @@ interface StepBase {
   limit?: number;
   /** Red banner, used for simulated emergencies. */
   alarm?: string;
+  /** Something that goes wrong here. Only in drills. */
+  trouble?: Trouble;
   /** How fast the demo pilot flies this step, in m/s. */
   pace?: number;
 }

@@ -122,6 +122,9 @@ export class Drone {
     this.q.setFromEuler(this.e.set(pitchUp, yawLeft, rollLeft, 'YXZ')); this.vel.set(0, 0, 0); this.omega.set(0, 0, 0); this.onGround = false; this.axes();
   }
 
+  /** Put the drone somewhere, only to be looked at. Used by the replay. */
+  show(pos: Vector3, q: Quaternion) { this.pos.copy(pos); this.q.copy(q); this.axes(); }
+
   /** Returns why arming was refused, or null when armed. The same check a real flight controller makes. */
   arm(throttle: number): string | null {
     if (this.crashed) return 'Reset first';
@@ -205,7 +208,7 @@ export class Drone {
       this.omega.z += lim((target.z - this.omega.z) / 0.035, 160) * dt;
       this.omega.y += lim((target.y - this.omega.y) / 0.06, 60) * dt;
       // The flight controller holds against the weak side, but not all the way: about 8 degrees of lean are left.
-      if (this.weak) { const k = (this.power / hoverThrottle(this.spec)) * dt; this.omega.z += this.weak * 28 * k; this.omega.x -= Math.abs(this.weak) * 8 * k; }
+      if (this.weak) { const k = (this.power / hoverThrottle(this.spec)) * dt; this.omega.z += this.weak * 28 * k; this.omega.x -= Math.abs(this.weak) * 3 * k; }
     } else if (!this.crashed) this.omega.multiplyScalar(Math.exp(-(grounded ? 20 : 0.6) * dt));
     else this.omega.multiplyScalar(Math.exp(-1.5 * dt));
 

@@ -31,7 +31,7 @@ export function clipAt(c: Clip, t: number, out: Moment) {
 export class FlightMemory {
   private readonly ring = new Uint8Array(POINTS * BYTES); private readonly view = new DataView(this.ring.buffer);
   /** Points written since the flight began, and the point of the crash. */
-  private n = 0; private wait = 0; private hit = -1; private reason: Reason | null = null;
+  private n = 0; private wait = 0; private hit = -1; private reason: Reason | null = null; private readonly last = new Vector3();
   clear() { this.n = this.wait = 0; this.hit = -1; this.reason = null; }
 
   /** Call after every physics step. */
@@ -40,11 +40,13 @@ export class FlightMemory {
     if (d.freeze > 0 || (this.hit >= 0 && !d.crashed)) { if (this.n) this.clear(); return; }
     if (d.crashed && this.hit < 0) { this.reason = why(d.crash, this.back(), d.spec.twr); this.write(d, s); this.hit = this.n - 1; this.wait = EVERY; return; }
     if (--this.wait > 0 || (this.hit >= 0 && this.n - this.hit > AFTER / RATE)) return;
+    // Put somewhere else by a restart: what came before is another flight.
+    if (this.n && this.hit < 0 && this.last.distanceTo(d.pos) > 3) this.clear();
     this.wait = EVERY; this.write(d, s);
   }
   private write(d: Drone, s: Sticks) {
     const v = this.view, o = (this.n++ % POINTS) * BYTES, small = (x: number) => Math.max(-32768, Math.min(32767, Math.round(x * 100)));
-    pack(v, o, d.pos, d.q); v.setInt16(o + 10, small(d.vel.x)); v.setInt16(o + 12, small(d.vel.y)); v.setInt16(o + 14, small(d.vel.z));
+    this.last.copy(d.pos); pack(v, o, d.pos, d.q); v.setInt16(o + 10, small(d.vel.x)); v.setInt16(o + 12, small(d.vel.y)); v.setInt16(o + 14, small(d.vel.z));
     [s.roll, s.pitch, s.yaw, s.throttle].forEach((x, i) => v.setInt8(o + 16 + i, Math.round(x * 100)));
     v.setUint8(o + 20, Math.round(d.power * 200)); v.setUint8(o + 21, d.armed ? 1 : 0);
   }

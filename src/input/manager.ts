@@ -3,11 +3,11 @@ import { save, store } from '../store';
 import { guess, isRadio, prettyName, read, sprungThrottle, switchOn, toSticks, type DeviceMap, type PadLike } from './mapping';
 
 export type Source = 'controller' | 'keyboard' | 'touch';
-export type Action = 'arm' | 'disarm' | 'toggleArm' | 'reset' | 'camera' | 'mode' | 'pause' | 'release';
+export type Action = 'arm' | 'disarm' | 'toggleArm' | 'reset' | 'camera' | 'mode' | 'pause' | 'release' | 'replay';
 export interface FlightContext { hover: number; onGround: boolean; armed: boolean; playing: boolean; /** Throttle for a sprung stick at y, when the drone helps with height. */ lift?: (y: number) => number }
 
 const FLY = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
-const KEYS: Record<string, Action> = { Space: 'toggleArm', KeyR: 'reset', KeyC: 'camera', KeyM: 'mode', KeyE: 'release', Escape: 'pause', KeyP: 'pause' };
+const KEYS: Record<string, Action> = { Space: 'toggleArm', KeyR: 'reset', KeyC: 'camera', KeyM: 'mode', KeyE: 'release', KeyV: 'replay', Escape: 'pause', KeyP: 'pause' };
 
 /** Turns any controller, the keyboard or touch into the same four sticks. */
 export class Input {

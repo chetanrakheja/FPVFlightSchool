@@ -4,6 +4,7 @@ import { riverX } from '../sim/maps';
 import type { Cargo } from '../sim/load';
 import type { V3 } from '../sim/world';
 import { arm, takeoff } from './curriculum';
+import { DRILLS } from './missions/drills';
 import type { Lesson, Module, Part, Step } from './types';
 
 const air = (x: number, y: number, z: number, heading = 0) => ({ at: [x, y, z] as V3, heading, air: true });
@@ -231,6 +232,7 @@ export const ACTIVITY_MODULES: Module[] = [
       }),
     ],
   },
+  DRILLS,
   {
     id: 'games', title: 'Games', about: 'Just for fun. They train your thumbs too.',
     lessons: [
