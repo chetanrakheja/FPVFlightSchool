@@ -97,7 +97,7 @@ function containerShip(p: Prop[], r: () => number) {
   for (const s of [-1, 1]) p.push(block(68, z + s * 5, 5, 1.8, 1.7, 'orange', deck + 1.6), block(68, z + s * 5, 0.3, 1.6, 0.3, 'white', deck));
   // Marks on the side of the hull that faces the sea, where the inspection looks.
   const mark = (x: number, y: number, w: number, h: number, m: Material) => p.push({ ...block(x, far - 0.03, w, h, 0.06, m, y), ghost: true } as Prop);
-  mark(18, -1.7, 1.9, 1.1, 'wood'); mark(18.7, -2.3, 0.8, 1.2, 'dark'); mark(17.4, -0.9, 0.7, 0.7, 'dark');
+  mark(18, -1.6, 1.7, 0.9, 'teak'); mark(18.6, -2.4, 0.5, 1.2, 'wood'); mark(17.5, -2.1, 0.3, 0.9, 'teak'); mark(17.4, -0.8, 0.8, 0.4, 'wood'); mark(18.9, -1.1, 0.5, 0.4, 'wood');
   mark(35, -0.65, 1.9, 0.14, 'white'); for (const s of [-1, 1]) mark(35 + s * 0.6, -1.15, 0.13, 1.1, 'white'); mark(35, -0.05, 1.3, 0.13, 'white'); mark(35, -1.25, 1.3, 0.13, 'white');
   for (let i = 0; i < 6; i++) mark(37.5, -1.7 + i * 0.6, i % 2 ? 0.35 : 0.7, 0.14, 'white');
   mark(51, -1.2, 2.6, 0.16, 'dark'); mark(51.6, -0.8, 1.8, 0.13, 'metal'); mark(50.6, -1.6, 1.5, 0.12, 'metal');
@@ -138,7 +138,7 @@ function shed(p: Prop[]) {
     // The wall under the slope of the roof.
     for (let i = 0; i < 3; i++) p.push(block(x, z + k * (d / 2 - 0.05), w - 7.5 * (i + 1) + 2.5, 0.95, 0.3, 'metal', h + i * 0.95));
   }
-  for (const k of [-5, 0, 5]) p.push(block(x, z + k, w, 0.25, 0.25, 'gold', h - 0.3), block(x, z + k, 0.2, 3.2, 0.2, 'gold', h - 0.2), block(x, z + k, 1.4, 0.12, 0.3, 'led', h - 0.42));
+  for (const k of [-5, 0, 5]) p.push(block(x, z + k, w, 0.25, 0.25, 'gold', h - 0.3), block(x, z + k, 0.2, 3.2, 0.2, 'gold', h - 0.2), block(x, z + k, 1.4, 0.12, 0.3, 'amberLight', h - 0.42));
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) for (let k = 0; k < 2 + ((i + (s > 0 ? 1 : 0)) % 2); k++) p.push(block(x + s * 9, z - 6 + i * 4, 2.6, 1.2, 2.2, i % 2 ? 'wood' : 'carton', 1.3 * k + 0.1), block(x + s * 9, z - 6 + i * 4, 2.7, 0.1, 2.3, 'teak', 1.3 * k));
 }
 

@@ -140,11 +140,15 @@ export class MissionView {
     this.add(new TorusGeometry(0.05, 0.012, 6, 16), solid('#33393b'), 0, h / 2 + 0.04, 0, g);
     this.cargo.add(g); return g;
   }
+  /** A big crate on the line would hide the place it must go to, so it is see-through until it is let go. */
+  private glassy(g: Group, on: boolean) {
+    for (const o of g.children) { const m = (o as Mesh<BufferGeometry, MeshStandardMaterial>).material; if (m.transparent !== on) { m.transparent = on; m.opacity = on ? 0.3 : 1; m.depthWrite = !on; m.needsUpdate = true; } }
+  }
   private cargoes(r: LessonRunner) {
     // A later pick-up is already waiting on the ground, so the pilot can see where to go.
     const now = new Set([...r.placed, ...(r.load ? [r.load] : [])]);
     for (const [l, g] of this.loads) if (!now.has(l)) { this.empty(g); this.cargo.remove(g); this.loads.delete(l); }
-    for (const l of now) { let g = this.loads.get(l); if (!g) this.loads.set(l, (g = this.box(l.cargo))); g.position.copy(l.pos); if (!l.held) g.quaternion.slerp(this.level, 0.25); }
+    for (const l of now) { let g = this.loads.get(l); if (!g) this.loads.set(l, (g = this.box(l.cargo))); g.position.copy(l.pos); if (!l.held) g.quaternion.slerp(this.level, 0.25); if (l.cargo.what === 'block') this.glassy(g, l.held); }
     const l = r.load, d = r.drone; this.line.visible = !!l?.held;
     if (l?.held) {
       const g = this.loads.get(l)!, dir = this.v.copy(l.pos).sub(d.pos), n = Math.max(0.05, dir.length() - l.r);
