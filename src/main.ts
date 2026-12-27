@@ -673,7 +673,7 @@ function drawHud(heightAt: (x: number, z: number) => number, tilt: number) {
     if (session.demo) sticks = session.demo.sticks;
     if (s.kind === 'hover') { goal = { at: s.at, r: s.r, tall: s.tall }; if (s.look && Math.hypot(p.x - s.at[0], p.z - s.at[2]) < s.r * 1.3) look = s.look; }
     if (s.kind === 'land' || s.kind === 'charge') goal = { at: [s.at[0], p.y, s.at[1]], r: s.r, tall: 1 };
-    at = look ? look.at : s.kind === 'hover' ? s.at : s.kind === 'land' || s.kind === 'charge' ? [s.at[0], 0.5, s.at[1]] : s.kind === 'gates' ? s.gates[r.gateIndex]?.at ?? null : null;
+    at = look ? look.at : s.kind === 'hover' ? s.at : s.kind === 'land' || s.kind === 'charge' ? [s.at[0], heightAt(...s.at) + 0.5, s.at[1]] : s.kind === 'gates' ? s.gates[r.gateIndex]?.at ?? null : null;
     const j = r.job, g = j?.guide;
     if (j && g) {
       goal = { at: g.at, r: g.r, tall: g.tall }; at = g.look ?? g.at; name = g.label; quiet = s.kind === 'cover' || s.kind === 'search';

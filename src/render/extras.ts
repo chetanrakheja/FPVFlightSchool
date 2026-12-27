@@ -89,7 +89,7 @@ export function door() {
 /** One real light without shadows: every surface in the circle is lit, for the price of one lamp. */
 export class Searchlight {
   readonly root = new Group();
-  private readonly light = new SpotLight('#fff3d6', 900, 60, rad(27), 0.45, 1.6); private readonly v = new Vector3();
+  private readonly light = new SpotLight('#fff3d6', 300, 60, rad(27), 0.45, 1.2); private readonly v = new Vector3();
   constructor() { this.root.add(this.light, this.light.target); }
   update(d: Drone, tilt: number) {
     const t = rad(tilt); this.light.position.copy(d.pos).addScaledVector(d.up, -0.08);

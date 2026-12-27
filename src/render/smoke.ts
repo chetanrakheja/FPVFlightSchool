@@ -20,8 +20,8 @@ export function smoke(feet: V3[]): Mesh<InstancedBufferGeometry, ShaderMaterial>
       }`,
     fragmentShader: `varying vec2 at; varying float age; varying float odd;
       void main(){
-        float r = length(at), a = smoothstep(1., .25, r) * .62 * smoothstep(0., .06, age) * smoothstep(1., .55, age); if (a < .01) discard;
-        vec3 c = mix(vec3(.16, .15, .15), vec3(.78, .78, .8), smoothstep(0., .5, age)) * (.9 + .12 * odd + .1 * at.y);
+        float r = length(at), a = smoothstep(1., .25, r) * .8 * smoothstep(0., .06, age) * smoothstep(1., .55, age); if (a < .01) discard;
+        vec3 c = mix(vec3(.16, .15, .15), vec3(.78, .78, .8), smoothstep(.05, .65, age)) * (.9 + .12 * odd + .1 * at.y);
         gl_FragColor = vec4(c, a);
         #include <colorspace_fragment>
       }`,
