@@ -3,7 +3,7 @@ import { bestLap, seconds, versus } from '../race/records';
 import { JOIN, trick } from '../race/tricks';
 import { store } from '../store';
 import { badgeNotice } from './log';
-import { h } from './dom';
+import { h, setText } from './dom';
 
 /** The line at the top of the screen in free flight and races. */
 export class FlyBar {
@@ -23,7 +23,7 @@ export class FlyBar {
   result(text: string, now: number) { this.lasting = text; this.end = now + 3; }
   update(now: number) { this.race(); this.trick(now); }
   private trick(now: number) {
-    const c = this.fly.tricks?.combo, on = !!c?.tricks.length, set = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; }, show = on || now < this.end;
+    const c = this.fly.tricks?.combo, on = !!c?.tricks.length, set = setText, show = on || now < this.end;
     this.combo.classList.toggle('on', show); if (!show) return;
     // A long row of tricks shows its last three.
     if (on) { const l = c!.tricks.map((id) => trick(id)!.name); this.end = 0; set(this.names, `${l.length > 3 ? '... + ' : ''}${l.slice(-3).join(' + ')}`); set(this.score, `${c!.score} points`); this.left.style.width = `${Math.max(0, c!.left / JOIN) * 100}%`; }
@@ -31,7 +31,7 @@ export class FlyBar {
   }
   private race() {
     const { laps, course } = this.fly; if (!laps || !course) return;
-    const set = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; }, n = laps.gates.length, going = laps.start !== null, best = bestLap(course);
+    const set = setText, n = laps.gates.length, going = laps.start !== null, best = bestLap(course);
     const f = this.friends?.(); if (f) { set(this.gate, f.done ? 'Finished' : `Lap ${f.lap} of ${f.laps}`); set(this.best, f.done ? '' : `Gate ${laps.gate + 1} of ${n}`); set(this.how, f.done ? 'Fly on, or wait for the others.' : ''); return; }
     set(this.gate, going && !laps.gate ? 'Finish: gate 1' : `Gate ${laps.gate + 1} of ${n}`); set(this.best, best ? `Best ${seconds(best)}` : '');
     const a = store.settings.ghost ? this.fly.ahead : null; set(this.gap, a === null ? '' : versus(a)); this.gap.classList.toggle('late', a !== null && a < 0);

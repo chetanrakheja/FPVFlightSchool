@@ -1,5 +1,5 @@
 import { offline, takeOver } from '../offline/page';
-import { h } from './dom';
+import { h, setText, textOf } from './dom';
 
 const STATES = {
   none: 'Not available here. It needs an https address and a browser that can keep the game.',
@@ -15,8 +15,8 @@ export function offlineFields(field: (name: string, help: string, control: Node)
   const show = () => {
     get.replaceChildren(offline.install ? h('button', { class: 'btn', onclick: () => { const e = offline.install; offline.install = null; void e?.prompt().catch(() => { /* already used */ }); show(); } }, 'Install')
       : h('span', { class: 'small' }, installed() ? 'You are using the installed game.' : 'On an iPhone: tap Share, then Add to Home Screen, and open it once from there with internet. In other browsers, look for Install in the browser menu.'));
-    const said = h('span', {}), now = h('button', { class: 'btn', onclick: async () => { if (!(await takeOver())) said.textContent = 'Close the other windows of the game first, then try again.'; } }, 'Use it now');
-    state.replaceChildren(STATES[offline.state], ...(offline.update ? [h('p', {}, 'A new version is ready. It starts the next time you open the game.'), h('div', { class: 'row' }, now, said)] : []));
+    const said = h('span', {}), now = h('button', { class: 'btn', onclick: async () => { if (!(await takeOver())) setText(said, 'Close the other windows of the game first, then try again.'); } }, 'Use it now');
+    state.replaceChildren(textOf(STATES[offline.state]), ...(offline.update ? [h('p', {}, 'A new version is ready. It starts the next time you open the game.'), h('div', { class: 'row' }, now, said)] : []));
   };
   offline.changed = show; show();
   return [field('Install', 'Opens like an app, without the browser around it.', get), field('Without internet', '', state)];

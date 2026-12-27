@@ -1,3 +1,4 @@
+import { t as tr } from '../lang';
 import { builtIns, cleanCourse, suits, type Course } from '../race/course';
 import type { Cup, Rival } from '../race/cup';
 import { CupPages } from './cup';
@@ -62,7 +63,7 @@ export class RacePages {
 
   /** First question of the builder: where? */
   private place() {
-    if (draft() && !confirm('You have a course that is not saved. Throw it away and start a new one?')) return;
+    if (draft() && !confirm(tr('You have a course that is not saved. Throw it away and start a new one?'))) return;
     let n = courses().length + 1; while (courses().some((c) => c.name === `My course ${n}`)) n++;
     this.host.shell(h('p', { class: 'muted' }, 'Build a course'), h('h2', {}, 'Where should it be?'), h('p', {}, 'The school ground is the easiest place to begin.'),
       h('div', { class: 'maps' }, MAP_IDS.map((id: MapId) => h('button', { class: 'map', onclick: () => this.build({ map: id, name: `My course ${n}`, gates: [] }) }, h('img', { src: `./maps/${id}.jpg?v=2`, alt: '', loading: 'lazy' }), h('div', {}, h('b', {}, getMap(id).name))))),
@@ -104,9 +105,9 @@ export class RacePages {
       h('p', {}, best ? h('strong', {}, `Your best lap: ${seconds(best)}`) : 'No lap yet. The first time, just try to get round.'),
       isDaily(c.id) && h('p', { class: 'small muted' }, 'Everybody gets this course today, but your times stay on this device. To race a friend, compare your times yourselves. Tomorrow there is a new one.'),
       h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => this.host.fly(c, { drone, mode }, again) }, 'Fly'), sent && h('button', { class: 'btn', onclick: () => { if (saveCourse(c)) again(); else this.host.modal(h('h2', {}, 'No room'), h('p', {}, `You have ${MOST} courses. Delete one first.`), h('button', { class: 'btn go', onclick: () => this.host.close() }, 'OK')); } }, 'Keep it'),
-        mine && h('button', { class: 'btn', onclick: () => { const d = draft(); if (!d || d.saved === c.id || confirm('You have a course that is not saved. Throw it away and change this one?')) this.build(d?.saved === c.id ? d : { map: c.map, name: c.name, gates: structuredClone(c.gates), saved: c.id }); } }, 'Change'),
+        mine && h('button', { class: 'btn', onclick: () => { const d = draft(); if (!d || d.saved === c.id || confirm(tr('You have a course that is not saved. Throw it away and change this one?'))) this.build(d?.saved === c.id ? d : { map: c.map, name: c.name, gates: structuredClone(c.gates), saved: c.id }); } }, 'Change'),
         (mine || sent) && h('button', { class: 'btn', onclick: () => this.share(c) }, 'Share'),
-        mine && h('button', { class: 'btn', onclick: () => { if (confirm(`Delete ${c.name}?`)) { deleteCourse(c.id); this.home(); } } }, 'Delete'),
+        mine && h('button', { class: 'btn', onclick: () => { if (confirm(tr(`Delete ${c.name}?`))) { deleteCourse(c.id); this.home(); } } }, 'Delete'),
         h('button', { class: 'btn', onclick: () => this.home() }, 'Back')),
       medalTimes(c, best),
       h('div', { class: 'mt' },

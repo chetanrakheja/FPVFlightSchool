@@ -54,6 +54,8 @@ Open the same address on the phone. Put a thumb down anywhere on the left or rig
 
 Lesson text uses tokens such as `{y+}` (`src/lessons/words.ts`), which become "push the left stick right", "hold D" and so on for whatever the pilot is holding.
 
+The game is in English and Hindi. How a line is translated, and how to add one: [docs/languages.md](docs/languages.md).
+
 ## Race, build and do tricks
 
 - **Race** has a new course every day (the same for everybody, made from the date), the built-in tracks, and your own courses. The best lap of each course is saved and flies with you as a see-through ghost, with the time ahead or behind at every gate.

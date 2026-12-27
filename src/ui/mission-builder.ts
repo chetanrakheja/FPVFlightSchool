@@ -3,7 +3,7 @@ import type { Trouble } from '../lessons/own/check';
 import { MissionEditor, type MissionDraft } from '../lessons/own/edit';
 import { KINDS, MOST_TASKS, pads, SPEC, tiny, type Kind, type Mission } from '../lessons/own/mission';
 import { getMap } from '../sim/maps';
-import { h } from './dom';
+import { h, setText } from './dom';
 import { fit } from './plan';
 import { startMark, Table, type Desk } from './table';
 import { drawTasks, extent } from './tasks';
@@ -60,7 +60,7 @@ export class MissionBuilder {
   private follow() { const g = this.edit.handle; if (g) this.table.show(g.at[0], g.at[2]); }
   private warn() {
     const { note } = this.table, p = this.bad.find((t) => t.task === this.edit.handle?.task) ?? this.bad[0], more = this.bad.length - 1;
-    note.className = `note ${this.said ? '' : p ? 'bad' : ''}`; note.textContent = this.said || (p ? `${troubleText(p)}${more > 0 ? ` ${more} more to fix.` : ''}` : '');
+    note.className = `note ${this.said ? '' : p ? 'bad' : ''}`; setText(note, this.said || (p ? `${troubleText(p)}${more > 0 ? ` ${more} more to fix.` : ''}` : ''));
   }
   private panel() {
     const ed = this.edit, t = ed.task, n = ed.tasks.length, i = ed.handle?.task ?? 0, held = document.activeElement?.closest('.tools') ? (document.activeElement as HTMLElement).dataset.k : null;

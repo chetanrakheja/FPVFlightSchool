@@ -1,4 +1,5 @@
 import { BoxGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, Sprite, SpriteMaterial, TorusGeometry, type BufferGeometry, type Camera, type Object3D } from 'three';
+import { t } from '../lang';
 import type { Gate, V3 } from '../sim/world';
 
 /* Small shapes that several challenges share. Only drawing: nothing here can be hit. */
@@ -29,8 +30,8 @@ export function frameOf(g: Gate, color: string) {
 /** A short word that always faces the camera and keeps its size on the screen. Call `size` for every picture. */
 export class Tag {
   readonly root: Sprite; private readonly wide: number;
-  constructor(text: string, color: string) {
-    const c = document.createElement('canvas'), g = c.getContext('2d')!, font = '600 44px Barlow, sans-serif'; g.font = font;
+  constructor(en: string, color: string) {
+    const text = t(en), c = document.createElement('canvas'), g = c.getContext('2d')!, font = '600 44px Barlow, sans-serif'; g.font = font;
     c.width = Math.max(64, Math.ceil(g.measureText(text).width) + 32); c.height = 64; g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillStyle = color; g.beginPath(); g.roundRect(0, 0, c.width, 64, 14); g.fill(); g.fillStyle = '#101512'; g.fillText(text, c.width / 2, 34);
     this.root = new Sprite(new SpriteMaterial({ map: new CanvasTexture(c), transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false })); this.root.renderOrder = 6; this.wide = c.width / 64;

@@ -6,7 +6,9 @@ import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/b612-mono/400.css';
 import '@fontsource/b612-mono/700.css';
 import './ui/style.css';
+import './ui/language.css';
 import { Quaternion, Vector3 } from 'three';
+import { missing, t as tr } from './lang';
 import { Sound } from './audio';
 import { Input, type Action } from './input/manager';
 import { ACTIVITIES, ACTIVITY_MODULES } from './lessons/activities';
@@ -42,7 +44,8 @@ import { RATE_PRESETS } from './sim/rates';
 import { headingVec, type MapDef, type V3 } from './sim/world';
 import { CROSS, save, store, type Free, type Cross } from './store';
 import { ControllerPage } from './ui/controller';
-import { h, rich, starRow } from './ui/dom';
+import { h, rich, starRow, setText, remade } from './ui/dom';
+import { langButton, langField, langOffer, startLang } from './ui/language';
 import { FriendsPages } from './ui/friends';
 import { Mates } from './ui/mates';
 import { startOffline } from './offline/page';
@@ -70,6 +73,8 @@ import { WeatherView } from './render/weather';
 import { Traffic } from './sim/traffic';
 import { WEATHER, type Weather } from './sim/weather';
 import { homeFlight } from './lessons/home';
+
+await startLang();
 
 type Tab = 'lessons' | 'jobs' | 'modes' | 'race' | 'free' | 'controller' | 'settings' | 'rules';
 type Session =
@@ -357,7 +362,7 @@ function setCamera(v: ViewMode) {
   if (session.kind !== 'lesson' || session.lesson.view !== 'los') { store.settings.view = v; save(); }
   showView();
 }
-const showView = () => { ui.querySelectorAll('.viewbtn').forEach((t) => { t.textContent = `View: ${VIEWS.find(([v]) => v === camera)![1]}`; }); ui.querySelectorAll('.views button:not(.menu)').forEach((b, i) => b.setAttribute('aria-pressed', String(VIEWS[i][0] === camera))); };
+const showView = () => { ui.querySelectorAll('.viewbtn').forEach((t) => { setText(t, `View: ${VIEWS.find(([v]) => v === camera)![1]}`); }); ui.querySelectorAll('.views button:not(.menu)').forEach((b, i) => b.setAttribute('aria-pressed', String(VIEWS[i][0] === camera))); };
 function setMode(m: FlightMode) { if (drone.mode === m || drone.spec.work) return; drone.mode = m; store.free.mode = m; save(); say(`${m[0].toUpperCase()}${m.slice(1)} mode`, 1.4); }
 input.onLost = () => { replay.stop(); if (flying()) pause('Controller lost'); };
 input.onFound = () => { document.body.classList.remove('touch'); if (session?.kind === 'menu') renderMenu(); };
@@ -393,7 +398,7 @@ function renderFlight() {
   if (s.demo) ui.append(h('div', { class: 'demo-tag' }, 'Demo', h('button', { class: 'btn', onclick: () => startLesson(s.lesson) }, 'Fly it myself'), h('button', { class: 'btn only-touch viewbtn', onclick: () => input.onAction('camera') }, 'View'), h('button', { class: 'btn only-touch', onclick: () => pause() }, 'Menu')));
   showView();
   let shown = '';
-  const set = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; };
+  const set = setText;
   live = () => {
     const st = r.step, who = hands(), key = `${r.index}|${r.picked}|${camera}|${who.source}|${who.armSwitch}|${drone.crashed}`;
     if (key !== shown) {
@@ -468,7 +473,7 @@ function showTouchHint(hint?: StickHint) {
 const TABS: [Tab, string][] = [['lessons', 'Lessons'], ['jobs', 'Jobs and games'], ['modes', 'Challenges'], ['race', 'Race'], ['free', 'Free flight'], ['controller', 'Controller'], ['settings', 'Settings'], ['rules', 'India rules']];
 function shell(...kids: (Node | string | false | null | undefined)[]) {
   ui.replaceChildren(h('div', { class: 'panel' },
-    h('header', { class: 'bar' }, h('h1', {}, 'FPV Flight School'),
+    h('header', { class: 'bar' }, h('h1', {}, 'FPV Flight School'), langButton(),
       h('nav', { class: 'tabs' }, TABS.map(([id, name]) => h('button', { 'aria-current': id === tab && 'page', onclick: () => openMenu(id) }, name)))),
     h('div', { class: 'scroll' }, ...kids)));
 }
@@ -506,7 +511,7 @@ addEventListener('hashchange', fromLink);
 function openLog() { shell(logPage(renderMenu)); }
 function lessonsPage() {
   const next = nextOf(LESSONS), done = LESSONS.filter((l) => store.stars[l.id]).length;
-  shell(statusBar(),
+  shell(langOffer(), statusBar(),
     h('section', { class: 'next' }, h('p', { class: 'muted' }, done ? `${done} of ${LESSONS.length} lessons done. Next:` : `${LESSONS.length} lessons, from first take-off to racing. Start with:`),
       h('h2', {}, next.title), h('p', {}, next.goal), h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => brief(next) }, 'Open lesson')),
       h('p', { class: 'more' }, 'Can you take off and hover already? Then try ', h('button', { class: 'link', onclick: () => openMenu('jobs') }, 'jobs and games'), ': deliveries, mapping, rescue, balloons.'),
@@ -545,7 +550,7 @@ function brief(l: Lesson) {
   backdrop(l.map, l.time, l.bench || l.steps.some((s) => s.kind === 'quiz') ? undefined : l);
   const mode = modeFor(l, store.gameMode), best = store.best[bestKey(l, mode)], before = LESSONS.concat(ACTIVITIES).find((x) => x.id === l.after);
   shell(h('img', { class: 'place', src: mapPicture(l.map), alt: `Map: ${getMap(l.map).name}` }), h('p', { class: 'muted' }, `${isJob(l) ? 'Number' : 'Lesson'} ${listOf(l).indexOf(l) + 1}${isJob(l) ? `, ${getMap(l.map).name}` : ''}. ${{ angle: 'The drone levels itself', horizon: 'Horizon mode', acro: 'Acro: you level the drone' }[mode]}, ${l.view === 'los' ? 'starting from the ground view' : 'through the camera'}`),
-    h('h2', {}, l.title), h('p', {}, h('strong', {}, l.goal)), ...l.brief.map((b) => h('p', {}, ...rich(reading(b)))),
+    h('h2', {}, l.title), h('p', {}, h('strong', {}, l.goal)), ...l.brief.map((b) => remade(h('p'), () => rich(reading(b)))),
     canChoose(l) && field('Flight mode', { angle: 'The drone levels itself.', horizon: 'It levels itself, but a full stick flips it.', acro: 'You level the drone. Best times are kept apart.' }[mode], modeHost.seg(mode, [['angle', 'Self-level'], ['horizon', 'Horizon'], ['acro', 'Acro']], (m) => { const at = ui.querySelector('.scroll')!.scrollTop; store.gameMode[l.id] = m; save(); brief(l); ui.querySelector('.scroll')!.scrollTop = at; })),
     l.watch && h('h3', {}, isJob(l) ? 'Watch out for' : 'Common mistakes'), l.watch && h('ul', { class: 'watch' }, l.watch.map((w) => h('li', {}, w))),
     touchDevice && !input.pad && h('p', { class: 'small muted turn-phone' }, 'Turn your phone sideways for a wider view.'),
@@ -598,7 +603,7 @@ function settingsPage() {
     const val = h('span', { class: 'val' }, unit(s[k]));
     return h('div', {}, h('input', { type: 'range', min, max, step, value: s[k], 'aria-label': k, oninput: (e: Event) => { s[k] = Number((e.target as HTMLInputElement).value); val.textContent = unit(s[k]); save(); } }), val);
   };
-  shell(h('h2', {}, 'Settings'),
+  shell(h('h2', {}, 'Settings'), langField(field),
     field('Rates', 'How fast the drone turns at full stick. Match your real drone later.', seg(s.rates, Object.entries(RATE_PRESETS).map(([k, v]) => [k as typeof s.rates, v.label]), (v) => (s.rates = v))),
     field('Stick display', 'Mode 2: throttle on the left. Mode 1: throttle on the right.', seg<1 | 2>(s.stickMode, [[2, 'Mode 2'], [1, 'Mode 1']], (v) => { s.stickMode = v; if (input.pad && !input.radio && !store.devices[input.pad.id]) input.forget(); })),
     field('Camera tilt', 'For free flight. Lessons choose their own, and the camera drone has a camera you tilt in flight.', range('tilt', 0, 50, 5, (v) => `${v}°`)),
@@ -613,7 +618,7 @@ function settingsPage() {
     field('Graphics', 'Choose Low on a slow computer.', seg(s.quality, [['high', 'High'], ['low', 'Low']], (v) => { s.quality = v; drawn = ''; })),
     ...offlineFields(field),
     h('h3', {}, 'Progress'), h('p', { class: 'small muted' }, 'Stars, lap times and controller setups are saved in this browser only.'),
-    h('button', { class: 'btn', onclick: () => { if (confirm('Delete all stars, best times, challenge scores, ghosts, tricks, medals, cup results, pilot log and job days?')) { store.deliveries = 0; store.scores = {}; store.modes = {}; store.coach = noHabits(); store.medals = {}; store.cup = {}; store.badges = []; store.jobDays = []; store.stars = {}; store.missionBest = {}; store.best = {}; store.laps = {}; store.streak = { last: '', run: 0, best: 0 }; store.tricks = { count: {}, best: 0, of: [] }; dropGhosts(); save(); renderMenu(); } } }, 'Delete my stars and times'));
+    h('button', { class: 'btn', onclick: () => { if (confirm(tr('Delete all stars, best times, challenge scores, ghosts, tricks, medals, cup results, pilot log and job days?'))) { store.deliveries = 0; store.scores = {}; store.modes = {}; store.coach = noHabits(); store.medals = {}; store.cup = {}; store.badges = []; store.jobDays = []; store.stars = {}; store.missionBest = {}; store.best = {}; store.laps = {}; store.streak = { last: '', run: 0, best: 0 }; store.tricks = { count: {}, best: 0, of: [] }; dropGhosts(); save(); renderMenu(); } } }, 'Delete my stars and times'));
   ui.querySelector('.scroll')!.scrollTop = top;
 }
 
@@ -643,7 +648,7 @@ function frame(now: number) {
     r.restThrottle = sprung ? holdThrottle(drone) : null; r.reach = input.source === 'keyboard' ? 0.28 : input.source === 'touch' ? 0.6 : 0.85;
   }
   const power = ui.querySelector('.power');
-  if (power) { power.textContent = drone.armed ? 'Stop' : 'Start motors'; power.classList.toggle('on', drone.armed); }
+  if (power) { setText(power, drone.armed ? 'Stop' : 'Start motors'); power.classList.toggle('on', drone.armed); }
   if (session.kind === 'menu' && tab === 'controller') controllerPage.tick(dt);
   if (session.kind === 'free' && input.source === 'controller' && input.modeSwitch) setMode(input.modeSwitch);
 
@@ -762,7 +767,7 @@ function skip(seconds: number, pace = 5) {
   const r = session.runner; if (helper.run !== r) { helper.run = r; helper.pilot = new DemoPilot(); }
   for (let i = 0; i < seconds / STEP && !r.done; i++) flyDemo(session.demo ?? helper.pilot, r);
 }
-if (params.has('test')) Object.assign(window, { __fpv: { tracks: builtIns().map((c) => c.name), jobs: ACTIVITIES.map((l) => l.title), modes: MODES.map((m) => m.title), mode: () => playing(), behind: () => { showBehind(); return { key: behind, drawn }; }, drone, input, view, draw, skip, friends, fly: tick, builder: () => race.builder, missions, state: () => ({ kind: session.kind, paused, tab, camera, race: session.kind === 'free' && session.fly.laps ? { id: session.fly.course!.id, gates: session.fly.laps.gates.length, map: session.fly.map.id, gate: session.fly.laps.gate, last: session.fly.laps.last, ahead: session.fly.ahead, cup: session.cup?.flight.time, passes: session.cup?.flight.passes ?? session.mates?.room.passes ?? null, ghost: session.fly.ghost?.time ?? null, seen: rival.root.visible, going: session.fly.laps.start !== null } : null, runner: session.kind === 'free' ? null : { time: session.runner.time, par: session.runner.lesson.par, index: session.runner.index, gate: session.runner.gateIndex, done: session.runner.done, crashes: session.runner.crashes, stars: session.runner.stars, step: session.runner.step.kind, hold: session.runner.hold, retries: session.runner.retries, coach: session.runner.coach, blind: session.runner.blind, status: session.runner.status } }) } });
+if (params.has('test')) Object.assign(window, { __fpv: { missing, say: tr, tracks: builtIns().map((c) => c.name), jobs: ACTIVITIES.map((l) => l.title), modes: MODES.map((m) => m.title), mode: () => playing(), behind: () => { showBehind(); return { key: behind, drawn }; }, drone, input, view, draw, skip, friends, fly: tick, builder: () => race.builder, missions, state: () => ({ kind: session.kind, paused, tab, camera, race: session.kind === 'free' && session.fly.laps ? { id: session.fly.course!.id, gates: session.fly.laps.gates.length, map: session.fly.map.id, gate: session.fly.laps.gate, last: session.fly.laps.last, ahead: session.fly.ahead, cup: session.cup?.flight.time, passes: session.cup?.flight.passes ?? session.mates?.room.passes ?? null, ghost: session.fly.ghost?.time ?? null, seen: rival.root.visible, going: session.fly.laps.start !== null } : null, runner: session.kind === 'free' ? null : { time: session.runner.time, par: session.runner.lesson.par, index: session.runner.index, gate: session.runner.gateIndex, done: session.runner.done, crashes: session.runner.crashes, stars: session.runner.stars, step: session.runner.step.kind, hold: session.runner.hold, retries: session.runner.retries, coach: session.runner.coach, blind: session.runner.blind, status: session.runner.status } }) } });
 
 // The browser tests never ask a public server. They can name one of their own.
 if (params.has('test')) friends.stun = params.has('stun') ? [`stun:${params.get('stun')}`] : [];

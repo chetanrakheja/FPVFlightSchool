@@ -1,5 +1,5 @@
 import type { ModeFlight } from '../modes/types';
-import { h } from './dom';
+import { h, setText } from './dom';
 
 /** The card at the top of the screen while a mode is being flown. */
 export class ModeBar {
@@ -10,7 +10,7 @@ export class ModeBar {
     this.root = h('div', { class: 'task mode' }, h('div', { class: 'step' }, h('span', {}, title)), this.text, this.data, this.chips, this.line);
   }
   update() {
-    const set = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; };
+    const set = setText;
     set(this.text, this.speak(this.f.text)); set(this.data, this.f.status);
     const key = JSON.stringify(this.f.chips);
     if (key !== this.shown) { this.shown = key; this.chips.replaceChildren(...this.f.chips.map((c) => h('span', { class: c.on ? 'on' : '' }, h('i', { style: `background:${c.color}` }, c.mark), c.text))); }

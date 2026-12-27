@@ -6,7 +6,7 @@ import { courses, seconds, today } from '../race/records';
 import { GhostDrone } from '../render/ghost';
 import { save, store } from '../store';
 import { badgeNotice } from './log';
-import { h } from './dom';
+import { h, setText } from './dom';
 import { coursePicture } from './plan';
 import type { Host } from './race';
 
@@ -103,7 +103,7 @@ export class CupView {
       tag.center.x = 0.5 + (x - at) / w;
       labels.push({ x: at, y, w, h });
     });
-    const set = (e: HTMLElement, s: string) => { if (e.textContent !== s) e.textContent = s; };
+    const set = setText;
     const big = t < 0 ? String(Math.ceil(-t)) : t < 1 ? 'GO' : '';
     if (this.big.textContent !== big && big) this.beep([t < 0 ? 520 : 1040]);
     set(this.big, big); set(this.tip, t < 0 ? f.drone.armed ? 'Get ready. Wait for GO.' : arm : '');
