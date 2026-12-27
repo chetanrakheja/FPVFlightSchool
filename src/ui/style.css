@@ -373,3 +373,13 @@ details summary { cursor: pointer; font-weight: 600; padding: 8px 0; } .launch .
   .missions .tool:not(.pick) > button { grid-row: 1 / 3; grid-column: 1; } .missions .tool:not(.pick) > b + button { grid-column: 3; }
   .missions .zoom { grid-auto-flow: column; } .missions .note { top: 60px; right: 10px; }
 }
+
+/* ---- career ---- */
+.books strong { font-size: 34px; } .books + .next { margin-top: 18px; } .books + .next h2 { font-size: 34px; }
+.offers { display: grid; gap: 10px; }
+.offer-card { display: grid; gap: 4px; width: 100%; text-align: left; padding: 12px 14px; background: #fffdf6; border: 2px solid var(--line); border-radius: 8px; } .offer-card:hover { border-color: var(--ink); } .offer-card.shut { background: none; border-style: dashed; }
+.offer-card .top { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; font-size: 17px; line-height: 1.3; } .offer-card strong { color: var(--green); white-space: nowrap; } .offer-card .who { color: var(--muted); font-size: 15px; }
+.terms { display: flex; flex-wrap: wrap; gap: 5px; } .terms span { background: var(--paper-2); border-radius: 5px; padding: 2px 8px; font-size: 14px; font-weight: 500; }
+.need { color: var(--orange); font-weight: 600; }
+.gear { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-top: 1px solid var(--line); padding: 10px 0; } .gear b { display: block; font-size: 17px; } .gear span { display: block; color: var(--muted); font-size: 14.5px; line-height: 1.35; } .gear .btn { flex: none; padding: 6px 14px; }
+@media (max-height: 480px) { .books { padding: 8px 16px; margin: 4px 0; } .books strong { font-size: 26px; } .books + .next { margin-top: 10px; } .books + .next h2 { font-size: 27px; } .books + .next .row { margin-top: 6px; } .books + .next p { margin-bottom: 3px; } }

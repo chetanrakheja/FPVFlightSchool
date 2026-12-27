@@ -57,7 +57,7 @@ const defaults: Saved = {
 function load(): Saved {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    return { ...defaults, ...s, settings: { ...defaults.settings, ...s.settings }, free: { ...defaults.free, ...s.free, weather: weatherOf(s.free?.weather) }, coach: { ...defaults.coach, ...s.coach }, tricks: { ...defaults.tricks, ...s.tricks }, streak: { ...defaults.streak, ...s.streak } };
+    return { ...defaults, ...s, settings: { ...defaults.settings, ...s.settings }, modes: { ...s.modes }, free: { ...defaults.free, ...s.free, weather: weatherOf(s.free?.weather) }, coach: { ...defaults.coach, ...s.coach }, tricks: { ...defaults.tricks, ...s.tricks }, streak: { ...defaults.streak, ...s.streak } };
   } catch { return structuredClone(defaults); }
 }
 export const store = load();

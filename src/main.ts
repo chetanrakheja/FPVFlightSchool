@@ -62,7 +62,7 @@ import { tricksPage } from './ui/tricks';
 import { rulesPage } from './ui/rules';
 import { MODES } from './modes';
 import { Replay } from './ui/replay';
-import type { ModeFlight, ModeHost, ModeView, Play } from './modes/types';
+import type { ModeFlight, ModeHost, ModeView, Order, Play } from './modes/types';
 import { ModeBar } from './ui/modebar';
 import { Noise } from './ui/noise';
 import { TrafficView } from './render/traffic';
@@ -74,7 +74,7 @@ import { homeFlight } from './lessons/home';
 type Tab = 'lessons' | 'jobs' | 'modes' | 'race' | 'free' | 'controller' | 'settings' | 'rules';
 type Session =
   | { kind: 'menu'; runner: LessonRunner; pilot: DemoPilot }
-  | { kind: 'lesson'; lesson: Lesson; day?: string; runner: LessonRunner; demo: DemoPilot | null }
+  | { kind: 'lesson'; lesson: Lesson; day?: string; runner: LessonRunner; demo: DemoPilot | null; /** Set when somebody ordered this flight. */ order?: Order; /** The pilot has flown it, not only watched. */ flown?: boolean }
   | { kind: 'free'; fly: FreeFlight; again: () => void; back: () => void; /** Set when flying with friends. */ mates?: Mates; cup?: CupView; /** Set in a mode of the Challenges page. */ play?: { p: Play; view: ModeView; over: boolean } };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -148,11 +148,11 @@ const replay: Replay = new Replay({
 function crashed() { const why = replay.crashed(input.sticks); if (why) { habits.crash(why.id, drone.mode); save(); } }
 function endPlay() { if (session?.kind === 'free' && session.play) { view.scene.remove(session.play.view.root); session.play.view.dispose(); delete session.play; } }
 
-function startLesson(lesson: Lesson, demo = false) {
+function startLesson(lesson: Lesson, demo = false, order?: Order, flown = false) {
   friends.busy(); endPlay(); endFriends();
   applySettings();
-  const runner = new LessonRunner(lesson, drone, onLesson); drone.mode = modeFor(lesson, store.gameMode);
-  session = { kind: 'lesson', lesson, day: isJob(lesson) ? jobDay(lesson) : undefined, runner, demo: demo ? new DemoPilot() : null };
+  const runner = new LessonRunner(lesson, drone, onLesson); if (!order) drone.mode = modeFor(lesson, store.gameMode); else if (!demo) { runner.say(order.ask); runner.noticeUntil = 7; }
+  session = { kind: 'lesson', lesson, day: isJob(order?.base ?? lesson) ? jobDay(order?.base ?? lesson) : undefined, runner, demo: demo ? new DemoPilot() : null, order, flown: flown || !demo };
   view.setWorld(getMap(lesson.map), lesson.time ?? 'day', store.settings.quality); sky.set(lesson.weather ?? 'clear', lesson.time ?? 'day', store.settings.quality === 'low');
   view.setLesson(lesson, lesson.map === 'race' ? getMap('race').circuit! : lessonGates(lesson));
   camera = lesson.view === 'los' ? 'los' : store.settings.view; beginFlight();
@@ -242,7 +242,7 @@ function beginFlight() {
   mission.clear(); habits = new Watcher(store.coach); replay.begin(session.kind === 'lesson' ? !session.demo : session.kind === 'free' && !session.mates && !session.cup && !session.play);
   document.body.classList.add('flying'); document.body.classList.remove('quiz', 'carry'); (document.activeElement as HTMLElement)?.blur();
   if (touchDevice && !input.pad) input.source = 'touch';
-  document.body.classList.toggle('touch', input.source === 'touch'); document.body.classList.toggle('tilts', !!drone.spec.gimbal);
+  document.body.classList.toggle('touch', input.source === 'touch'); document.body.classList.toggle('tilts', !!drone.spec.gimbal && session.kind !== 'lesson');
   goFullscreen(); stayAwake();
   renderFlight();
 }
@@ -269,22 +269,28 @@ function onLesson(e: RunnerEvent) {
   if (e === 'release') { sound.beep([660, 440]); buzz(30); say('Let go', 1); }
   if (e === 'step') { sound.beep([660, 990]); buzz(25); say('Well done', 1.1); }
   if (e === 'retry' || e === 'missed' || e === 'scare') sound.beep([330, 220], 0.12);
-  if (e === 'crash') { sound.crash(); buzz(120); crashed(); }
+  if (e === 'crash') { sound.crash(); buzz(120); crashed(); if (!session.demo) session.order?.crashed(); }
+  if (e === 'retry' && !session.demo) session.order?.restarted();
   if (e === 'missed' && !session.demo) habits.missed(drone.mode);
   if (e === 'retry' && !session.demo && session.runner.notice.startsWith('The battery was empty')) habits.empty();
   if (e === 'done') { sound.beep([660, 880, 1320], 0.12); finishLesson(); }
 }
 
+/** The same mission once more, for the same customer if there is one. */
+function restart(demo: boolean) {
+  const s = session; return () => { if (s.kind !== 'lesson') return; if (s.flown && !demo) s.order?.restarted(); startLesson(s.lesson, demo, s.order, s.flown); };
+}
 function finishLesson() {
   if (session.kind !== 'lesson') return;
-  const { lesson, runner: r, demo } = session;
+  const { runner: r, demo, order } = session, lesson = order?.base ?? session.lesson;
   paused = true;
-  if (demo) return showModal(h('h2', {}, 'Your turn'), h('p', {}, 'That is one way to fly it. It does not need to look the same when you do it.'), h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: () => startLesson(lesson) }, 'Fly it myself'), h('button', { class: 'btn', onclick: () => startLesson(lesson, true) }, 'Show me again')));
+  if (demo) return showModal(h('h2', {}, 'Your turn'), h('p', {}, 'That is one way to fly it. It does not need to look the same when you do it.'), h('div', { class: 'row' }, h('button', { class: 'btn go', onclick: restart(false) }, 'Fly it myself'), h('button', { class: 'btn', onclick: restart(true) }, 'Show me again')));
   if (missions.finish(lesson, r)) return;
   if (session.day && !store.jobDays.includes(session.day)) store.jobDays.push(session.day);
   store.deliveries = deliveries(store) + drops(lesson);
   store.stars[lesson.id] = Math.max(store.stars[lesson.id] ?? 0, r.stars);
-  const key = bestKey(lesson, drone.mode); store.best[key] = Math.min(store.best[key] ?? Infinity, r.time); habits.done(lesson.id); save();
+  const key = bestKey(lesson, drone.mode); if (session.lesson.drone === lesson.drone) store.best[key] = Math.min(store.best[key] ?? Infinity, r.time); habits.done(lesson.id); save();
+  if (order) return showModal(h('h2', {}, lesson.title), starRow(r.stars), badgeNotice(), ...order.done(r.time));
   const clean = r.slips === 0, all = listOf(lesson), next = all[all.indexOf(lesson) + 1];
   const line = (ok: boolean, a: string, b: string) => h('li', { class: ok ? '' : 'no' }, h('span', {}, `${ok ? '★' : '☆'} ${a}`), h('span', {}, b));
   showModal(
@@ -305,18 +311,19 @@ function pauseCard(why: string) {
   showModal(
     h('h2', {}, why),
     together && h('p', {}, s.mates!.room.plan.mode === 'race' ? 'Your friends keep flying, and so does the clock. If you leave, you give up this race.' : s.mates!.room.plan.mode === 'tag' ? 'The game goes on. If you leave, you are out of this game.' : 'Your friends keep flying. If you leave, you go back to the room.'),
+    s.kind === 'lesson' && s.order && s.flown && h('p', {}, s.order.leaving),
     why !== 'Paused' && h('p', {}, 'Plug it back in, move a stick, then continue. A real drone would now follow its failsafe.'),
     h('div', { class: 'row' },
       h('button', { class: 'btn go', onclick: resume }, 'Continue'),
-      !(s.kind === 'free' && s.mates) && h('button', { class: 'btn', onclick: () => (s.kind === 'lesson' ? startLesson(s.lesson, !!s.demo) : s.again()) }, 'Start again'),
-      h('button', { class: 'btn', onclick: () => (s.kind === 'lesson' ? missions.leave(s.lesson) || openMenu(tabOf(s.lesson)) : s.back()) }, 'Leave')),
+      !(s.kind === 'free' && s.mates) && h('button', { class: 'btn', onclick: () => (s.kind === 'lesson' ? restart(!!s.demo)() : s.again()) }, 'Start again'),
+      h('button', { class: 'btn', onclick: () => (s.kind !== 'lesson' ? s.back() : s.order ? s.order.left(!!s.flown) : missions.leave(s.lesson) || openMenu(tabOf(s.lesson))) }, 'Leave')),
     s.kind === 'free' && !!s.fly.tricks && h('button', { class: 'link mt', onclick: () => tricksPage({ shell: showModal, back: () => pauseCard(why) }) }, 'See the tricks'),
-    s.kind === 'lesson' && !s.demo && !s.lesson.bench && !isOwn(s.lesson) && h('p', { class: 'mt' }, 'Stuck? ', h('button', { class: 'link', onclick: () => startLesson(s.lesson, true) }, 'Watch the demo of this lesson')),
+    s.kind === 'lesson' && !s.demo && !s.lesson.bench && !isOwn(s.lesson) && h('p', { class: 'mt' }, 'Stuck? ', h('button', { class: 'link', onclick: restart(true) }, 'Watch the demo of this lesson')),
     replay.clip && h('button', { class: 'link mt', onclick: () => { ui.querySelector('.modal')?.remove(); replay.play(() => pauseCard(why)); } }, 'Watch the last crash'),
     camera === 'fpv' && h('div', { class: 'pick mt' }, h('span', {}, 'Crosshair'), crossPicker()),
     input.source !== 'touch' && h('p', { class: 'small muted mt' }, ([
       ...(input.source === 'keyboard' ? [['Space', 'motors'], ['W', 'up'], ['S', 'down'], ['A', 'turn left'], ['D', 'turn right'], ['Arrows', 'move'], ['Shift', 'move faster']] : []), ['R', 'restart'], ['C', 'camera'],
-      ...(s.kind === 'lesson' ? (s.lesson.steps.some((x) => x.kind === 'drop') ? [['E', 'let go of the load']] : []) : drone.spec.work ? [] : [['M', 'flight mode']]), ...(drone.spec.gimbal ? [['Q', 'camera up'], ['Z', 'camera down']] : [])] as string[][]).map(([k, what]) => h('span', { class: 'keys' }, h('span', { class: 'key' }, k), ` ${what}`))));
+      ...(s.kind === 'lesson' ? (s.lesson.steps.some((x) => x.kind === 'drop') ? [['E', 'let go of the load']] : []) : drone.spec.work ? [] : [['M', 'flight mode']]), ...(drone.spec.gimbal && s.kind !== 'lesson' ? [['Q', 'camera up'], ['Z', 'camera down']] : [])] as string[][]).map(([k, what]) => h('span', { class: 'keys' }, h('span', { class: 'key' }, k), ` ${what}`))));
 }
 function resume() { paused = false; ui.querySelector('.modal')?.remove(); (document.activeElement as HTMLElement)?.blur(); }
 function showModal(...kids: (Node | string | false | null | undefined)[]) {
@@ -335,7 +342,7 @@ input.onAction = (a: Action) => {
   if (a === 'replay') return replay.ask();
   if (a === 'camera') return setCamera(camera === 'fpv' ? 'chase' : camera === 'chase' ? 'los' : 'fpv');
   if (session.kind === 'lesson' && session.demo) return;
-  if (a === 'reset') { if (session.kind === 'lesson') session.runner.again(); else if (session.kind === 'free') session.fly.reset(); }
+  if (a === 'reset') { if (session.kind === 'lesson') { session.runner.again(); session.order?.restarted(); } else if (session.kind === 'free') session.fly.reset(); }
   if (a === 'release') playing()?.release();
   if (a === 'release' && session.kind === 'lesson') {
     if (session.runner.step.kind === 'drop') session.runner.release(); else if (session.runner.carrying) say('The hook is locked until you reach the target', 1.8);
@@ -385,12 +392,12 @@ function renderFlight() {
   if (session.kind !== 'lesson') return;
   const s = session, r = s.runner;
   const step = h('span'), left = h('span'), text = h('div', { class: 'do' }), coach = h('div', { class: 'coach', 'aria-live': 'polite' }), tip = h('div', { class: 'tip small' }), data = h('div', { class: 'data' }), bar = h('i'), prog = h('div', { class: 'progress' }, bar), answers = h('div', { class: 'answers' });
-  const help = h('button', { class: 'help', onclick: () => startLesson(s.lesson, true) }, 'Stuck? Watch the demo');
+  const help = h('button', { class: 'help', onclick: restart(true) }, 'Stuck? Watch the demo');
   // On a phone the whole text shows for a moment, then only the coaching stays. A tap brings the text back.
   let openUntil = 0, stepShown = -1;
   const task = h('div', { class: 'task', onclick: (e: Event) => { if ((e.target as HTMLElement).tagName !== 'BUTTON') openUntil = task.classList.contains('mini') ? clock + 8 : 0; } }, h('div', { class: 'step' }, step, left), text, coach, tip, data, prog, answers, help);
   ui.append(task);
-  if (s.demo) ui.append(h('div', { class: 'demo-tag' }, 'Demo', h('button', { class: 'btn', onclick: () => startLesson(s.lesson) }, 'Fly it myself'), h('button', { class: 'btn only-touch viewbtn', onclick: () => input.onAction('camera') }, 'View'), h('button', { class: 'btn only-touch', onclick: () => pause() }, 'Menu')));
+  if (s.demo) ui.append(h('div', { class: 'demo-tag' }, 'Demo', h('button', { class: 'btn', onclick: restart(false) }, 'Fly it myself'), h('button', { class: 'btn only-touch viewbtn', onclick: () => input.onAction('camera') }, 'View'), h('button', { class: 'btn only-touch', onclick: () => pause() }, 'Menu')));
   showView();
   let shown = '';
   const set = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; };
@@ -530,7 +537,7 @@ function jobsPage() {
 }
 
 const modeHost: ModeHost = {
-  shell, field: (...a) => field(...a), start: startPlay, picture: (m) => mapPicture(m), home: () => openMenu('modes'), backdrop: (m, t) => backdrop(m as MapId, t),
+  shell, field: (...a) => field(...a), start: startPlay, fly: (l, o, demo) => startLesson(l, demo, o), read: (t) => reading(t), picture: (m) => mapPicture(m), home: () => openMenu('modes'), backdrop: (m, t) => backdrop(m as MapId, t),
   seg: (value, options, pick) => h('div', { class: 'seg' }, options.map(([v, t]) => h('button', { 'aria-pressed': String(v === value), onclick: () => pick(v) }, t))),
 };
 function modesPage() {
@@ -613,7 +620,7 @@ function settingsPage() {
     field('Graphics', 'Choose Low on a slow computer.', seg(s.quality, [['high', 'High'], ['low', 'Low']], (v) => { s.quality = v; drawn = ''; })),
     ...offlineFields(field),
     h('h3', {}, 'Progress'), h('p', { class: 'small muted' }, 'Stars, lap times and controller setups are saved in this browser only.'),
-    h('button', { class: 'btn', onclick: () => { if (confirm('Delete all stars, best times, challenge scores, ghosts, tricks, medals, cup results, pilot log and job days?')) { store.deliveries = 0; store.scores = {}; store.modes = {}; store.coach = noHabits(); store.medals = {}; store.cup = {}; store.badges = []; store.jobDays = []; store.stars = {}; store.missionBest = {}; store.best = {}; store.laps = {}; store.streak = { last: '', run: 0, best: 0 }; store.tricks = { count: {}, best: 0, of: [] }; dropGhosts(); save(); renderMenu(); } } }, 'Delete my stars and times'));
+    h('button', { class: 'btn', onclick: () => { if (confirm('Delete your career, all stars, best times, challenge scores, ghosts, tricks, medals, cup results, pilot log and job days?')) { store.deliveries = 0; store.scores = {}; store.modes = {}; store.coach = noHabits(); store.medals = {}; store.cup = {}; store.badges = []; store.jobDays = []; store.stars = {}; store.missionBest = {}; store.best = {}; store.laps = {}; store.streak = { last: '', run: 0, best: 0 }; store.tricks = { count: {}, best: 0, of: [] }; dropGhosts(); save(); renderMenu(); } } }, 'Delete my stars and times'));
   ui.querySelector('.scroll')!.scrollTop = top;
 }
 
@@ -660,6 +667,7 @@ function frame(now: number) {
 
   const seen = !noRender && (!menu || (innerWidth > 720 && innerHeight > 480 && !ui.querySelector('.builder'))); if (menu && seen) showBehind();
   const tilt = session.kind === 'lesson' ? session.runner.step.tilt ?? session.lesson.tilt : drone.spec.gimbal ? drone.camera : store.settings.tilt, mode = menu ? 'chase' : camera;
+  if (session.kind === 'lesson' && drone.spec.gimbal) drone.camera = tilt; // A mission sets the camera itself.
   const shift = menu && innerWidth > 900 ? 360 : 0;
   if (shift || replay.playing) view.camera.setViewOffset(innerWidth, innerHeight, -shift, replay.lift, innerWidth, innerHeight); else if (view.camera.view) view.camera.clearViewOffset();
   view.guides = store.settings.guides && !menu;
